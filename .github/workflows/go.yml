@@ -7,13 +7,22 @@ on:
       - '.github/**'
       - 'db/**'
       - 'plugins/**'
+      - 'contracts/**'
       - 'Makefile'
   pull_request:
     paths:
       - '.github/**'
       - 'db/**'
       - 'plugins/**'
+      - 'contracts/**'
       - 'Makefile'
+
+concurrency:
+  group: go-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   db-test:
@@ -40,7 +49,18 @@ jobs:
           fi
           git diff --exit-code
         working-directory: db
+      - run: make check-file-length
       - run: make db-vet
       - run: make db-test
       - run: make plugins-test
       - run: make plugins-build
+
+  db-test-race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+      - run: make db-test-race

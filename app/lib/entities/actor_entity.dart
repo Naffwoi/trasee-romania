@@ -1,8 +1,8 @@
-import 'package:wanderer/models/actor.dart';
+import 'package:hiiko/models/actor.dart';
 import 'package:objectbox/objectbox.dart';
 // Query properties only; annotations come from package:objectbox so they
 // still resolve while the generator replaces this file.
-import 'package:wanderer/objectbox.g.dart' show ActorEntity_;
+import 'package:hiiko/objectbox.g.dart' show ActorEntity_;
 
 @Entity()
 class ActorEntity {

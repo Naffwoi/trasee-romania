@@ -4,10 +4,6 @@
   "@about": {
     "description": "Standalone heading used in three places: the 'About' tab on the trail detail panel (about the trail), prefixed to a username as 'About <username>' on the account screen, and the settings entry and title of the screen about the app itself. Needs to read as a section heading in all of them."
   },
-  "about_changelog": "Novetats",
-  "@about_changelog": {
-    "description": "About screen: link to the wanderer changelog website."
-  },
   "about_discord_subtitle": "Xateja amb la comunitat",
   "@about_discord_subtitle": {
     "description": "About screen: subtitle under the 'Discord' link."
@@ -18,7 +14,7 @@
   },
   "about_license": "Llicència",
   "@about_license": {
-    "description": "About screen: link to wanderer's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
+    "description": "About screen: link to hiiko's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
   },
   "about_licenses": "Llicències de codi obert",
   "@about_licenses": {
@@ -60,8 +56,7 @@
   "@author": {
     "description": "Noun. Heading and input placeholder for the filter that narrows trails to a specific author's username."
   },
-  "average_speed": "Velocitat mitjana",
-  "background_location_body": "wanderer recull dades d'ubicació en segon pla perquè el teu sender es continuï enregistrant quan la pantalla està apagada o l'aplicació està tancada. El traçat enregistrat es queda al teu dispositiu fins que decideixis desar el sender.\n\nAndroid només ofereix aquesta opció a la configuració del sistema: obre Permisos → Ubicació i tria «Permet-ho sempre».",
+  "background_location_body": "hiiko recull dades d'ubicació en segon pla perquè el teu sender es continuï enregistrant quan la pantalla està apagada o l'aplicació està tancada. El traçat enregistrat es queda al teu dispositiu fins que decideixis desar el sender.\n\nAndroid només ofereix aquesta opció a la configuració del sistema: obre Permisos → Ubicació i tria «Permet-ho sempre».",
   "background_location_confirm": "Obre la configuració",
   "background_location_title": "Continua enregistrant en segon pla",
   "basic_info": "Informació bàsica",
@@ -102,7 +97,6 @@
   },
   "completed": "Completat",
   "completion_status": "Estat de finalització",
-  "confirm_deletion": "Confirma l'eliminació",
   "couldnt_start_navigation": "No s'ha pogut iniciar la navegació. Comprova la connexió i torna-ho a provar.",
   "location_services_disabled": "Els serveis d'ubicació estan desactivats. Activa el GPS per utilitzar la navegació.",
   "location_permission_denied": "Cal el permís d'ubicació per a la navegació.",
@@ -123,7 +117,6 @@
   "@open": {
     "description": "Verb. Menu action that opens a downloaded trail from the library. Not the adjective 'open' and not the opposite of 'closed'."
   },
-  "delete_account": "Elimina el compte",
   "delete_trail_confirm": "Segur que voleu eliminar aquest sender? Aquesta acció no es pot desfer.",
   "delete_blocked_while_uploading": "Aquest sender s'està carregant ara mateix. Espera que acabi la pujada i torna-ho a provar.",
   "delete_unsynced_trail_confirm": "Voleu eliminar aquest sender? Encara no s'ha pujat, així que això no es pot desfer.",
@@ -156,10 +149,7 @@
   "error_updating_password": "Error en actualitzar la contrasenya",
   "explore": "Explora",
   "exit_navigation": "Surt",
-  "stop_navigation_confirm": "Voleu aturar la navegació i tornar al sender?",
   "stop_recording": "Atura l'enregistrament",
-  "stop_recording_confirm": "Voleu aturar l'enregistrament?",
-  "search_this_area": "Cerca en aquesta zona",
   "filter_tags": "Filtra les etiquetes",
   "filter_trails": "Filtra els senders",
   "finish": "Final",
@@ -200,7 +190,7 @@
   "location": "Ubicació",
   "locations": "Ubicacions",
   "center_on_my_location": "Centra a la meva ubicació",
-  "location_tracking_notification_title": "wanderer",
+  "location_tracking_notification_title": "hiiko",
   "location_tracking_notification_text": "S'està enregistrant el teu sender",
   "location_tracking_notification_text_navigating": "Navegant per {trail}",
   "@location_tracking_notification_text_navigating": {
@@ -234,11 +224,6 @@
   "new_password_success": "S'ha establert la contrasenya nova",
   "new_trail": "Sender nou",
   "trail_source_planner": "Obre el planificador de rutes",
-  "trail_source_planner_description": "Dibuixa una ruta nova al mapa, punt de ruta a punt de ruta.",
-  "trail_source_record": "Enregistra un sender",
-  "trail_source_record_description": "Segueix les teves coordenades en directe i registra el teu recorregut en temps real.",
-  "trail_source_import": "Importa un fitxer",
-  "trail_source_import_description": "Puja fitxers GPX, KML, KMZ, TCX o FIT directament des de l'emmagatzematge del teu dispositiu.",
   "trail_source_import_error": "No s'ha pogut importar el fitxer",
   "trail_source_offline_import_error": "Només es poden importar fitxers GPX sense connexió",
   "@trail_source_offline_import_error": {
@@ -322,7 +307,6 @@
   "recalculate_heights": "Recalcula les altituds",
   "recalculate_heights_description": "Substitueix l'elevació enregistrada pel GPS per valors més precisos del mapa.",
   "save": "Desa",
-  "save_track": "Desa el traçat",
   "search": "Cerca",
   "search_for_trails_places": "Cerca senders, llistes, llocs",
   "select_date": "Selecciona una data",
@@ -427,13 +411,9 @@
       }
     }
   },
-  "welcome_to": "Benvingut a",
-  "@welcome_to": {
-    "description": "Sentence fragment on the welcome screen, followed by the untranslated product name: 'Welcome to wanderer'. Keep it as a fragment; the brand name is appended in code and must not be included in the translation."
-  },
   "wrong_username_or_password": "Nom d'usuari o contrasenya incorrectes",
   "server_incompatible_title": "Servidor no compatible",
-  "server_incompatible": "Aquest servidor executa una versió de wanderer que l'aplicació no admet. Iniciar sessió serà possible un cop s'actualitzi.",
+  "server_incompatible": "Aquest servidor executa una versió de hiiko que l'aplicació no admet. Iniciar sessió serà possible un cop s'actualitzi.",
   "server_incompatible_version": "Versió del servidor: {version}",
   "@server_incompatible_version": {
     "placeholders": {
@@ -442,7 +422,6 @@
       }
     }
   },
-  "server_incompatible_docs": "Com actualitzar el servidor",
   "you_have_arrived": "Has arribat",
   "settings_categories_confirm_disable_title": "Voleu amagar aquesta categoria?",
   "settings_categories_confirm_disable_subcategory_title": "Voleu amagar aquesta subcategoria?",
@@ -478,8 +457,6 @@
   "travel_profile": "Perfil de desplaçament",
   "no_track_data": "Sense dades de traçat",
   "available_offline": "Disponible sense connexió",
-  "no_lists_found": "No s'ha trobat cap llista",
-  "search_lists": "Cerca llistes…",
   "search_for_a_location": "Cerca una ubicació",
   "no_results_for_query": "No hi ha resultats per a «{query}»",
   "@no_results_for_query": {
@@ -533,20 +510,6 @@
   "library_empty_body": "Els senders que baixis es guarden aquí perquè els puguis obrir sense connexió.",
   "library_empty_search_body": "Prova un altre terme de cerca o esborra els filtres.",
   "search_location": "Cerca una ubicació",
-  "no_servers_match_query": "No hi ha cap servidor que coincideixi amb «{query}»",
-  "@no_servers_match_query": {
-    "placeholders": {
-      "query": {
-        "type": "String",
-        "description": "The search query the user entered, echoed back when no server instances match"
-      }
-    }
-  },
-  "use_custom_url_instead": "Utilitza una URL personalitzada",
-  "select_instance": "Selecciona una instància",
-  "enter_server_url_hint": "Introdueix l'URL del servidor (p. ex. wanderer.to)",
-  "last_used": "Últim ús",
-  "community_instances": "Instàncies de la comunitat",
   "search_library": "Cerca a la biblioteca…",
   "language_and_units": "{language} i {units}",
   "@language_and_units": {
@@ -573,8 +536,6 @@
   "library": "Biblioteca",
   "settings_offline_regions_title": "Mapes/regions sense connexió",
   "regions_search_hint": "Cerca regions",
-  "regions_dem_toggle_label": "Baixa dades d'elevació (DEM)",
-  "regions_dem_toggle_caption": "Afegeix ombrejat del relleu; augmenta la mida de la baixada",
   "regions_update_available": "Actualització disponible",
   "regions_update_action": "Actualitza",
   "regions_retry": "Torna-ho a provar",
@@ -604,7 +565,7 @@
   "regions_empty_search_title": "No hi ha regions coincidents",
   "regions_empty_search_body": "Prova un altre terme de cerca.",
   "regions_empty_catalog_title": "No hi ha regions sense connexió disponibles",
-  "regions_empty_catalog_body": "Demana a l'administrador de la teva instància de Wanderer que configuri regions per baixar.",
+  "regions_empty_catalog_body": "Demana a l'administrador de la teva instància de hiiko que configuri regions per baixar.",
   "regions_vector_tile_title": "Vector",
   "regions_dem_tile_title": "Dades d'elevació",
   "regions_download_failed": "La baixada ha fallat",

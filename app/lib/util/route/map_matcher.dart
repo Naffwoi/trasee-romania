@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:maplibre/maplibre.dart';
+import 'package:hiiko/util/geo/geo_math.dart' show projectPointOnSegment;
 
 /// Result of matching a single GPS fix against the route polyline.
 class MapMatchResult {
@@ -490,7 +491,6 @@ class RouteMapMatcher {
     if (start > 0) start -= 1;
     start = start.clamp(0, _shape.length - 2).toInt();
 
-    const metersPerDegree = 111320.0;
     final candidates = <_Candidate>[];
 
     for (var i = start; i < _shape.length - 1; i++) {
@@ -500,38 +500,24 @@ class RouteMapMatcher {
       final a = _shape[i];
       final b = _shape[i + 1];
 
-      final midLatRad = ((a.lat + b.lat) / 2.0) * math.pi / 180.0;
-      final cosMidLat = math.cos(midLatRad);
-
-      final abX = (b.lon - a.lon) * metersPerDegree * cosMidLat;
-      final abY = (b.lat - a.lat) * metersPerDegree;
-
-      final apX = (pos.lon - a.lon) * metersPerDegree * cosMidLat;
-      final apY = (pos.lat - a.lat) * metersPerDegree;
-
-      final segLenSq = abX * abX + abY * abY;
-
-      double t;
-      if (segLenSq <= 0.0) {
-        t = 0.0;
-      } else {
-        t = (apX * abX + apY * abY) / segLenSq;
-        t = t.clamp(0.0, 1.0);
-      }
-
-      final footX = apX - t * abX;
-      final footY = apY - t * abY;
-      final crossTrack = math.sqrt(footX * footX + footY * footY);
+      final proj = projectPointOnSegment(
+        pos.lat,
+        pos.lon,
+        a.lat,
+        a.lon,
+        b.lat,
+        b.lon,
+      );
 
       final segmentMeters = SphericalGreatCircle(a).distanceTo(b);
-      final atd = _cumulative[i] + t * segmentMeters;
+      final atd = _cumulative[i] + proj.t * segmentMeters;
       final bearing = SphericalGreatCircle(a).initialBearingTo(b);
 
       candidates.add(
         _Candidate(
           segmentIndex: i,
           alongTrackMeters: atd,
-          crossTrackMeters: crossTrack,
+          crossTrackMeters: proj.crossTrackMeters,
           bearingDegrees: bearing,
         ),
       );

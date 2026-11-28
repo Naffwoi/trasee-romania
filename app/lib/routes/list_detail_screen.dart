@@ -1,5 +1,4 @@
-import 'package:wanderer/components/map/map_ui_controls.dart';
-import 'package:duration/duration.dart';
+import 'package:hiiko/components/map/map_ui_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart' as html;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,30 +6,34 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maplibre/maplibre.dart' as ml;
 import 'package:skeletonizer/skeletonizer.dart';
-import 'package:wanderer/components/async_loader.dart';
-import 'package:wanderer/components/base/trail_collection_map.dart';
-import 'package:wanderer/components/base/wanderer_attribution.dart';
-import 'package:wanderer/components/base/wanderer_error.dart';
-import 'package:wanderer/components/map/trail_layer.dart'
+import 'package:hiiko/components/async_loader.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/trail_collection_map.dart';
+import 'package:hiiko/components/base/hiiko_attribution.dart';
+import 'package:hiiko/components/base/hiiko_error.dart';
+import 'package:hiiko/components/map/trail_layer.dart'
     show TrailLayer, trailPolylineLayers;
-import 'package:wanderer/components/trail/stat_chip.dart';
-import 'package:wanderer/components/trail/trail_list_item.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/list.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/trail/list_provider.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/image_cache.dart';
-import 'package:wanderer/util/map/reliable_fit_bounds.dart';
+import 'package:hiiko/components/trail/stat_chip.dart';
+import 'package:hiiko/components/trail/trail_list_item.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/list.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/saved/my_collections_provider.dart';
+import 'package:hiiko/provider/trail/list_provider.dart';
+import 'package:hiiko/services/list_api.dart';
+import 'package:hiiko/util/app_config.dart';
+import 'package:hiiko/util/format.dart';
+import 'package:hiiko/util/image_cache.dart';
+import 'package:hiiko/util/map/reliable_fit_bounds.dart';
 import 'package:collection/collection.dart';
-import 'package:wanderer/components/base/actor_avatar.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/components/category/category_icon.dart';
-import 'package:wanderer/util/geo/polyline.dart';
+import 'package:hiiko/components/base/actor_avatar.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/components/category/category_icon.dart';
+import 'package:hiiko/util/geo/polyline.dart';
 
 class ListDetailScreen extends ConsumerStatefulWidget {
   final String id;
@@ -70,53 +73,291 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
     }
   }
 
+  bool _isAuthor(HiikoList? list) {
+    if (list == null) return false;
+    final actorId = ref.watch(authProvider.select((a) => a.value?.actorId));
+    return actorId != null &&
+        actorId.isNotEmpty &&
+        list.summaryAuthorActorId == actorId;
+  }
+
+  void _invalidateListProviders(String listId) {
+    ref.invalidate(listProvider(listId));
+    ref.invalidate(myCollectionsProvider);
+    ref.invalidate(ownedListsProvider);
+  }
+
+  /// Runs a collection mutation; on failure shows a toast (never fails
+  /// silently) and only refreshes providers while still mounted.
+  Future<bool> _guarded(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (_) {
+      if (mounted) {
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(l10n.something_went_wrong)));
+      }
+      return false;
+    }
+    return mounted;
+  }
+
+  Future<void> _renameCollection(HiikoList list) async {
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => _RenameCollectionDialog(initialName: list.name),
+    );
+    if (newName == null || newName.isEmpty || newName == list.name) return;
+    if (!mounted) return;
+    final ok = await _guarded(
+      () => ref.read(listApiProvider).rename(list.id, name: newName),
+    );
+    if (ok) _invalidateListProviders(list.id);
+  }
+
+  Future<void> _togglePublic(HiikoList list) async {
+    final ok = await _guarded(
+      () => ref.read(listApiProvider).setPublic(list.id, public: !list.public),
+    );
+    if (ok) _invalidateListProviders(list.id);
+  }
+
+  Future<void> _deleteCollection(HiikoList list) async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.collection_delete),
+        content: Text(l10n.collection_delete_confirm(list.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              l10n.delete,
+              style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final ok = await _guarded(() => ref.read(listApiProvider).delete(list.id));
+    if (!ok) return;
+    ref.invalidate(myCollectionsProvider);
+    ref.invalidate(ownedListsProvider);
+    final router = GoRouter.maybeOf(context);
+    if (router != null && router.canPop()) {
+      router.pop();
+    } else if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _removeTrail(HiikoList list, Trail trail) async {
+    final ok = await _guarded(
+      () => ref.read(listApiProvider).removeTrail(list.id, trail.id),
+    );
+    if (ok) _invalidateListProviders(list.id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final listAsync = ref.watch(listProvider(widget.id));
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
 
     if (listAsync.hasError) {
       return Scaffold(
-        body: WandererError(err: listAsync.error!, stack: listAsync.stackTrace),
+        body: HiikoError(err: listAsync.error!, stack: listAsync.stackTrace),
       );
     }
+
+    final loadedList = listAsync.isLoading ? null : listAsync.value;
+    final isAuthor = _isAuthor(loadedList);
 
     // Only the body goes through AsyncLoader, as on the trail detail screen:
     // the app bar renders for real so the back button stays live during the
     // fetch instead of being boned into a filled circle.
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-          style: IconButton.styleFrom(
-            backgroundColor: theme.colorScheme.surface.withValues(
-              alpha: 1.0 - _appBarOpacity,
-            ),
-          ),
-        ),
-        backgroundColor: theme.colorScheme.surface.withValues(
+      appBar: HiikoPageHeader(
+        backgroundColor: theme.scaffoldBackgroundColor.withValues(
           alpha: _appBarOpacity,
         ),
-        shadowColor: Colors.black.withValues(alpha: _appBarOpacity * 0.15),
-        elevation: _appBarOpacity > 0 ? 2 : 0,
-        scrolledUnderElevation: 0,
+        showBorder: _appBarOpacity > 0.2,
+        onBack: () => context.pop(),
+        actions: [
+          if (isAuthor && loadedList != null)
+            PopupMenuButton<_ListDetailMenuAction>(
+              key: const ValueKey('list-detail-menu-btn'),
+              icon: const Icon(Icons.more_vert),
+              onSelected: (action) {
+                switch (action) {
+                  case _ListDetailMenuAction.rename:
+                    _renameCollection(loadedList);
+                  case _ListDetailMenuAction.togglePublic:
+                    _togglePublic(loadedList);
+                  case _ListDetailMenuAction.delete:
+                    _deleteCollection(loadedList);
+                }
+              },
+              itemBuilder: (ctx) => [
+                PopupMenuItem(
+                  value: _ListDetailMenuAction.rename,
+                  child: Text(l10n.collection_rename),
+                ),
+                PopupMenuItem(
+                  value: _ListDetailMenuAction.togglePublic,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        loadedList.public
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(child: Text(l10n.collection_public)),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _ListDetailMenuAction.delete,
+                  child: Text(
+                    l10n.collection_delete,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              ],
+            ),
+        ],
       ),
-      body: SingleChildScrollView(
+      // Slivers, so the trail rows are built lazily: each row fires one live
+      // summary request, and a long list must only fetch what is on screen.
+      body: CustomScrollView(
         controller: _scrollController,
-        child: AsyncLoader<WandererList>(
-          asyncValue: listAsync,
-          mockData: WandererList.mock(),
-          builder: (list) => _ListHeader(list: list),
+        slivers: [
+          SliverToBoxAdapter(
+            child: AsyncLoader<HiikoList>(
+              asyncValue: listAsync,
+              mockData: HiikoList.mock(),
+              builder: (list) => _ListHeader(list: list),
+            ),
+          ),
+          if (!listAsync.hasError)
+            _trailRows(listAsync, isAuthor: isAuthor && loadedList != null),
+        ],
+      ),
+    );
+  }
+
+  Widget _trailRows(
+    AsyncValue<HiikoList> listAsync, {
+    required bool isAuthor,
+  }) {
+    final loading = listAsync.isLoading;
+    final list = listAsync.value ?? HiikoList.mock();
+    final trails = list.expand?.trails ?? const <Trail>[];
+    final l10n = AppLocalizations.of(context)!;
+
+    return Skeletonizer.sliver(
+      enabled: loading,
+      child: SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        sliver: SliverList.builder(
+          itemCount: trails.length,
+          itemBuilder: (context, i) {
+            final t = trails[i];
+            final item = TrailListItem(
+              key: ValueKey('list-trail-${t.id}-$i'),
+              trail: t,
+              onTrailSelect: () => context.push('/trail/${t.id}'),
+            );
+            if (!isAuthor || loading) return item;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: item),
+                IconButton(
+                  key: ValueKey('list-remove-trail-${t.id}'),
+                  tooltip: l10n.collection_remove_trail,
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: () => _removeTrail(list, t),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
 
+enum _ListDetailMenuAction { rename, togglePublic, delete }
+
+class _RenameCollectionDialog extends StatefulWidget {
+  const _RenameCollectionDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_RenameCollectionDialog> createState() =>
+      _RenameCollectionDialogState();
+}
+
+class _RenameCollectionDialogState extends State<_RenameCollectionDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialName,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _controller.text.trim();
+    if (trimmed.isNotEmpty) {
+      Navigator.of(context).pop(trimmed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(l10n.collection_rename),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: InputDecoration(hintText: l10n.collection_name_hint),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(l10n.save),
+        ),
+      ],
+    );
+  }
+}
+
 class _ListHeader extends ConsumerWidget {
-  final WandererList list;
+  final HiikoList list;
   const _ListHeader({required this.list});
 
   @override
@@ -132,11 +373,11 @@ class _ListHeader extends ConsumerWidget {
     final theme = Theme.of(context);
     final l18n = AppLocalizations.of(context)!;
     // True only while `AsyncLoader` skeletonizes this header over
-    // `WandererList.mock()`.
+    // `HiikoList.mock()`.
     final isSkeleton = Skeletonizer.maybeOf(context)?.enabled ?? false;
 
     final avatarUrl = list.getFileUrl(
-      user?.serverUrl ?? '',
+      user?.serverUrl ?? kDefaultServerUrl,
       list.avatar,
       thumb: '1200x0',
     );
@@ -151,7 +392,7 @@ class _ListHeader extends ConsumerWidget {
           AspectRatio(
             aspectRatio: 16 / 9,
             child: Image(
-              image: wandererImageProvider(avatarUrl),
+              image: hiikoImageProvider(avatarUrl),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
@@ -224,11 +465,7 @@ class _ListHeader extends ConsumerWidget {
                           if (list.duration != null && list.duration! > 0)
                             StatChip(
                               icon: FontAwesomeIcons.clock,
-                              label: Duration(seconds: list.duration!.toInt())
-                                  .pretty(
-                                    abbreviated: true,
-                                    tersity: DurationTersity.minute,
-                                  ),
+                              label: formatDurationSeconds(list.duration),
                             ),
                           StatChip(
                             icon: FontAwesomeIcons.arrowTrendUp,
@@ -264,7 +501,7 @@ class _ListHeader extends ConsumerWidget {
         const Divider(height: 1, thickness: 1),
 
         Padding(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.fromLTRB(20, 20, 20, trails.isEmpty ? 20 : 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -354,12 +591,6 @@ class _ListHeader extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                ...(trails.map(
-                  (t) => TrailListItem(
-                    trail: t,
-                    onTrailSelect: () => context.push('/trail/${t.id}'),
-                  ),
-                )),
               ],
             ],
           ),
@@ -370,7 +601,7 @@ class _ListHeader extends ConsumerWidget {
 }
 
 class _ListMap extends ConsumerStatefulWidget {
-  final WandererList list;
+  final HiikoList list;
   final List<Trail> trails;
   const _ListMap({required this.list, required this.trails});
 
@@ -472,8 +703,8 @@ class _ListMapState extends ConsumerState<_ListMap> {
       layers: polylines.isNotEmpty ? trailPolylineLayers(polylines) : null,
       children: [
         if (markers.isNotEmpty) ml.WidgetLayer(markers: markers),
-        const WandererMapScalebar(alignment: Alignment.topLeft),
-        const WandererAttribution(
+        const HiikoMapScalebar(alignment: Alignment.topLeft),
+        const HiikoAttribution(
           alignment: Alignment.topLeft,
           padding: EdgeInsets.symmetric(horizontal: 10, vertical: 44),
         ),

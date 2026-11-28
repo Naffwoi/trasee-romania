@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/map/map_marker_gestures.dart';
-import 'package:wanderer/components/map/salvamont_point_sheet.dart';
-import 'package:wanderer/components/map/screen_marker_layer.dart';
-import 'package:wanderer/models/emergency/salvamont_models.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/salvamont_provider.dart';
+import 'package:hiiko/components/map/map_marker_gestures.dart';
+import 'package:hiiko/components/map/salvamont_point_sheet.dart';
+import 'package:hiiko/components/map/screen_marker_layer.dart';
+import 'package:hiiko/models/emergency/salvamont_models.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/salvamont_provider.dart';
+
+const double kSalvamontTapTarget = 32;
+const double kSalvamontBaseBadge = 18;
+const double kSalvamontRefugeBadge = 16;
+const double kSalvamontMinZoom = 9;
+const double kSalvamontRefugeMinZoom = 11;
 
 class SalvamontMapLayer extends ConsumerStatefulWidget {
   const SalvamontMapLayer({
@@ -43,10 +49,10 @@ class _SalvamontMapLayerState extends ConsumerState<SalvamontMapLayer> {
 
     ml.Marker buildMarker(SalvamontPoint pt) {
       final isRefuge = pt.isRefuge;
-      final dim = isRefuge ? 26.0 : 30.0;
+      final dim = isRefuge ? kSalvamontRefugeBadge : kSalvamontBaseBadge;
       return ml.Marker(
         point: ml.Geographic(lat: pt.lat, lon: pt.lon),
-        size: Size(dim, dim),
+        size: const Size(kSalvamontTapTarget, kSalvamontTapTarget),
         child: MapMarkerGestures(
           key: ValueKey<String>('salvamont-marker-${pt.id}'),
           onTap: () {
@@ -63,43 +69,37 @@ class _SalvamontMapLayerState extends ConsumerState<SalvamontMapLayer> {
               onRouteToPoint: widget.onRouteToPoint,
             );
           },
-          child: Container(
-            decoration: BoxDecoration(
-              color: isRefuge
-                  ? const Color(0xFF334155)
-                  : const Color(0xFF242734),
-              borderRadius: BorderRadius.circular(isRefuge ? 7 : 8),
-              border: Border.all(color: Colors.white, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.25),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
-                ),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(
-                  isRefuge ? Icons.night_shelter_rounded : Icons.add_rounded,
-                  color: Colors.white,
-                  size: isRefuge ? 15 : 19,
-                ),
-                if (!isRefuge)
-                  Positioned(
-                    top: 2,
-                    right: 2,
-                    child: Container(
-                      width: 5,
-                      height: 5,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFDC2626),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
+          child: Center(
+            child: SizedBox(
+              key: ValueKey<String>('salvamont-badge-${pt.id}'),
+              width: dim,
+              height: dim,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isRefuge ? const Color(0xFF334155) : Colors.white,
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(
+                    color: isRefuge ? Colors.white : const Color(0xFFC8261B),
+                    width: isRefuge ? 1.5 : 1.2,
                   ),
-              ],
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+                ),
+                child: Center(
+                  child: Icon(
+                    isRefuge
+                        ? Icons.night_shelter_rounded
+                        : Icons.local_hospital_rounded,
+                    color: isRefuge ? Colors.white : const Color(0xFFC8261B),
+                    size: isRefuge ? 10 : 11,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -119,13 +119,17 @@ class _SalvamontMapLayerState extends ConsumerState<SalvamontMapLayer> {
     if (!enabled) return const SizedBox.shrink();
 
     final camera = ml.MapCamera.maybeOf(context);
-    if (camera == null || camera.zoom < 7.0) return const SizedBox.shrink();
+    if (camera == null || camera.zoom < kSalvamontMinZoom) {
+      return const SizedBox.shrink();
+    }
 
     final ds = ref.watch(salvamontDatasetProvider).value;
     if (ds == null) return const SizedBox.shrink();
 
     _rebuildMarkersIfNeeded(ds);
-    final markers = camera.zoom >= 9.5 ? _allMarkers : _basesOnlyMarkers;
+    final markers = camera.zoom >= kSalvamontRefugeMinZoom
+        ? _allMarkers
+        : _basesOnlyMarkers;
     return ScreenMarkerLayer(markers: markers);
   }
 }

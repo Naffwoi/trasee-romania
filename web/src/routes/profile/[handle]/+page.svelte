@@ -64,7 +64,7 @@
 <svelte:window onscroll={onListScroll} />
 
 <svelte:head>
-    <title>{$_("profile")} | wanderer</title>
+    <title>{$_("profile")} | hiiko</title>
 </svelte:head>
 
 <div class="space-y-6">

@@ -7,8 +7,8 @@ import { subcategories_index } from "#lib/stores/subcategory_store.ts";
 import { type Load } from "@sveltejs/kit";
 
 export const load: Load = async ({ fetch, data, parent }) => {
-    const parentData = await parent();
     const [
+        parentData,
         categories,
         categoryPreferences,
         subcategories,
@@ -16,6 +16,7 @@ export const load: Load = async ({ fetch, data, parent }) => {
         pluginInstances,
         pluginProviders,
     ] = await Promise.all([
+        parent(),
         categories_index(fetch),
         category_preferences_index(fetch),
         subcategories_index(fetch),

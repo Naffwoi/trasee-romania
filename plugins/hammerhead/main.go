@@ -8,7 +8,7 @@ import (
 	"fmt"
 
 	"github.com/extism/go-pdk"
-	"github.com/open-wanderer/wanderer/plugins/sdk"
+	"hiiko.ro/plugins/sdk"
 )
 
 func main() {}

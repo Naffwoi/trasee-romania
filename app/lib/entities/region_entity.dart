@@ -1,7 +1,7 @@
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/entities/downloaded_tile_package_entity.dart';
-import 'package:wanderer/models/region_catalog_entry.dart';
-import 'package:wanderer/models/region_status.dart';
+import 'package:hiiko/entities/downloaded_tile_package_entity.dart';
+import 'package:hiiko/models/region_catalog_entry.dart';
+import 'package:hiiko/models/region_status.dart';
 
 /// ObjectBox entity for a single catalog region — the app-wide offline tile
 /// repository's core row. Persists every catalog-owned field from the last

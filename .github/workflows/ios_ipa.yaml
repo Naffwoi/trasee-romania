@@ -20,7 +20,7 @@ env:
 
 jobs:
   build-ipa:
-    name: Build Unsigned iOS IPA (AltStore / SideStore / Sideloadly)
+    name: Build Unsigned iOS IPA
     runs-on: macos-26
     defaults:
       run:
@@ -49,74 +49,34 @@ jobs:
           } >> "$GITHUB_ENV"
           flutter build ios --release --no-codesign --build-number="$BUILD"
 
-      - name: Package Runner.app into Sideloadable IPA & SideStore Feed
+      - name: Package Runner.app into Sideloadable IPA
         run: |
           rm -rf Payload dist
           mkdir -p Payload dist
           cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qry dist/TraseeRomania-iOS-unsigned.ipa Payload
-          python3 - <<'PY'
-          import datetime
-          import json
-          import os
-          from pathlib import Path
-
-          repo = os.environ["GITHUB_REPOSITORY"]
-          version = os.environ["APP_VERSION"]
-          build = str(os.environ["APP_BUILD"])
-          size = Path("dist/TraseeRomania-iOS-unsigned.ipa").stat().st_size
-          now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-          download_url = f"https://github.com/{repo}/releases/download/ios-latest/TraseeRomania-iOS-unsigned.ipa"
-          desc = f"v{version}: Grup Live 1-tap + Planificare tură & cod QR, poze reale din Carpați, card Salvamont compact, UI fără suprapuneri și fără date 1 ian. 1."
-
-          feed = json.loads(Path("../altstore.json").read_text(encoding="utf-8"))
-          app = feed["apps"][0]
-          app["version"] = version
-          app["versionDate"] = now
-          app["versionDescription"] = desc
-          app["downloadURL"] = download_url
-          app["size"] = size
-          app["versions"] = [
-              {
-                  "version": version,
-                  "buildVersion": build,
-                  "date": now,
-                  "localizedDescription": desc,
-                  "downloadURL": download_url,
-                  "size": size,
-                  "minOSVersion": app.get("versions", [{}])[0].get("minOSVersion", "14.0"),
-              }
-          ]
-          Path("dist/altstore.json").write_text(
-              json.dumps(feed, ensure_ascii=False, indent=2) + "\n",
-              encoding="utf-8",
-          )
-          PY
+          zip -qry dist/hiiko-iOS-unsigned.ipa Payload
 
       - uses: actions/upload-artifact@v7
         with:
-          name: TraseeRomania-iOS-unsigned-ipa
-          path: |
-            app/dist/TraseeRomania-iOS-unsigned.ipa
-            app/dist/altstore.json
+          name: hiiko-iOS-unsigned-ipa
+          path: app/dist/hiiko-iOS-unsigned.ipa
           retention-days: 30
 
-      - name: Publish rolling ios-latest release with IPA & SideStore feed
+      - name: Publish rolling ios-latest release with IPA
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="ios-latest"
-          SOURCE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/altstore.json"
-          NOTES="Build automat iOS (unsigned .ipa) preconfigurat cu **https://trasee.skillfy.ro**.\n\n### Instalare & Update Remote pe iPhone:\n- **SideStore / AltStore Source URL (auto-update în telefon):** \`${SOURCE_URL}\`\n- **Nativ (.ipa manual):** Instalează \`TraseeRomania-iOS-unsigned.ipa\` cu **SideStore**, **AltStore** sau **Sideloadly**.\n- **Instant Safari (PWA, 0 configurări):** Deschide \`https://trasee.skillfy.ro\` în **Safari** → **Share** → **Adaugă la ecranul principal**."
+          NOTES="Build automat iOS (unsigned .ipa) preconfigurat cu **https://trasee.skillfy.ro**.\n\n### Instalare pe iPhone:\n- **Nativ (.ipa manual):** Instalează \`hiiko-iOS-unsigned.ipa\` cu **SideStore**, **AltStore** sau **Sideloadly**.\n- **Instant Safari (PWA, 0 configurări):** Deschide \`https://trasee.skillfy.ro\` în **Safari** → **Share** → **Adaugă la ecranul principal**."
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/TraseeRomania-iOS-unsigned.ipa dist/altstore.json --clobber -R "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" dist/hiiko-iOS-unsigned.ipa --clobber -R "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --notes "$NOTES" -R "$GITHUB_REPOSITORY"
           else
             git tag -f "$TAG" "$GITHUB_SHA"
             git push -f origin "$TAG"
-            gh release create "$TAG" dist/TraseeRomania-iOS-unsigned.ipa dist/altstore.json \
-              --title "Trasee România — Mobile Apps (iOS .ipa & Android .apk)" \
+            gh release create "$TAG" dist/hiiko-iOS-unsigned.ipa \
+              --title "hiiko — Mobile Apps (iOS .ipa & Android .apk)" \
               --notes "$NOTES" \
               --prerelease \
               -R "$GITHUB_REPOSITORY"

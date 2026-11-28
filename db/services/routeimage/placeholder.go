@@ -24,7 +24,7 @@ func IsPlaceholder(filename string) bool {
 
 // WithoutPlaceholder lists the photos to attach to an activity. The
 // placeholder is left out: Mastodon and other servers can't show SVG, and
-// receiving wanderer instances render their own.
+// receiving hiiko instances render their own.
 func WithoutPlaceholder(photos []string) []string {
 	return slices.DeleteFunc(slices.Clone(photos), IsPlaceholder)
 }
@@ -37,7 +37,7 @@ func WithoutPlaceholder(photos []string) []string {
 // renders one when the record has a route but no photos: on create, when
 // the route changes, and when the author removes the last photo. Records of
 // remote authors get one too: activities leave the placeholder out, because
-// other servers can't show SVG attachments, so every wanderer instance
+// other servers can't show SVG attachments, so every hiiko instance
 // renders its own from the federated route.
 func Apply(app core.App, record *core.Record) (err error) {
 	defer func() {
@@ -58,7 +58,7 @@ func Apply(app core.App, record *core.Record) (err error) {
 		return nil
 	}
 
-	file, err := filesystem.NewFileFromBytes(Render(segments, routeSeed), placeholderName+".svg")
+	file, err := newPlaceholderFile(Render(segments, routeSeed))
 	if err != nil {
 		return err
 	}
@@ -67,6 +67,56 @@ func Apply(app core.App, record *core.Record) (err error) {
 		record.Set("thumbnail", 0)
 	}
 	return nil
+}
+
+// placeholderReader marks a file rendered by Apply. It is unexported, so no
+// upload (API, federation import) can carry it: only Apply's own SVG is
+// exempted from the photo mime allow-list by ValidateExemptingPlaceholder.
+type placeholderReader struct {
+	filesystem.BytesReader
+}
+
+func newPlaceholderFile(svg []byte) (*filesystem.File, error) {
+	file, err := filesystem.NewFileFromBytes(svg, placeholderName+".svg")
+	if err != nil {
+		return nil, err
+	}
+	file.Reader = &placeholderReader{filesystem.BytesReader{Bytes: svg}}
+	return file, nil
+}
+
+func isGeneratedPlaceholder(v any) bool {
+	file, ok := v.(*filesystem.File)
+	if !ok || file == nil {
+		return false
+	}
+	_, ok = file.Reader.(*placeholderReader)
+	return ok
+}
+
+// ValidateExemptingPlaceholder validates a trail or summit log without the
+// SVG placeholder Apply generated for it. Uploaded photos may not be SVG
+// (migration 1793600000 removed image/svg+xml from every file field), but
+// the server-rendered route image is trusted, so it is taken out of
+// "photos" for validation and put back afterwards. Every other photo,
+// including any uploaded SVG, is still checked against the allow-list.
+func ValidateExemptingPlaceholder(e *core.RecordEvent) error {
+	if e.Record.Collection().Fields.GetByName("photos") == nil {
+		return e.Next()
+	}
+	raw := e.Record.GetRaw("photos")
+	entries, ok := raw.([]any)
+	if !ok {
+		if single, isFile := raw.(*filesystem.File); isFile {
+			entries = []any{single}
+		}
+	}
+	if !slices.ContainsFunc(entries, isGeneratedPlaceholder) {
+		return e.Next()
+	}
+	e.Record.SetRaw("photos", slices.DeleteFunc(slices.Clone(entries), isGeneratedPlaceholder))
+	defer e.Record.SetRaw("photos", raw)
+	return e.Next()
 }
 
 // needsPlaceholder is true when the record has a route and either no photos

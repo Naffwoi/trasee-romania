@@ -20,8 +20,8 @@ func RunPluginWorker(ctx context.Context, stdin io.Reader, stdout io.Writer, std
 		stdin:            stdin,
 		stdout:           stdout,
 		stderr:           stderr,
-		requestMaxBytes:  envInt("WANDERER_PLUGIN_WORKER_REQUEST_BYTES", defaultWorkerRequestMaxBytes),
-		responseMaxBytes: envInt("WANDERER_PLUGIN_WORKER_RESPONSE_BYTES", defaultWorkerResponseMaxBytes),
+		requestMaxBytes:  envInt("HIIKO_PLUGIN_WORKER_REQUEST_BYTES", defaultWorkerRequestMaxBytes),
+		responseMaxBytes: envInt("HIIKO_PLUGIN_WORKER_RESPONSE_BYTES", defaultWorkerResponseMaxBytes),
 	}
 	if err := worker.run(); err != nil {
 		_, _ = fmt.Fprintf(stderr, "plugin worker: %v\n", err)
@@ -224,7 +224,7 @@ func (w *pluginWorkerProcess) hostFunctions() []extism.HostFunction {
 		[]extism.ValueType{extism.ValueTypePTR},
 		[]extism.ValueType{extism.ValueTypePTR},
 	)
-	httpFn.SetNamespace("wanderer")
+	httpFn.SetNamespace("hiiko")
 
 	logFn := extism.NewHostFunctionWithStack(
 		"log",
@@ -256,7 +256,7 @@ func (w *pluginWorkerProcess) hostFunctions() []extism.HostFunction {
 		[]extism.ValueType{extism.ValueTypePTR},
 		nil,
 	)
-	logFn.SetNamespace("wanderer")
+	logFn.SetNamespace("hiiko")
 
 	return []extism.HostFunction{httpFn, logFn}
 }

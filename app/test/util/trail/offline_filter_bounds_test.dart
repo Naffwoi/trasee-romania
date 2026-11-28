@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/trail/offline_filter_bounds.dart';
+import 'package:hiiko/util/trail/offline_filter_bounds.dart';
 
 // ---------------------------------------------------------------------------
 // Pure-input tests for util/trail/offline_filter_bounds.dart's two public pure

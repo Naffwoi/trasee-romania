@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
 
 /// Why a server would not issue the `state` for an OAuth login.
 enum OAuthAppStateFailure {

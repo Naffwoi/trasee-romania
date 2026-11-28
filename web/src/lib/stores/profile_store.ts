@@ -2,7 +2,7 @@ import type { FeedItem } from "#lib/models/feed.ts";
 import type { ListFilter } from "#lib/models/list.ts";
 import type { SummitLogFilter } from "#lib/models/summit_log.ts";
 import { trailCardSearchAttributes, Trail, type TrailFilter, type TrailSearchResult } from "#lib/models/trail.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import type { Hits } from "meilisearch";
 import type { ListResult } from "pocketbase";
 import { searchResultToLists } from "./list_store";
@@ -14,13 +14,9 @@ import type { StatisticActivity } from "#lib/models/statistic_activity.ts";
 let feed: FeedItem[] = []
 
 export async function profile_show(handle: string, f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch) {
-    let r = await f('/api/v1/profile/' + handle, {
+    const r = await ensureOk(await f('/api/v1/profile/' + handle, {
         method: 'GET',
-    })
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const response = await r.json()
     return response;
@@ -28,7 +24,7 @@ export async function profile_show(handle: string, f: (url: RequestInfo | URL, c
 }
 
 export async function profile_lists_index(handle: string, filter: ListFilter, page: number = 1, perPage: number = 6, f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch) {
-    let r = await f(`/api/v1/profile/${handle}/lists`, {
+    const r = await ensureOk(await f(`/api/v1/profile/${handle}/lists`, {
         method: "POST",
         body: JSON.stringify({
             q: filter.q,
@@ -38,12 +34,7 @@ export async function profile_lists_index(handle: string, filter: ListFilter, pa
                 page: page
             }
         }),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const result: { page: number, totalPages: number, hits: Hits<ListSearchResult> } = await r.json();
 
@@ -59,17 +50,13 @@ export async function profile_lists_index(handle: string, filter: ListFilter, pa
 
 
 export async function profile_feed_index(handle: string, page: number, perPage: number = 10, f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch) {
-    let r = await f(`/api/v1/profile/${handle}/feed?` + new URLSearchParams({
+    const r = await ensureOk(await f(`/api/v1/profile/${handle}/feed?` + new URLSearchParams({
         page: page.toString(),
         perPage: perPage.toString(),
         sort: '-created'
     }), {
         method: 'GET',
-    })
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const fetchedFeed: ListResult<FeedItem> = await r.json()
 
@@ -82,7 +69,7 @@ export async function profile_feed_index(handle: string, page: number, perPage: 
 }
 
 export async function profile_trails_index(handle: string, filter: TrailFilter, page: number = 1, perPage: number = 1, f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch) {
-    let r = await f(`/api/v1/profile/${handle}/trails`, {
+    const r = await ensureOk(await f(`/api/v1/profile/${handle}/trails`, {
         method: "POST",
         body: JSON.stringify({
             q: filter.q,
@@ -93,12 +80,7 @@ export async function profile_trails_index(handle: string, filter: TrailFilter, 
                 page: page
             }
         }),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const result: { page: number, totalPages: number, hits: Hits<TrailSearchResult> } = await r.json();
 
@@ -130,15 +112,10 @@ export async function profile_stats_index(handle: string, filter: SummitLogFilte
         searchParams.set("subcategory", filter.subcategory!.join(","));
     }
 
-    const r = await f(`/api/v1/profile/${handle}/stats?` + searchParams, {
+    const r = await ensureOk(await f(`/api/v1/profile/${handle}/stats?` + searchParams, {
         method: 'GET',
         cache: 'no-store',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const result: StatisticActivity[] = await r.json();
 
@@ -147,18 +124,13 @@ export async function profile_stats_index(handle: string, filter: SummitLogFilte
 }
 
 export async function profile_follows_index(handle: string, type: "followers" | "following", page: number, f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch, cursor?: string) {
-    const r = await f(`/api/v1/profile/${handle}/follows?` + new URLSearchParams({
+    const r = await ensureOk(await f(`/api/v1/profile/${handle}/follows?` + new URLSearchParams({
         type,
         page: page.toString(),
         ...(cursor ? { cursor } : {}),
     }), {
         method: 'GET',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     // Only this page's items; the caller owns the list it appends them to
     const fetchedFollows: ListResult<Actor> & { next?: string } = await r.json();

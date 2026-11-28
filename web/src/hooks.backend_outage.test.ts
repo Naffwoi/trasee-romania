@@ -12,6 +12,7 @@ vi.mock("svelte-i18n", () => ({ locale: { set: vi.fn() } }));
 vi.mock("@sveltejs/kit/hooks", () => ({ sequence: (...handlers: Handle[]) => handlers[3] }));
 
 import { handle } from "./hooks.server";
+import { authCache } from "#lib/server/auth_cache.ts";
 import { proxyRegionArchive } from "#lib/server/region_archive.ts";
 
 const user = { id: "session-user", collectionName: "users", collectionId: "users" };
@@ -70,6 +71,7 @@ describe("auth hook with a failing backend", () => {
     });
 
     beforeEach(() => {
+        authCache.clear();
         frozen = [];
         dropped = [];
         failing = {};
@@ -87,7 +89,7 @@ describe("auth hook with a failing backend", () => {
     function request({ path = "/api/v1/trail", cookie, meiliCookie, authorization }: {
         path?: string; cookie?: string; meiliCookie?: string; authorization?: string;
     }) {
-        const url = new URL(path, "http://wanderer.example");
+        const url = new URL(path, "http://hiiko.example");
         const headers: Record<string, string> = {};
         if (cookie) headers.cookie = cookie;
         if (authorization) headers.Authorization = authorization;
@@ -117,7 +119,7 @@ describe("auth hook with a failing backend", () => {
     }
 
     const failures: [string, string, Parameters<typeof request>[0]][] = [
-        ["API token check", BACKEND_PATHS.apiToken, { authorization: "Bearer wanderer_key_valid", meiliCookie: `search-token|${user.id}|1|${Date.now() + 3_600_000}` }],
+        ["API token check", BACKEND_PATHS.apiToken, { authorization: "Bearer hiiko_key_valid", meiliCookie: `search-token|${user.id}|1|${Date.now() + 3_600_000}` }],
         ["anonymous search token", BACKEND_PATHS.searchToken, {}],
         ["session search token", BACKEND_PATHS.searchToken, { cookie: sessionCookie }],
         ["session refresh", BACKEND_PATHS.refresh, session],
@@ -134,13 +136,16 @@ describe("auth hook with a failing backend", () => {
         expect(hung).toHaveLength(1);
         expect(AbortSignal.timeout).toHaveBeenCalledExactlyOnceWith(10_000);
         expect(response.status).toBe(503);
-        expect(await response.json()).toEqual({ message: "backend_unavailable" });
+        expect(await response.json()).toEqual({
+            code: "backend_unavailable",
+            message: "backend_unavailable",
+        });
         expectUntouched(event, resolve, response);
     });
 
     // A garbage collection can stop undici forwarding the abort through event.fetch.
     it.each([
-        ["API token check", { authorization: "Bearer wanderer_key_valid", meiliCookie: `search-token|${user.id}|1|${Date.now() + 3_600_000}` }],
+        ["API token check", { authorization: "Bearer hiiko_key_valid", meiliCookie: `search-token|${user.id}|1|${Date.now() + 3_600_000}` }],
         ["search token", {}],
     ])("answers 503 even if the abort never reaches event.fetch during the %s", async (_name, options) => {
         const { event, resolve } = request(options);
@@ -211,14 +216,14 @@ describe("auth hook with a failing backend", () => {
         expect(cookie).not.toContain(user.id);
     });
 
-    it("keeps a verified session and its cookie", async () => {
+    it("keeps a verified session without re-emitting an unchanged pb_auth cookie", async () => {
         const { event, resolve } = request(session);
 
         const response = await handle({ event, resolve });
 
         expect(event.locals.user).toMatchObject({ id: user.id, actor: "row" });
         expect(event.cookies.delete).not.toHaveBeenCalled();
-        expect(response.headers.get("set-cookie")).toContain(user.id);
+        expect(response.headers.get("set-cookie")).toBeNull();
     });
 
     describe("region archive download on a frozen backend", () => {
@@ -245,7 +250,7 @@ describe("auth hook with a failing backend", () => {
 
         it.each([
             ["session", BACKEND_PATHS.refresh, session],
-            ["API token", BACKEND_PATHS.apiToken, { authorization: "Bearer wanderer_key_valid", meiliCookie: `search-token|${user.id}|1|${Date.now() + 3_600_000}` }],
+            ["API token", BACKEND_PATHS.apiToken, { authorization: "Bearer hiiko_key_valid", meiliCookie: `search-token|${user.id}|1|${Date.now() + 3_600_000}` }],
             ["anonymous without a search token", BACKEND_PATHS.searchToken, {}],
         ])("answers 503 from the hook before the proxy starts for %s", async (_name, path, options) => {
             frozen = [path, archive];

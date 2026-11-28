@@ -60,7 +60,7 @@ func ActorFromUser(app core.App, u *core.Record) (*core.Record, error) {
 
 	record := core.NewRecord(collection)
 
-	origin := os.Getenv("ORIGIN")
+	origin := Origin()
 	if origin == "" {
 		return nil, fmt.Errorf("ORIGIN environment variable not set")
 	}
@@ -79,8 +79,8 @@ func ActorFromUser(app core.App, u *core.Record) (*core.Record, error) {
 	record.Set("summary", settings.GetString("bio"))
 	record.Set("published", u.GetDateTime("created"))
 	record.Set("iri", id)
-	if u.GetString("avatar") != "" {
-		record.Set("icon", fmt.Sprintf("%s/api/v1/files/users/%s/%s", origin, u.Id, u.GetString("avatar")))
+	if icon := ActorIconURL(origin, u); icon != "" {
+		record.Set("icon", icon)
 	}
 	record.Set("inbox", id+"/inbox")
 	record.Set("outbox", id+"/outbox")
@@ -139,7 +139,7 @@ const (
 // "trail" in their own actor IRI. Routing an activity on that basis hands it to
 // the wrong handler.
 //
-// Wanderer object IRIs are <origin>/api/v1/<kind>/<id>, with actors and
+// hiiko object IRIs are <origin>/api/v1/<kind>/<id>, with actors and
 // activities a level deeper under <origin>/api/v1/activitypub/<kind>/<id>. The
 // origin may carry a path prefix of its own, so the version segment is located
 // rather than assumed to sit at a fixed offset. Anything unrecognised — content
@@ -214,7 +214,7 @@ func IsLocalIRI(iri string) bool {
 	if iri == "" {
 		return false
 	}
-	origin := os.Getenv("ORIGIN")
+	origin := Origin()
 	if origin == "" {
 		return false
 	}
@@ -328,7 +328,7 @@ func trailFromActivity(activity pub.Activity, app core.App, actor *core.Record) 
 	}
 
 	// Only a new record needs a location; the existing-record branch above has
-	// already returned. A Wanderer trail always carries a Place, so anything else
+	// already returned. A hiiko trail always carries a Place, so anything else
 	// is not a trail we can store.
 	place, err := pub.ToPlace(t.Location)
 	if err != nil || place == nil {
@@ -545,7 +545,7 @@ func applyTrailActivityCategoryMetadata(app core.App, record *core.Record, metad
 }
 
 func ObjectFromTrail(app core.App, trail *core.Record, mentions *pub.ItemCollection) (*pub.Object, error) {
-	origin := os.Getenv("ORIGIN")
+	origin := Origin()
 	if origin == "" {
 		return nil, fmt.Errorf("ORIGIN not set")
 	}
@@ -789,7 +789,7 @@ func listFromActivity(activity pub.Activity, app core.App, actor *core.Record) (
 }
 
 func ObjectFromList(app core.App, list *core.Record) (*pub.Object, error) {
-	origin := os.Getenv("ORIGIN")
+	origin := Origin()
 	if origin == "" {
 		return nil, fmt.Errorf("ORIGIN not set")
 	}
@@ -828,7 +828,7 @@ func ObjectFromList(app core.App, list *core.Record) (*pub.Object, error) {
 }
 
 func ObjectFromComment(app core.App, comment *core.Record, mentions *pub.ItemCollection) (*pub.Object, error) {
-	origin := os.Getenv("ORIGIN")
+	origin := Origin()
 	if origin == "" {
 		return nil, fmt.Errorf("ORIGIN not set")
 	}
@@ -900,7 +900,7 @@ func VerifySignature(app core.App, req *http.Request, publicKeyPem string, body 
 	if err != nil {
 		return false, err
 	}
-	origin := os.Getenv("ORIGIN")
+	origin := Origin()
 	if origin == "" {
 		return false, fmt.Errorf("ORIGIN not set")
 	}

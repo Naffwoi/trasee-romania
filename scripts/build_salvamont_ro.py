@@ -12,25 +12,22 @@ import argparse
 from datetime import datetime, timezone
 import json
 import math
+import os
 from pathlib import Path
 import re
 import ssl
 import sys
-from typing import Any
+import tempfile
+from typing import Any, Iterable
 import urllib.parse
 import urllib.request
 
 
-def _make_ssl_context() -> ssl.SSLContext:
-    try:
-        import certifi
-
-        return ssl.create_default_context(cafile=certifi.where())
-    except ImportError:
-        for ca_path in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"):
-            if Path(ca_path).exists():
-                return ssl.create_default_context(cafile=ca_path)
-        return ssl.create_default_context()
+from _geo_io import (
+    haversine_m as haversine_meters,
+    make_ssl_context as _make_ssl_context,
+    write_text_atomic as _write_text_atomic,
+)
 
 
 _SSL_CTX = _make_ssl_context()
@@ -59,15 +56,6 @@ EXCLUDED_AMENITIES = {
 }
 
 LIFECYCLE_PREFIXES = ("disused:", "abandoned:", "demolished:", "razed:", "construction:", "proposed:")
-
-
-def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    r = 6_371_000.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2.0) ** 2
-    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
 
 
 def normalize_ro_phone(raw: str | None) -> str | None:
@@ -252,7 +240,7 @@ def fetch_online_qlever_osm() -> list[dict[str, Any]]:
                     data=urllib.parse.urlencode({"query": query}).encode("utf-8"),
                     headers={
                         "Accept": "application/sparql-results+json",
-                        "User-Agent": "WandererRO-SalvamontBuilder/1.0",
+                        "User-Agent": "HiikoRO-SalvamontBuilder/1.0",
                     },
                 )
                 with urllib.request.urlopen(req, timeout=25, context=_SSL_CTX) as resp:
@@ -326,7 +314,7 @@ def fetch_online_qlever_osm() -> list[dict[str, Any]]:
         req = urllib.request.Request(
             "https://overpass-api.de/api/interpreter",
             data=urllib.parse.urlencode({"data": overpass_query}).encode("utf-8"),
-            headers={"User-Agent": "WandererRO-SalvamontBuilder/1.0"},
+            headers={"User-Agent": "HiikoRO-SalvamontBuilder/1.0"},
         )
         with urllib.request.urlopen(req, timeout=50, context=_SSL_CTX) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
@@ -651,11 +639,43 @@ def build_dataset(
     }
 
 
+def _read_existing_point_count(paths: Iterable[Path]) -> int:
+    max_count = 0
+    for path in paths:
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and isinstance(data.get("points"), list):
+            max_count = max(max_count, len(data["points"]))
+    return max_count
+
+
+def _validate_online_salvamont_count(fetched_count: int, out_paths: Iterable[Path]) -> None:
+    if fetched_count == 0:
+        print(
+            "[Salvamont] Error: online OSM query returned 0 elements; refusing to overwrite existing data.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    existing_count = _read_existing_point_count(out_paths)
+    if existing_count > 0 and fetched_count * 2 < existing_count:
+        print(
+            f"[Salvamont] Error: online OSM query returned {fetched_count} elements, which is below 50% "
+            f"of existing output ({existing_count} points); refusing to overwrite existing data.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description="Build shared salvamont_ro.json for Web and Flutter.")
     parser.add_argument("--pbf", type=Path, help="Optional path to romania-latest.osm.pbf")
     parser.add_argument("--online", action="store_true", help="Fetch live Romania OSM points via QLever/Overpass")
+    parser.add_argument("--seed-curated", action="store_true", help="Emit curated Salvamont directory without live OSM")
     parser.add_argument("--dem-dir", type=Path, help="Optional SRTM .hgt cache dir for missing elevations")
     parser.add_argument(
         "--curated",
@@ -675,21 +695,62 @@ def main() -> None:
     args = parser.parse_args()
 
     raw_osm: list[dict[str, Any]] = []
-    if args.pbf and args.pbf.exists():
-        raw_osm = extract_from_pbf(args.pbf.resolve())
+    pbf_seed_fallback = False
+    if args.pbf:
+        if not args.pbf.exists():
+            if not args.seed_curated:
+                print(f"[Salvamont] Error: PBF file not found: {args.pbf}", file=sys.stderr)
+                raise SystemExit(1)
+            pbf_seed_fallback = True
+        else:
+            raw_osm = extract_from_pbf(args.pbf.resolve())
     elif args.online:
         try:
             raw_osm = fetch_online_qlever_osm()
-            print(f"[Salvamont] Fetched {len(raw_osm)} raw Romania OSM elements online.")
         except Exception as exc:  # noqa: BLE001
-            print(f"[Salvamont] Warning: online OSM unreachable ({exc}); falling back to curated directory.", file=sys.stderr)
+            if not args.seed_curated:
+                print(
+                    f"[Salvamont] Error: online OSM unreachable ({exc}). Pass --seed-curated to emit curated directory.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1) from exc
+            existing_count = _read_existing_point_count((args.out_web, args.out_app))
+            if existing_count > 0:
+                print(
+                    f"[Salvamont] Error: online OSM unreachable ({exc}); refusing to overwrite existing data "
+                    f"({existing_count} points) with curated directory.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1) from exc
+            print(
+                f"[Salvamont] Warning: online OSM unreachable ({exc}); falling back to curated directory.",
+                file=sys.stderr,
+            )
+        else:
+            _validate_online_salvamont_count(len(raw_osm), (args.out_web, args.out_app))
+            print(f"[Salvamont] Fetched {len(raw_osm)} raw Romania OSM elements online.")
+    elif not args.seed_curated:
+        print("[Salvamont] Error: pass an existing --pbf, --online, or --seed-curated.", file=sys.stderr)
+        raise SystemExit(1)
 
     dataset = build_dataset(args.curated.resolve(), raw_osm, args.dem_dir.resolve() if args.dem_dir else None)
+    if pbf_seed_fallback:
+        existing_count = _read_existing_point_count((args.out_web, args.out_app))
+        if existing_count > len(dataset["points"]):
+            print(
+                f"[Salvamont] Error: PBF file not found ({args.pbf}); refusing to overwrite existing data "
+                f"({existing_count} points) with curated directory ({len(dataset['points'])} points).",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        print(
+            f"[Salvamont] Warning: PBF file not found ({args.pbf}); falling back to curated directory.",
+            file=sys.stderr,
+        )
     serialized = json.dumps(dataset, ensure_ascii=False, indent=2) + "\n"
 
     for target in (args.out_web, args.out_app):
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(serialized, encoding="utf-8")
+        _write_text_atomic(target, serialized)
         print(f"[Salvamont] Wrote {len(dataset['points'])} points & {len(dataset['services'])} services -> {target}")
 
 

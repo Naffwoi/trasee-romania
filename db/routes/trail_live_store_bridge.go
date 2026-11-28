@@ -2,6 +2,8 @@ package routes
 
 import (
 	"cmp"
+	"database/sql"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"slices"
@@ -141,6 +143,7 @@ func recordToCachedSos(rec *core.Record) live.CachedSosAlert {
 		NearestEtaSec:    rec.GetInt("nearest_eta_sec"),
 		CreatedAt:        created,
 		ExpiresAt:        rec.GetDateTime("expires_at").Time().UTC(),
+		LastSeenAt:       sosRecordLastSeen(rec),
 	}
 }
 
@@ -180,63 +183,84 @@ func cachedSosToDto(alert live.CachedSosAlert, callerDeviceHash string, respondi
 		AmResponding:     amResponding,
 		CreatedAt:        createdStr,
 		ExpiresAt:        expPtr,
+		LastSeenAt:       alert.LastSeenAt.UTC().Format(time.RFC3339),
 	}
 }
 
 // HydrateLiveMemoryStore loads durable reports, active SOS alerts, push subscriptions,
 // and active trail_groups into store once on startup (or lazy test init).
+// Missing optional collections are skipped, while SQLite query errors on existing
+// collections are propagated so EnsureHydrated retries instead of locking in empty RAM state.
 func HydrateLiveMemoryStore(app core.App, store *live.LiveMemoryStore) error {
 	return store.EnsureHydrated(func(s *live.LiveMemoryStore) error {
-		if reports, err := app.FindRecordsByFilter(
-			"trail_reports",
-			"condition_status = 'active' || condition_status = 'dry_or_closed'",
-			"",
-			0,
-			0,
-			nil,
-		); err == nil {
+		if _, colErr := app.FindCachedCollectionByNameOrId("trail_reports"); colErr == nil {
+			reports, err := app.FindRecordsByFilter(
+				"trail_reports",
+				"condition_status = 'active' || condition_status = 'dry_or_closed'",
+				"",
+				0,
+				0,
+				nil,
+			)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("hydrate trail_reports: %w", err)
+			}
 			for _, rec := range reports {
 				s.UpsertReport(recordToCachedReport(rec))
 			}
 		}
 
-		if sosList, err := app.FindRecordsByFilter(
-			"sos_alerts",
-			"status = 'active'",
-			"",
-			0,
-			0,
-			nil,
-		); err == nil {
+		if _, colErr := app.FindCachedCollectionByNameOrId("sos_alerts"); colErr == nil {
+			sosList, err := app.FindRecordsByFilter(
+				"sos_alerts",
+				"status = 'active'",
+				"",
+				0,
+				0,
+				nil,
+			)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("hydrate sos_alerts: %w", err)
+			}
+			_, hasRespondersCol := app.FindCachedCollectionByNameOrId("sos_responders")
 			for _, rec := range sosList {
 				s.UpsertSos(recordToCachedSos(rec))
-				if resps, rErr := app.FindRecordsByFilter(
+				if hasRespondersCol != nil {
+					continue
+				}
+				resps, rErr := app.FindRecordsByFilter(
 					"sos_responders",
 					"sos_id = {:sid} && status = 'coming'",
 					"",
 					0,
 					0,
 					dbx.Params{"sid": rec.Id},
-				); rErr == nil {
-					for _, r := range resps {
-						s.UpsertSosResponder(live.CachedSosResponder{
-							RecordID:   r.Id,
-							SosID:      rec.Id,
-							DeviceHash: r.GetString("device_hash"),
-							Lat:        r.GetFloat("lat"),
-							Lon:        r.GetFloat("lon"),
-							Ele:        r.GetFloat("ele"),
-							DistanceM:  r.GetFloat("distance_m"),
-							EtaSec:     r.GetInt("eta_sec"),
-							Status:     r.GetString("status"),
-							LastSeen:   r.GetDateTime("last_seen").Time().UTC(),
-						})
-					}
+				)
+				if rErr != nil && !errors.Is(rErr, sql.ErrNoRows) {
+					return fmt.Errorf("hydrate sos_responders: %w", rErr)
+				}
+				for _, r := range resps {
+					s.UpsertSosResponder(live.CachedSosResponder{
+						RecordID:   r.Id,
+						SosID:      rec.Id,
+						DeviceHash: r.GetString("device_hash"),
+						Lat:        r.GetFloat("lat"),
+						Lon:        r.GetFloat("lon"),
+						Ele:        r.GetFloat("ele"),
+						DistanceM:  r.GetFloat("distance_m"),
+						EtaSec:     r.GetInt("eta_sec"),
+						Status:     r.GetString("status"),
+						LastSeen:   r.GetDateTime("last_seen").Time().UTC(),
+					})
 				}
 			}
 		}
 
-		if subs, err := app.FindAllRecords("push_subscriptions"); err == nil {
+		if _, colErr := app.FindCachedCollectionByNameOrId("push_subscriptions"); colErr == nil {
+			subs, err := app.FindAllRecords("push_subscriptions")
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("hydrate push_subscriptions: %w", err)
+			}
 			for _, sub := range subs {
 				s.UpsertPushSub(live.PushSubEntry{
 					ID:         sub.Id,
@@ -247,11 +271,16 @@ func HydrateLiveMemoryStore(app core.App, store *live.LiveMemoryStore) error {
 					Lat:        sub.GetFloat("lat"),
 					Lon:        sub.GetFloat("lon"),
 					TrailID:    sub.GetString("trail_id"),
+					LastSeen:   pushSubscriptionLastSeen(sub),
 				}, true)
 			}
 		}
 
-		if groups, err := app.FindAllRecords("trail_groups"); err == nil {
+		if _, colErr := app.FindCachedCollectionByNameOrId("trail_groups"); colErr == nil {
+			groups, err := app.FindAllRecords("trail_groups")
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("hydrate trail_groups: %w", err)
+			}
 			for _, g := range groups {
 				s.UpsertGroup(live.CachedGroup{
 					RecordID:        g.Id,
@@ -268,12 +297,23 @@ func HydrateLiveMemoryStore(app core.App, store *live.LiveMemoryStore) error {
 }
 
 func resolveTrailCorridorCached(app core.App, store *live.LiveMemoryStore, trailID string, refLat, refLon float64, hasRefCoords bool) [][2]float64 {
+	coords, _ := resolveTrailCorridorAndCellsCached(app, store, trailID, refLat, refLon, hasRefCoords, time.Now().UTC())
+	return coords
+}
+
+func resolveTrailCorridorAndCellsCached(app core.App, store *live.LiveMemoryStore, trailID string, refLat, refLon float64, hasRefCoords bool, now time.Time) ([][2]float64, []uint32) {
 	trailID = strings.TrimSpace(trailID)
 	if trailID != "" {
-		if cached, ok := store.GetTrailCorridor(trailID); ok {
-			return cached
+		if cached, cells, ok, missing := store.GetTrailCorridorWithCells(trailID, now); ok {
+			return cached, cells
+		} else if missing {
+			if hasRefCoords {
+				return [][2]float64{{refLat, refLon}}, nil
+			}
+			return nil, nil
 		}
-		if trailRec, err := app.FindRecordById("trails", trailID); err == nil && trailRec != nil {
+		trailRec, err := app.FindRecordById("trails", trailID)
+		if err == nil && trailRec != nil {
 			if poly := strings.TrimSpace(trailRec.GetString("polyline")); poly != "" {
 				if decoded, _, decErr := polyline.DecodeCoords([]byte(poly)); decErr == nil && len(decoded) > 0 {
 					compact := make([][2]float64, len(decoded))
@@ -281,7 +321,8 @@ func resolveTrailCorridorCached(app core.App, store *live.LiveMemoryStore, trail
 						compact[i] = [2]float64{pt[0], pt[1]}
 					}
 					store.PutTrailCorridor(trailID, compact)
-					return compact
+					_, cells, _, _ := store.GetTrailCorridorWithCells(trailID, now)
+					return compact, cells
 				}
 			}
 			tLat := trailRec.GetFloat("lat")
@@ -289,14 +330,18 @@ func resolveTrailCorridorCached(app core.App, store *live.LiveMemoryStore, trail
 			if tLat != 0 || tLon != 0 {
 				single := [][2]float64{{tLat, tLon}}
 				store.PutTrailCorridor(trailID, single)
-				return single
+				_, cells, _, _ := store.GetTrailCorridorWithCells(trailID, now)
+				return single, cells
 			}
+			store.PutMissingTrailCorridor(trailID, now)
+		} else if errors.Is(err, sql.ErrNoRows) {
+			store.PutMissingTrailCorridor(trailID, now)
 		}
 	}
 	if hasRefCoords {
-		return [][2]float64{{refLat, refLon}}
+		return [][2]float64{{refLat, refLon}}, nil
 	}
-	return nil
+	return nil, nil
 }
 
 // computeLiveStateHash computes a deterministic 64-bit FNV-1a hex digest over reports + sosAlerts sorted ascending by ID.
@@ -359,6 +404,7 @@ func computeLiveStateHash(reports []TrailReportDto, sosAlerts []SosAlertDto) str
 		s := sosAlerts[idx]
 		writeStr(s.ID)
 		writeStr(s.Status)
+		writeStr(s.LastSeenAt)
 		writeFloat(s.Lat)
 		writeFloat(s.Lon)
 		writeInt(s.ResponderCount)
@@ -382,6 +428,17 @@ func computeLiveStateHash(reports []TrailReportDto, sosAlerts []SosAlertDto) str
 	return fmt.Sprintf("%016x", h.Sum64())
 }
 
+// pushSubscriptionLastSeen returns last_seen, falling back to updated and then
+// created for rows written before last_seen existed.
+func pushSubscriptionLastSeen(rec *core.Record) time.Time {
+	for _, field := range []string{"last_seen", "updated", "created"} {
+		if dt := rec.GetDateTime(field); !dt.IsZero() {
+			return dt.Time().UTC()
+		}
+	}
+	return time.Time{}
+}
+
 func flushDirtyPushSubsToDB(app core.App, store *live.LiveMemoryStore) error {
 	dirty := store.DrainDirtyPushSubs()
 	if len(dirty) == 0 {
@@ -390,11 +447,12 @@ func flushDirtyPushSubsToDB(app core.App, store *live.LiveMemoryStore) error {
 	return app.RunInTransaction(func(txApp core.App) error {
 		for _, sub := range dirty {
 			_, err := txApp.DB().NewQuery(
-				"UPDATE push_subscriptions SET lat = {:lat}, lon = {:lon}, trail_id = {:trail} WHERE id = {:id}",
+				"UPDATE push_subscriptions SET lat = {:lat}, lon = {:lon}, trail_id = {:trail}, last_seen = {:seen} WHERE id = {:id}",
 			).Bind(dbx.Params{
 				"lat":   sub.SavedLat,
 				"lon":   sub.SavedLon,
 				"trail": sub.SavedTrail,
+				"seen":  toPBDateTime(sub.SavedLastSeen).String(),
 				"id":    sub.ID,
 			}).Execute()
 			if err != nil {

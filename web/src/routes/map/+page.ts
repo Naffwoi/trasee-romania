@@ -7,5 +7,5 @@ export const load: Load = async ({ url, fetch }) => {
         loadTrailSearch(url, fetch),
         trails_get_bounding_box(fetch),
     ]);
-    return { ...search, boundingBox, filter: { ...search.filter, sort: "created", sortOrder: "-" } };
+    return { ...search, boundingBox, filter: { ...search.filter, sort: "like_count", sortOrder: "-" } };
 };

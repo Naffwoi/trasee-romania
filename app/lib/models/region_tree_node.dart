@@ -1,4 +1,4 @@
-import 'package:wanderer/models/region_hierarchy_row.dart';
+import 'package:hiiko/models/region_hierarchy_row.dart';
 
 /// Ephemeral, in-memory tree node assembled by `buildRegionTree` from
 /// a flat `List<RegionHierarchyRow>`.

@@ -1,13 +1,13 @@
-# Wanderer Plugin SDK for Go
+# hiiko Plugin SDK for Go
 
-TinyGo-compatible helpers for Wanderer WASM plugins.
+TinyGo-compatible helpers for hiiko WASM plugins.
 
 ```go
-import "github.com/open-wanderer/wanderer/plugins/sdk"
+import "hiiko.ro/plugins/sdk"
 ```
 
 The SDK contains only plugin-side protocol types and host-function helpers. It
-does not depend on Wanderer core or PocketBase.
+does not depend on hiiko core or PocketBase.
 
 Common protocol types:
 
@@ -53,8 +53,8 @@ needs:
 Additional TinyGo-compatible helper packages:
 
 ```go
-import sdkgpx "github.com/open-wanderer/wanderer/plugins/sdk/gpx"
-import "github.com/open-wanderer/wanderer/plugins/sdk/polyline"
+import sdkgpx "hiiko.ro/plugins/sdk/gpx"
+import "hiiko.ro/plugins/sdk/polyline"
 ```
 
 - `gpx` writes simple GPX 1.1 track documents from provider track points.

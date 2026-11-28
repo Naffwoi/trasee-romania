@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/store/avatar_cache.dart';
+import 'package:hiiko/store/avatar_cache.dart';
 
 void main() {
   group('cachedAvatarFileName', () {

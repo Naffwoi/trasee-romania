@@ -33,7 +33,10 @@ import {
     buildGibsTrueColorOverlaySpec,
     buildGfwDisturbanceOverlaySpec,
     buildHybridSatelliteStyle,
+    buildMapillaryFieldPhotosOverlaySpec,
 } from "#lib/map/dynamic_raster_overlays.ts"
+
+const mapillaryFieldPhotosToken: string = import.meta.env.PUBLIC_MAPILLARY_TOKEN ?? "";
 
 export interface BaseLayer {
     markers?: Record<string, Marker>,
@@ -49,11 +52,31 @@ export interface BaseLayer {
 
 }
 
+export function absolutizeMapAssetUrl(url: string): string {
+    if (url.startsWith("/") && typeof window !== "undefined") {
+        return `${window.location.origin}${url}`;
+    }
+    return url;
+}
+
+export function absolutizeStyleTransform(
+    _previous: StyleSpecification | undefined,
+    next: StyleSpecification,
+): StyleSpecification {
+    return {
+        ...next,
+        ...(typeof next.sprite === "string" ? { sprite: absolutizeMapAssetUrl(next.sprite) } : {}),
+        ...(typeof next.glyphs === "string" ? { glyphs: absolutizeMapAssetUrl(next.glyphs) } : {}),
+    };
+}
+
 export const baseMapStyles: Record<string, string | StyleSpecification> = {
+    "hiiko": "/styles/hiiko.json",
+    "hiiko Dark": "/styles/hiiko-dark.json",
     "OpenFreeMap": "/styles/ofm.json",
     "OpenTopoMap": {
         version: 8,
-        glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        glyphs: "/fonts/map/{fontstack}/{range}.pbf",
         sources: {
             openTopoMap: {
                 type: 'raster',
@@ -74,7 +97,7 @@ export const baseMapStyles: Record<string, string | StyleSpecification> = {
     },
     "OpenHikingMap": {
         version: 8,
-        glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        glyphs: "/fonts/map/{fontstack}/{range}.pbf",
         sources: {
             openHikingMap: {
                 type: 'raster',
@@ -95,7 +118,7 @@ export const baseMapStyles: Record<string, string | StyleSpecification> = {
     },
     "CyclOSM": {
         version: 8,
-        glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        glyphs: "/fonts/map/{fontstack}/{range}.pbf",
         sources: {
             cyclOSM: {
                 type: 'raster',
@@ -293,6 +316,7 @@ export const overlays: Record<string, StyleSpecification> = {
         layers: [],
     },
     forestDisturbance: buildGfwDisturbanceOverlaySpec(),
+    fieldPhotos: buildMapillaryFieldPhotosOverlaySpec(mapillaryFieldPhotosToken),
 }
 
 export type POI = {
@@ -594,7 +618,7 @@ export type MapState = {
 }
 
 export const defaultMapState: MapState = {
-    base: "OpenFreeMap",
+    base: "hiiko",
     overlays: {
         salvamont: true,
         hiking: false,
@@ -607,6 +631,7 @@ export const defaultMapState: MapState = {
         dailySatellite: false,
         weatherRadar: false,
         forestDisturbance: false,
+        fieldPhotos: false,
     },
     satelliteDate: "default",
     pois: {

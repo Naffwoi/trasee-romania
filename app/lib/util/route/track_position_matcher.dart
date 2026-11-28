@@ -2,7 +2,20 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/route/map_matcher.dart';
+import 'package:hiiko/util/route/map_matcher.dart';
+
+/// Shared off-trail / canopy-corridor cross-track entry threshold (metres) used
+/// by both [TrackPositionMatcher] and `GpsPaceCoaster` (`XDUP-21`).
+double computeOffTrailEntryThreshold(
+  double accuracyMeters, {
+  double offTrailEntryFloorMeters = 35.0,
+}) {
+  final effAcc =
+      (accuracyMeters.isFinite && accuracyMeters > 0.0) ? accuracyMeters : 0.0;
+  return effAcc > 25.0
+      ? math.max(offTrailEntryFloorMeters, math.min(140.0, 2.2 * effAcc))
+      : math.max(offTrailEntryFloorMeters, 1.5 * effAcc);
+}
 
 /// Rich match state returned by [TrackPositionMatcher.matchDetailed], including
 /// global cross-track distance and 3-fix hysteresis off-trail tracking.
@@ -153,40 +166,6 @@ class TrackPositionMatcher {
   Geographic? _lastValidPoint;
   Geographic? _prevFix;
 
-  /// Feeds one GPS fix into the underlying matcher and returns the along-
-  /// track distance (chart x-axis units) when [pos] is within
-  /// [onTrackThresholdMeters] of the point the matcher committed to, or null
-  /// when off-track (or uncertain — see below).
-  ///
-  /// The gate measures distance from [pos] to the matcher's COMMITTED point
-  /// (not a perpendicular cross-track distance) — so it also reads null
-  /// while [RouteMapMatcher] is coasting on an unconfirmed leg jump (see its
-  /// `commitConfirmFixes` docs), which is the desired "uncertain → hide"
-  /// behaviour rather than reporting a possibly-wrong leg.
-  double? update(
-    Geographic pos, {
-    double? heading,
-    double? headingAccuracy,
-    double? speed,
-    double? accuracy,
-  }) {
-    if (_shape.length < 2) return null;
-
-    final result = _matcher.update(
-      pos: pos,
-      heading: heading,
-      headingAccuracy: headingAccuracy,
-      speed: speed,
-      accuracy: accuracy,
-    );
-    final matched = pointAtAlongTrack(
-      result.alongTrackMeters,
-      result.shapeIndex,
-    );
-    final distance = SphericalGreatCircle(matched).distanceTo(pos);
-    return distance <= onTrackThresholdMeters ? result.alongTrackMeters : null;
-  }
-
   /// Feeds one GPS fix into both the HMM matcher and a global nearest-segment
   /// cross-track check, applying 3-fix off-trail hysteresis (`max(35.0,
   /// 1.5 * accuracy)` entry, `<= 22.0 m` exit).
@@ -216,11 +195,10 @@ class TrackPositionMatcher {
     final hmmCrossTrack = SphericalGreatCircle(hmmPoint).distanceTo(pos);
 
     final nearest = _globalNearest(pos);
-    final effAcc =
-        (accuracy != null && accuracy.isFinite && accuracy > 0) ? accuracy : 0.0;
-    final entryThreshold = effAcc > 25.0
-        ? math.max(offTrailEntryFloorMeters, math.min(140.0, 2.2 * effAcc))
-        : math.max(offTrailEntryFloorMeters, 1.5 * effAcc);
+    final entryThreshold = computeOffTrailEntryThreshold(
+      accuracy ?? 0.0,
+      offTrailEntryFloorMeters: offTrailEntryFloorMeters,
+    );
 
     if (!_isOffTrail) {
       if (nearest.crossTrackMeters > entryThreshold) {
@@ -278,6 +256,28 @@ class TrackPositionMatcher {
       matchedPoint: reportedPoint,
       segmentIndex: reportedSeg,
       consecutiveOffTrailFixes: _consecutiveOffTrailFixes,
+    );
+  }
+
+  /// Statelessly projects [pos] onto the nearest segment of the track polyline
+  /// and returns its along-track distance in metres without reading or mutating
+  /// any HMM or off-trail hysteresis state. Safe for one-shot queries such as
+  /// peer BLE positions.
+  double? projectAlongTrack(Geographic pos) {
+    if (_shape.length < 2 || _cumulative.length < 2) return null;
+    return _globalNearest(pos).alongTrackMeters;
+  }
+
+  /// Statelessly projects [pos] onto the nearest segment via the 200 m spatial
+  /// grid without reading or mutating HMM or off-trail hysteresis state.
+  ({double crossTrackMeters, double alongTrackMeters})? nearestProjection(
+    Geographic pos,
+  ) {
+    if (_shape.length < 2 || _cumulative.length < 2) return null;
+    final nearest = _globalNearest(pos);
+    return (
+      crossTrackMeters: nearest.crossTrackMeters,
+      alongTrackMeters: nearest.alongTrackMeters,
     );
   }
 
@@ -341,10 +341,23 @@ class TrackPositionMatcher {
     var bestSeg = -1;
     var bestT = 0.0;
 
-    for (var i = 0; i < _shape.length - 1; i++) {
+    final segCount = _shape.length - 1;
+    var lo = 0;
+    var hi = segCount - 1;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (_cumulative[mid + 1] < minAlong) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+
+    for (var i = lo; i < segCount; i++) {
       final segStart = _cumulative[i];
+      if (segStart > maxAlong) break;
       final segEnd = _cumulative[i + 1];
-      if (segEnd < minAlong || segStart > maxAlong) continue;
+      if (segEnd < minAlong) continue;
 
       final segLen = segEnd - segStart;
       final a = _shape[i];

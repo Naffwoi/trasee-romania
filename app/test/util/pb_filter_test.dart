@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/pb_filter.dart';
+import 'package:hiiko/util/pb_filter.dart';
 
 void main() {
   group('escapePbFilterValue', () {

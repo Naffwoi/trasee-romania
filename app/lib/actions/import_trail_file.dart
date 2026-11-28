@@ -8,15 +8,15 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gpx/gpx.dart';
 import 'package:path/path.dart' as p;
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/util/gpx/offline_trail_transcoder.dart';
-import 'package:wanderer/util/geo/reverse_geocode.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/util/gpx/offline_trail_transcoder.dart';
+import 'package:hiiko/util/geo/reverse_geocode.dart';
 
 /// Supported trail file extensions for both the in-app picker and inbound
 /// share intents. `allowedExtensions` on the file picker is only a hint, so

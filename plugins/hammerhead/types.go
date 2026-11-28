@@ -1,8 +1,7 @@
 package main
 
-import "github.com/open-wanderer/wanderer/plugins/sdk"
+import "hiiko.ro/plugins/sdk"
 
-type instanceRef = sdk.InstanceRef
 type refreshSessionInput = sdk.RefreshSessionInput
 type refreshSessionOutput = sdk.RefreshSessionOutput
 type trailSendInput = sdk.TrailSendInput

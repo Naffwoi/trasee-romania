@@ -2,8 +2,9 @@ import 'package:collection/collection.dart';
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/navigate_response.dart';
-import 'package:wanderer/util/route/map_matcher.dart';
+import 'package:hiiko/models/navigate_response.dart';
+import 'package:hiiko/util/navigation/nav_fix.dart' show navDistanceM;
+import 'package:hiiko/util/route/map_matcher.dart';
 
 part 'navigation_provider.g.dart';
 
@@ -147,6 +148,8 @@ class Navigation extends _$Navigation {
   /// so pausing during turn-by-turn navigation does not stop progress
   /// tracking.
   ///
+  /// [time] is the fix's own time; falls back to `DateTime.now()` when null.
+  ///
   /// Returns whether [NavigationState.currentManeuverIndex] advanced — so the
   /// caller (holding a cached notifier reference) never needs a before/after
   /// pair of provider reads, each of which deep-hashes the family argument's
@@ -159,13 +162,19 @@ class Navigation extends _$Navigation {
     double? altitude,
     double? accuracy,
     bool recordBreadcrumb = true,
+    DateTime? time,
   }) {
     if (recordBreadcrumb) {
       // In-place append + length-only state bump: the view object in
       // `state.breadcrumb` stays identity-stable, listeners key off
       // `breadcrumbLength` (see NavigationState docs).
       _breadcrumb.add(
-        Wpt(lat: pos.lat, lon: pos.lon, ele: altitude, time: DateTime.now()),
+        Wpt(
+          lat: pos.lat,
+          lon: pos.lon,
+          ele: altitude,
+          time: time ?? DateTime.now(),
+        ),
       );
       state = state.copyWith(breadcrumbLength: _breadcrumb.length);
     }
@@ -203,4 +212,45 @@ class Navigation extends _$Navigation {
     }
     return false;
   }
+}
+
+/// The saved recording's GPX, split into `<trkseg>`s wherever the
+/// breadcrumb has a hole (> [maxGap] between two points) or a jump (an
+/// implied speed > [maxSpeedMps]; dt below 1 s counts as 1 s). Trail
+/// metrics sum per segment, so a hole or a jump adds no distance.
+/// Points without a time never split.
+Gpx buildBreadcrumbGpx(
+  List<Wpt> points, {
+  Duration maxGap = const Duration(seconds: 120),
+  double maxSpeedMps = 15,
+}) {
+  final gpx = Gpx();
+  if (points.isEmpty) return gpx;
+  final segments = <Trkseg>[];
+  var current = <Wpt>[points.first];
+  for (var i = 1; i < points.length; i++) {
+    if (_startsNewSegment(points[i - 1], points[i], maxGap, maxSpeedMps)) {
+      segments.add(Trkseg(trkpts: current));
+      current = <Wpt>[];
+    }
+    current.add(points[i]);
+  }
+  segments.add(Trkseg(trkpts: current));
+  gpx.trks = [Trk(trksegs: segments)];
+  return gpx;
+}
+
+bool _startsNewSegment(Wpt a, Wpt b, Duration maxGap, double maxSpeedMps) {
+  final ta = a.time;
+  final tb = b.time;
+  if (ta == null || tb == null) return false;
+  final dt = tb.difference(ta);
+  if (dt > maxGap) return true;
+  final lat1 = a.lat, lon1 = a.lon, lat2 = b.lat, lon2 = b.lon;
+  if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) {
+    return false;
+  }
+  final seconds = dt.inMilliseconds / 1000.0;
+  final effective = seconds < 1.0 ? 1.0 : seconds;
+  return navDistanceM(lat1, lon1, lat2, lon2) / effective > maxSpeedMps;
 }

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
 
 /// The colors one sync-state surface needs: the filled [container], the text
 /// and [onContainer] color drawn on it, and the leading [icon] color.

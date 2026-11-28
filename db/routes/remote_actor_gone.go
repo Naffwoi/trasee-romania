@@ -14,7 +14,7 @@ import (
 
 // A self-deletion can be reconciled without a cached key when the actor's
 // own exact endpoint independently confirms that it is permanently gone.
-// wanderer answers removed accounts with 404. Such a self-deletion is only
+// hiiko answers removed accounts with 404. Such a self-deletion is only
 // accepted when legacySigned authenticates it with the key stored before the
 // cache refresh; nil means only 410 counts.
 func reconcileGoneInboxActor(app core.App, ctx context.Context, actor *core.Record, activity pub.Activity, legacySigned func(*core.Record) bool) (bool, error) {
@@ -63,7 +63,7 @@ func reconcileGoneInboxActor(app core.App, ctx context.Context, actor *core.Reco
 }
 
 // legacySelfDeletionSigned verifies a request with the key an actor had
-// before the cache refresh, under the key id wanderer signs with. A key
+// before the cache refresh, under the key id hiiko signs with. A key
 // confirmed at the origin since then replaces it.
 func legacySelfDeletionSigned(app core.App, request *http.Request, body []byte, actor *core.Record) bool {
 	key, iri := actor.GetString("legacy_public_key"), actor.GetString("iri")

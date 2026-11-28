@@ -1,16 +1,16 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_like.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/store/current_account.dart';
-import 'package:wanderer/store/local_trail_store.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_like.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/store/current_account.dart';
+import 'package:hiiko/store/local_trail_store.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
 
 part 'trail_provider.g.dart';
 

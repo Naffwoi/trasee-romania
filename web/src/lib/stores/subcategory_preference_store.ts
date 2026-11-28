@@ -1,5 +1,6 @@
+import { browser } from "$app/env";
 import type { UserSubcategoryPreference } from "#lib/models/subcategory_preference.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import { writable, type Writable } from "svelte/store";
 
 export const subcategoryPreferences: Writable<UserSubcategoryPreference[]> =
@@ -8,16 +9,14 @@ export const subcategoryPreferences: Writable<UserSubcategoryPreference[]> =
 export async function subcategory_preferences_index(
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
 ) {
-    const r = await f("/api/v1/user-subcategory-preference", {
+    const r = await ensureOk(await f("/api/v1/user-subcategory-preference", {
         method: "GET",
-    });
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     const response = (await r.json()) as UserSubcategoryPreference[];
-    subcategoryPreferences.set(response);
+    if (browser) {
+        subcategoryPreferences.set(response);
+    }
 
     return response;
 }
@@ -25,14 +24,10 @@ export async function subcategory_preferences_index(
 export async function subcategory_preferences_save(
     preference: Pick<UserSubcategoryPreference, "subcategory" | "visible">,
 ) {
-    const r = await fetch("/api/v1/user-subcategory-preference", {
+    const r = await ensureOk(await fetch("/api/v1/user-subcategory-preference", {
         method: "PUT",
         body: JSON.stringify(preference),
-    });
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     const response = (await r.json()) as UserSubcategoryPreference;
     subcategoryPreferences.update((preferences) => [
@@ -47,14 +42,10 @@ export async function subcategory_preferences_reorder(
     category: string,
     subcategories: string[],
 ) {
-    const r = await fetch("/api/v1/user-subcategory-preference/reorder", {
+    const r = await ensureOk(await fetch("/api/v1/user-subcategory-preference/reorder", {
         method: "POST",
         body: JSON.stringify({ category, subcategories }),
-    });
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     return await r.json();
 }

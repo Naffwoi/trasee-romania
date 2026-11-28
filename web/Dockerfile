@@ -32,4 +32,6 @@ ENV \
 
 EXPOSE 3000
 
-CMD ["npm", "run", "start"]
+# Keep runtime entrypoint aligned with deploy/Dockerfile.web (single-process node server;
+# watcher.js only spawns when UPLOAD_FOLDER + UPLOAD_USER or ENABLE_UPLOAD_WATCHER=true).
+CMD ["/bin/sh", "-c", "if [ -n \"${UPLOAD_FOLDER:-}\" ] && { [ -n \"${UPLOAD_USER:-}\" ] || [ \"${ENABLE_UPLOAD_WATCHER:-}\" = \"true\" ]; }; then node watcher.js & fi; exec node --max-old-space-size=512 server.js"]

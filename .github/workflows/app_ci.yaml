@@ -6,12 +6,18 @@ on:
     paths:
       - '.github/workflows/app_ci.yaml'
       - 'app/**'
+      - 'contracts/**'
       - 'fixtures/gpx-corpus/**'
+      - 'scripts/check_file_length.*'
+      - 'scripts/file_length_baseline.txt'
   pull_request:
     paths:
       - '.github/workflows/app_ci.yaml'
       - 'app/**'
+      - 'contracts/**'
       - 'fixtures/gpx-corpus/**'
+      - 'scripts/check_file_length.*'
+      - 'scripts/file_length_baseline.txt'
 
 concurrency:
   group: app-ci-${{ github.ref }}
@@ -40,6 +46,10 @@ jobs:
           cache: true
 
       - run: flutter pub get
+
+      - name: Check file length limit
+        working-directory: .
+        run: ./scripts/check_file_length.sh
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos

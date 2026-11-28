@@ -50,7 +50,13 @@ _TrailSearchResult _$TrailSearchResultFromJson(
   railStationName: json['rail_station_name'] as String? ?? '',
   railStationDistanceM:
       (json['rail_station_distance_m'] as num?)?.toDouble() ?? 0,
+  railStationLat: (json['rail_station_lat'] as num?)?.toDouble(),
+  railStationLon: (json['rail_station_lon'] as num?)?.toDouble(),
+  geoDistanceM: (json['_geoDistance'] as num?)?.toDouble(),
   isWaterGorge: json['is_water_gorge'] as bool? ?? false,
+  isLoop: json['is_loop'] as bool? ?? false,
+  ratingAvg: (json['rating_avg'] as num?)?.toDouble() ?? 0.0,
+  ratingCount: (json['rating_count'] as num?)?.toInt() ?? 0,
 );
 
 Map<String, dynamic> _$TrailSearchResultToJson(_TrailSearchResult instance) =>
@@ -87,7 +93,13 @@ Map<String, dynamic> _$TrailSearchResultToJson(_TrailSearchResult instance) =>
       'train_accessible': instance.trainAccessible,
       'rail_station_name': instance.railStationName,
       'rail_station_distance_m': instance.railStationDistanceM,
+      'rail_station_lat': instance.railStationLat,
+      'rail_station_lon': instance.railStationLon,
+      '_geoDistance': instance.geoDistanceM,
       'is_water_gorge': instance.isWaterGorge,
+      'is_loop': instance.isLoop,
+      'rating_avg': instance.ratingAvg,
+      'rating_count': instance.ratingCount,
     };
 
 _ListSearchResult _$ListSearchResultFromJson(Map<String, dynamic> json) =>

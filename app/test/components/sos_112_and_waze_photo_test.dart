@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/navigation/rescue_coordinates_and_signal_card.dart';
-import 'package:wanderer/components/navigation/waze_nearby_prompt.dart';
-import 'package:wanderer/models/live/trail_live_models.dart';
+import 'package:hiiko/components/navigation/rescue_coordinates_and_signal_card.dart';
+import 'package:hiiko/components/navigation/sos_banner_and_dialog.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
 
 void main() {
   testWidgets(
@@ -23,75 +24,192 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const ValueKey('sos-more-formats-btn')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sos-more-formats-btn')));
+      await tester.pumpAndSettle();
+
       expect(find.textContaining('35T 379287 E 5033638 N'), findsOneWidget);
       expect(find.textContaining('8GQ7CFW4+8HJ'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sos-sms-coords-btn')), findsOneWidget);
       expect(find.byKey(const ValueKey('sos-sms-113-btn')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('sos-gsm-viewshed-btn')),
-        findsOneWidget,
-      );
     },
   );
 
-  testWidgets(
-    'WazeNearbyPrompt displays verified on-site photo badge when photoVerified is true',
-    (tester) async {
-      final report = TrailReportModel.fromJson(const {
-        'id': 'rep123456789012',
-        'category': 'bear',
-        'kind': 'hazard',
-        'isPermanent': false,
-        'conditionStatus': 'active',
-        'note': 'Urs văzut pe potecă',
-        'lat': 45.4458,
-        'lon': 25.4563,
-        'photoUrl':
-            '/api/v1/files/trail_reports/rep123456789012/report.jpg?thumb=600x0',
-        'photoThumbUrl':
-            '/api/v1/files/trail_reports/rep123456789012/report.jpg?thumb=300x300',
-        'photoVerified': true,
-      });
+  group('SosTriggerDialog 112-first (P14)', () {
+    const urlLauncherChannel = MethodChannel(
+      'plugins.flutter.io/url_launcher',
+    );
+    late List<String> launchedUrls;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WazeNearbyPrompt(
-              report: report,
-              distanceMeters: 65,
-              serverBaseUrl: 'https://maps.example.com/api/v1',
-              onVote: (_) {},
-              onClose: () {},
+    setUp(() {
+      launchedUrls = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(urlLauncherChannel, (call) async {
+            if (call.method == 'launch' || call.method == 'launchUrl') {
+              final args = call.arguments;
+              if (args is Map && args['url'] is String) {
+                launchedUrls.add(args['url'] as String);
+              }
+              return true;
+            }
+            if (call.method == 'canLaunch') {
+              return true;
+            }
+            return null;
+          });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(urlLauncherChannel, null);
+    });
+
+    Widget localizedApp({required Widget child}) => MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('ro'),
+      home: Scaffold(body: child),
+    );
+
+    testWidgets(
+      'tapping Sună 112 with location dials 112 once AND pops SosTriggerSubmission',
+      (tester) async {
+        SosTriggerSubmission? result;
+        await tester.pumpWidget(
+          localizedApp(
+            child: Builder(
+              builder: (ctx) => TextButton(
+                onPressed: () async {
+                  result = await showSosTriggerDialog(
+                    ctx,
+                    isRo: true,
+                    isOnline: true,
+                    initialName: 'Ion',
+                    userLat: 45.445833,
+                    userLon: 25.456389,
+                  );
+                },
+                child: const Text('open'),
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(
-        find.byKey(const ValueKey('report-photo-verified-badge')),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Foto verificată la fața locului'),
-        findsOneWidget,
-      );
-      final imgFinder = find.byType(Image);
-      expect(imgFinder, findsOneWidget);
-      final imageWidget = tester.widget<Image>(imgFinder);
-      expect(
-        (imageWidget.image as NetworkImage).url,
-        'https://maps.example.com/api/v1/files/trail_reports/rep123456789012/report.jpg?thumb=300x300',
-      );
-      final normalized = report.withResolvedPhotoUrls(
-        'https://maps.example.com/api/v1',
-      );
-      expect(
-        normalized.photoUrl,
-        'https://maps.example.com/api/v1/files/trail_reports/rep123456789012/report.jpg?thumb=600x0',
-      );
-      expect(
-        normalized.photoThumbUrl,
-        'https://maps.example.com/api/v1/files/trail_reports/rep123456789012/report.jpg?thumb=300x300',
-      );
-    },
-  );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+
+        final call112Finder = find.byKey(const ValueKey('sos-call-112-btn'));
+        expect(call112Finder, findsOneWidget);
+        expect(
+          find.descendant(
+            of: call112Finder,
+            matching: find.text('Sună 112'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Ai nevoie de ajutor?'), findsOneWidget);
+        expect(
+          find.textContaining('112 funcționează și prin rețeaua altui operator.'),
+          findsOneWidget,
+        );
+        expect(tester.getSize(call112Finder).height, greaterThanOrEqualTo(56));
+
+        await tester.ensureVisible(call112Finder);
+        await tester.tap(call112Finder);
+        await tester.pumpAndSettle();
+
+        expect(launchedUrls, <String>['tel:112']);
+        expect(result, isNotNull);
+        expect(result!.requesterName, 'Ion');
+        expect(find.byType(SosTriggerDialog), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'tapping Sună 112 without location dials 112 once, keeps sheet open, returns no submission',
+      (tester) async {
+        var resolved = false;
+        SosTriggerSubmission? result;
+        await tester.pumpWidget(
+          localizedApp(
+            child: Builder(
+              builder: (ctx) => TextButton(
+                onPressed: () async {
+                  result = await showSosTriggerDialog(
+                    ctx,
+                    isRo: true,
+                    isOnline: true,
+                    userLat: null,
+                    userLon: null,
+                  );
+                  resolved = true;
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('sos-call-112-btn')));
+        await tester.pumpAndSettle();
+
+        expect(launchedUrls, <String>['tel:112']);
+        expect(resolved, isFalse);
+        expect(result, isNull);
+        expect(find.byType(SosTriggerDialog), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'tapping alert-only button pops SosTriggerSubmission and never dials',
+      (tester) async {
+        SosTriggerSubmission? result;
+        await tester.pumpWidget(
+          localizedApp(
+            child: Builder(
+              builder: (ctx) => TextButton(
+                onPressed: () async {
+                  result = await showSosTriggerDialog(
+                    ctx,
+                    isRo: true,
+                    isOnline: true,
+                    initialName: 'Maria',
+                    userLat: 45.445833,
+                    userLon: 25.456389,
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+
+        final submitFinder = find.byKey(
+          const ValueKey('sos-broadcast-submit-btn'),
+        );
+        expect(
+          find.descendant(
+            of: submitFinder,
+            matching: find.text('Anunță pe cei din apropiere'),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(submitFinder);
+        await tester.tap(submitFinder);
+        await tester.pumpAndSettle();
+
+        expect(launchedUrls, isEmpty);
+        expect(result, isNotNull);
+        expect(result!.requesterName, 'Maria');
+        expect(find.byType(SosTriggerDialog), findsNothing);
+      },
+    );
+  });
 }

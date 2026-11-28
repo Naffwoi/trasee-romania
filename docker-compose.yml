@@ -10,15 +10,15 @@ x-env: &env
 
 services:
   search:
-    container_name: wanderer-search
+    container_name: hiiko-search
     image: getmeili/meilisearch:v1.36.0
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
       MEILI_NO_ANALYTICS: "true"
     ports:
-      - 7700:7700
+      - "127.0.0.1:7700:7700"
     networks:
-      - wanderer
+      - hiiko
     volumes:
       - ./data/data.ms:/meili_data/data.ms
     restart: unless-stopped
@@ -29,8 +29,8 @@ services:
       start_period: 20s
       timeout: 10s
   db:
-    container_name: wanderer-db
-    image: flomp/wanderer-db
+    container_name: hiiko-db
+    image: hiiko-db
     depends_on:
       search:
         condition: service_healthy
@@ -40,7 +40,7 @@ services:
     ports:
       - "127.0.0.1:8090:8090"
     networks:
-      - wanderer
+      - hiiko
     restart: unless-stopped
     volumes:
       - ./data/pb_data:/pb_data
@@ -52,8 +52,8 @@ services:
       start_period: 20s
       timeout: 10s
   web:
-    container_name: wanderer-web
-    image: flomp/wanderer-web
+    container_name: hiiko-web
+    image: hiiko-web
     depends_on:
       search:
         condition: service_healthy
@@ -71,10 +71,10 @@ services:
     ports:
       - "3000:3000"
     networks:
-      - wanderer
+      - hiiko
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "--fail", "http://localhost:3000/"]
+      test: ["CMD", "curl", "--fail", "http://localhost:3000/api/v1/health"]
       interval: 15s
       retries: 10
       start_period: 20s
@@ -95,5 +95,5 @@ services:
 #     - build_time_zones=True
 
 networks:
-  wanderer:
+  hiiko:
     driver: bridge

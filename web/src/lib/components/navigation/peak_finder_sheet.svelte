@@ -80,7 +80,7 @@
 
         drawBand(pano.farDeg, "rgba(100, 116, 139, 0.25)");
         drawBand(pano.midDeg, "rgba(71, 85, 105, 0.38)");
-        drawBand(pano.nearDeg, "rgba(36, 39, 52, 0.62)");
+        drawBand(pano.nearDeg, "rgba(15, 26, 23, 0.62)");
 
         const sun = getSunPosition(nowMs, pano.observerLat, pano.observerLon);
         const sunRel = normalizeBearingDelta(centerAz, sun.azimuthDeg);
@@ -129,7 +129,7 @@
                     <span>Ce vârf văd în față?</span>
                     <span
                         data-testid="peak-finder-heading"
-                        class="px-2 py-0.5 rounded-full bg-[#242734] text-white text-[11px] font-bold tabular-nums"
+                        class="px-2 py-0.5 rounded-full bg-ink text-white text-[11px] font-bold tabular-nums"
                     >
                         {Math.round(effectiveHeadingDeg)}° {cardinalDirection(effectiveHeadingDeg, "ro")}
                     </span>

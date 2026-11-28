@@ -4,23 +4,23 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart'
-    show debugPrint, visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:maplibre/maplibre.dart' show LngLatBounds;
 import 'package:pmtiles/pmtiles.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/provider/glyph_sprite_cache_provider.dart';
-import 'package:wanderer/services/map_source_persistence.dart';
-import 'package:wanderer/services/tile_proxy_identity.dart';
-import 'package:wanderer/services/tile_repository_manager.dart';
-import 'package:wanderer/util/geo/xyz_tile_bounds.dart';
-import 'package:wanderer/util/navigation/dem_tile_grid.dart';
-import 'package:wanderer/util/navigation/terrain_raster_renderer.dart';
-import 'package:wanderer/util/region/map_cache_path.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/provider/glyph_sprite_cache_provider.dart';
+import 'package:hiiko/services/map_source_persistence.dart';
+import 'package:hiiko/services/tile_proxy_identity.dart';
+import 'package:hiiko/services/tile_repository_manager.dart';
+import 'package:hiiko/util/geo/xyz_tile_bounds.dart';
+import 'package:hiiko/util/io/atomic_write.dart';
+import 'package:hiiko/util/navigation/dem_tile_grid.dart';
+import 'package:hiiko/util/navigation/terrain_raster_renderer.dart';
+import 'package:hiiko/util/region/map_cache_path.dart';
 
 /// TileJSON document for the operator's hillshade DEM source. Must stay
-/// byte-identical to `hillshadeSource.url` in `assets/map/wanderer_*.json`.
+/// byte-identical to `hillshadeSource.url` in `assets/map/hiiko_*.json`.
 ///
 /// It is a TileJSON URL, not an XYZ template, so the DEM redirect target must
 /// be resolved from its `tiles[0]` — unlike the vector source, whose
@@ -62,6 +62,11 @@ class TileProxyServer {
   /// style load requesting the same range from several layers fetches once.
   final Map<String, Future<List<int>?>> _inFlightAssetFetches = {};
   final _ArchiveCache _archiveCache = _ArchiveCache();
+
+  /// Shared pooled HTTP client for upstream glyph/sprite and DEM TileJSON
+  /// fetches, with an explicit connection timeout (`MAP-08`).
+  final HttpClient _httpClient = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 15);
 
   /// Short-TTL memo of the region table — a full `getAll()` per tile is a
   /// table scan per tile during a pan. Regions change on user actions, so a
@@ -107,12 +112,7 @@ class TileProxyServer {
     return fresh;
   }
 
-  TileProxyServer._(
-    this._server,
-    this._store,
-    this._secret,
-    this._cacheRoot,
-  );
+  TileProxyServer._(this._server, this._store, this._secret, this._cacheRoot);
 
   /// Resolved loopback base URL, e.g.
   /// `http://127.0.0.1:54321/<32-hex-secret>`. Carries the per-install secret
@@ -175,9 +175,15 @@ class TileProxyServer {
     _server.listen(
       (request) {
         unawaited(
-          _handle(request).catchError((Object _) {
-            request.response.statusCode = HttpStatus.internalServerError;
-            return request.response.close();
+          _handle(request).catchError((Object _) async {
+            try {
+              request.response.statusCode = HttpStatus.internalServerError;
+            } catch (_) {
+              // Headers/bytes were already flushed; ignore StateError.
+            }
+            try {
+              await request.response.close();
+            } catch (_) {}
           }),
         );
       },
@@ -188,10 +194,22 @@ class TileProxyServer {
     );
   }
 
+  /// Invalidates the region table cache and, when [filePath] is provided,
+  /// evicts and closes any cached [PmTilesArchive] handle for [filePath] so
+  /// in-place archive replacements or deletions never serve stale tiles.
+  Future<void> invalidateRegion([String? filePath]) async {
+    _regionCache = null;
+    _regionCacheAt = null;
+    if (filePath != null && filePath.isNotEmpty) {
+      await _archiveCache.evict(filePath);
+    }
+  }
+
   /// Closes the server and every cached archive handle. Tests and defensive
   /// shutdown only — production keeps it alive for the process lifetime, since
   /// a loopback bind costs nothing while idle.
   Future<void> stop() async {
+    _httpClient.close(force: true);
     await _archiveCache.closeAll();
     await _server.close(force: true);
   }
@@ -329,7 +347,7 @@ class TileProxyServer {
   }
 
   DemTileGrid? terrainDemGrid;
-  final Map<String, Uint8List> _generatedPngLru = {};
+  final TerrainPngLru _generatedPngLru = TerrainPngLru();
 
   Future<void> _handleTerrainRasterRequest(
     HttpRequest request,
@@ -348,45 +366,39 @@ class TileProxyServer {
       request.response.statusCode = HttpStatus.badRequest;
       return request.response.close();
     }
-    final az = double.tryParse(request.uri.queryParameters['az'] ?? '') ?? 215.0;
+    final az =
+        double.tryParse(request.uri.queryParameters['az'] ?? '') ?? 215.0;
     final alt =
         double.tryParse(request.uri.queryParameters['alt'] ?? '') ?? 28.0;
     final cacheKey = kind == 'slope'
         ? 'slope:$z/$x/$y'
         : 'shade:$z/$x/$y:${az.round()}:${alt.round()}';
 
-    final cached = _generatedPngLru.remove(cacheKey);
-    final Uint8List png;
-    if (cached != null) {
-      png = cached;
-      _generatedPngLru[cacheKey] = png;
-    } else {
+    var png = _generatedPngLru.get(cacheKey);
+    if (png == null) {
       final scale = 1 << (z - 12);
       final zx = x ~/ scale;
       final zy = y ~/ scale;
       await Future.wait([
         for (var dy = -1; dy <= 1; dy++)
-          for (var dx = -1; dx <= 1; dx++) dem.ensureTileLoaded(zx + dx, zy + dy),
+          for (var dx = -1; dx <= 1; dx++)
+            dem.ensureTileLoaded(zx + dx, zy + dy),
       ]);
-      final rgba = kind == 'slope'
-          ? renderAvalancheSlopeRgba(z, x, y, dem)
-          : renderCastShadowRgba(
-              z,
-              x,
-              y,
-              dem,
-              sunAzimuthDeg: az,
-              sunAltitudeDeg: alt,
-            );
-      if (rgba == null) {
+      // E2: render + encode in one hop off the UI isolate.
+      png = await renderTerrainPngOffUi(
+        kind: kind,
+        z: z,
+        x: x,
+        y: y,
+        az: az,
+        alt: alt,
+        snapshot: dem.snapshotAround(zx, zy),
+      );
+      if (png == null) {
         request.response.statusCode = HttpStatus.serviceUnavailable;
         return request.response.close();
       }
-      png = await Isolate.run(() => encodeRgbaToPng(rgba, 256, 256));
-      _generatedPngLru[cacheKey] = png;
-      while (_generatedPngLru.length > 24) {
-        _generatedPngLru.remove(_generatedPngLru.keys.first);
-      }
+      _generatedPngLru.put(cacheKey, png);
     }
 
     request.response.headers.contentType = ContentType('image', 'png');
@@ -397,6 +409,10 @@ class TileProxyServer {
     request.response.add(png);
     return request.response.close();
   }
+
+  /// E5: frees the generated terrain PNGs (app in background / memory
+  /// pressure). Returns the bytes released.
+  int trimMemory() => _generatedPngLru.clear();
 
   /// Handles `/<secret>/glyphs/{fontstack}/{range}.pbf`.
   ///
@@ -504,9 +520,7 @@ class TileProxyServer {
       return request.response.close();
     }
 
-    final upstreamUri = upstreamUrl == null
-        ? null
-        : Uri.tryParse(upstreamUrl);
+    final upstreamUri = upstreamUrl == null ? null : Uri.tryParse(upstreamUrl);
     if (upstreamUri == null || !isSafeRedirectTarget(upstreamUri)) {
       return _redirectOrUnavailable(request, null);
     }
@@ -538,19 +552,18 @@ class TileProxyServer {
     return future;
   }
 
-  /// Downloads [upstreamUrl] and writes it through atomically — to
-  /// `<localPath>.part`, then [File.rename]d — so a truncated file is never
-  /// left where a later local-first read would serve it as complete.
+  /// Downloads [upstreamUrl] and writes it through atomically via
+  /// [atomicWriteBytes] so a truncated file is never left where a later
+  /// local-first read would serve it as complete.
   Future<List<int>?> _downloadAndWriteThrough(
     String localPath,
     String upstreamUrl,
   ) async {
-    final partialPath = '$localPath.part';
-    final client = HttpClient();
     try {
-      final httpRequest = await client.getUrl(Uri.parse(upstreamUrl));
+      final httpRequest = await _httpClient.getUrl(Uri.parse(upstreamUrl));
       final response = await httpRequest.close();
       if (response.statusCode != HttpStatus.ok) {
+        await response.drain<void>();
         return null;
       }
       final builder = BytesBuilder();
@@ -558,21 +571,11 @@ class TileProxyServer {
         builder.add(chunk);
       }
       final bytes = builder.takeBytes();
-      final file = File(localPath);
-      await file.parent.create(recursive: true);
-      final partialFile = File(partialPath);
-      await partialFile.writeAsBytes(bytes);
-      await partialFile.rename(localPath);
+      await atomicWriteBytes(File(localPath), bytes, flush: false);
       return bytes;
     } catch (e) {
       debugPrint('TileProxyServer: asset fetch failed for $upstreamUrl: $e');
-      final partialFile = File(partialPath);
-      if (await partialFile.exists()) {
-        await partialFile.delete();
-      }
       return null;
-    } finally {
-      client.close(force: true);
     }
   }
 
@@ -610,11 +613,11 @@ class TileProxyServer {
   /// requests keep answering 503 until a later attempt succeeds. Only a
   /// validated candidate is persisted.
   Future<void> _resolveDemTemplate() async {
-    final client = HttpClient();
     try {
-      final request = await client.getUrl(Uri.parse(kDemTileJsonUrl));
+      final request = await _httpClient.getUrl(Uri.parse(kDemTileJsonUrl));
       final response = await request.close();
       if (response.statusCode != HttpStatus.ok) {
+        await response.drain<void>();
         debugPrint(
           'TileProxyServer: DEM TileJSON fetch returned '
           '${response.statusCode}',
@@ -634,7 +637,6 @@ class TileProxyServer {
     } catch (e) {
       debugPrint('TileProxyServer: DEM TileJSON resolve failed: $e');
     } finally {
-      client.close(force: true);
       _demResolveInFlight = false;
     }
   }
@@ -748,8 +750,8 @@ class _ArchiveCache {
   /// Returns the archive at [path], opening (and caching) it if not already
   /// cached. Returns `null` when [path] no longer exists on disk.
   Future<PmTilesArchive?> forPath(String path) async {
-    if (!File(path).existsSync()) {
-      await _evict(path);
+    if (!await File(path).exists()) {
+      await evict(path);
       return null;
     }
 
@@ -786,7 +788,7 @@ class _ArchiveCache {
       // handle. Briefly exceeding [_capacity] beats closing a handle a
       // concurrent request is about to read.
       while (_open.length >= _capacity) {
-        await _evict(_open.keys.first);
+        await evict(_open.keys.first);
       }
 
       _open[path] = archive;
@@ -796,7 +798,7 @@ class _ArchiveCache {
     }
   }
 
-  Future<void> _evict(String path) async {
+  Future<void> evict(String path) async {
     final archive = _open.remove(path);
     await archive?.close();
   }
@@ -806,5 +808,84 @@ class _ArchiveCache {
       await archive.close();
     }
     _open.clear();
+  }
+}
+
+/// Renders one slope (`kind == 'slope'`) or cast-shadow raster tile and
+/// PNG-encodes it. Pure; safe to call in any isolate.
+Uint8List? renderTerrainPngSync({
+  required String kind,
+  required int z,
+  required int x,
+  required int y,
+  required double az,
+  required double alt,
+  required DemTileSnapshot snapshot,
+}) {
+  final dem = DemTileGrid.fromSnapshot(snapshot);
+  final rgba = kind == 'slope'
+      ? renderAvalancheSlopeRgba(z, x, y, dem)
+      : renderCastShadowRgba(
+          z,
+          x,
+          y,
+          dem,
+          sunAzimuthDeg: az,
+          sunAltitudeDeg: alt,
+        );
+  if (rgba == null) return null;
+  return encodeRgbaToPng(rgba, 256, 256);
+}
+
+/// [renderTerrainPngSync] in `Isolate.run`.
+Future<Uint8List?> renderTerrainPngOffUi({
+  required String kind,
+  required int z,
+  required int x,
+  required int y,
+  required double az,
+  required double alt,
+  required DemTileSnapshot snapshot,
+}) => Isolate.run(
+  () => renderTerrainPngSync(
+    kind: kind,
+    z: z,
+    x: x,
+    y: y,
+    az: az,
+    alt: alt,
+    snapshot: snapshot,
+  ),
+);
+
+/// Small LRU of generated terrain PNGs (24 tiles, as before Wave F).
+class TerrainPngLru {
+  TerrainPngLru({this.maxEntries = 24});
+
+  final int maxEntries;
+  final Map<String, Uint8List> _map = <String, Uint8List>{};
+
+  int get length => _map.length;
+  int get totalBytes => _map.values.fold(0, (s, b) => s + b.length);
+
+  Uint8List? get(String key) {
+    final hit = _map.remove(key);
+    if (hit != null) _map[key] = hit;
+    return hit;
+  }
+
+  void put(String key, Uint8List png) {
+    _map.remove(key);
+    _map[key] = png;
+    while (_map.length > maxEntries) {
+      _map.remove(_map.keys.first);
+    }
+  }
+
+  /// Empties the cache; returns the bytes released.
+  int clear() {
+    final bytes = totalBytes;
+    _map.clear();
+    return bytes;
   }
 }

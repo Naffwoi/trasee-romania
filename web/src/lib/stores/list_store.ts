@@ -1,6 +1,6 @@
 import { List, type ListFilter } from "#lib/models/list.ts";
 import type { Trail } from "#lib/models/trail.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import type { Hits } from "meilisearch";
 import { type AuthRecord, type ListResult, type RecordModel } from "pocketbase";
 import { get, writable, type Writable } from "svelte/store";
@@ -12,7 +12,6 @@ import { objectToFormData } from "#lib/util/file_util.ts";
 let lists: List[] = []
 let listSearchRevision = 0;
 export const list: Writable<List | null> = writable(null)
-export const listTrail: Writable<Trail | null> = writable(null);
 
 export async function lists_index(filter?: ListFilter, page: number = 1, perPage: number = 5,
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch) {
@@ -20,19 +19,14 @@ export async function lists_index(filter?: ListFilter, page: number = 1, perPage
 
     const filterText = filter ? buildFilterText(user, filter) : ""
 
-    const r = await f('/api/v1/list?' + new URLSearchParams({
+    const r = await ensureOk(await f('/api/v1/list?' + new URLSearchParams({
         sort: `${filter?.sortOrder ?? "-"}${filter?.sort ?? "name"}`,
         perPage: perPage.toString(),
         page: page.toString(),
         filter: filterText,
     }), {
         method: 'GET',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const fetchedLists: ListResult<List> = await r.json();
 
@@ -50,7 +44,7 @@ async function searchLists(filter: ListFilter, page: number, perPage: number,
 
     const filterText = buildSearchFilterText(user, filter)
 
-    let r = await f("/api/v1/search/lists", {
+    const r = await ensureOk(await f("/api/v1/search/lists", {
         method: "POST",
         body: JSON.stringify({
             q: filter.q,
@@ -60,12 +54,7 @@ async function searchLists(filter: ListFilter, page: number, perPage: number,
                 page: page
             }
         }),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     return await r.json() as { page: number, totalPages: number, totalHits: number, hits: Hits<ListSearchResult> };
 
@@ -87,24 +76,24 @@ export async function lists_search_filter(filter: ListFilter, page: number = 1, 
 
 export async function lists_show(id: string, handle?: string, f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch) {
 
-    const r = await f(`/api/v1/list/${id}?` + new URLSearchParams({
+    const r = await ensureOk(await f(`/api/v1/list/${id}?` + new URLSearchParams({
         expand: "author,trails,trails.author,trails.category,trails.subcategory,trails.subcategory.category,trails.tags,list_share_via_list.actor",
         ...(handle ? { handle } : {})
     }), {
         method: 'GET',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail ?? response.data)
-    }
+    }));
 
     const response = await r.json()
 
-    for (const trail of response.expand?.trails ?? []) {
-        const gpxData: string = await fetchGPX(trail, f);
-        trail.expand.gpx_data = gpxData;
-    }
+    await Promise.all(
+        (response.expand?.trails ?? []).map(async (trail: Trail) => {
+            const gpxData: string = await fetchGPX(trail, f);
+            if (!trail.expand) {
+                trail.expand = {};
+            }
+            trail.expand.gpx_data = gpxData;
+        }),
+    );
 
     list.set(response);
 
@@ -125,15 +114,10 @@ export async function lists_create(list: List, avatar?: File) {
         formData.append("avatar", avatar);
     }
 
-    let r = await fetch('/api/v1/list/form', {
+    const r = await ensureOk(await fetch('/api/v1/list/form', {
         method: 'PUT',
         body: formData,
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const model: List = await r.json();
 
@@ -148,32 +132,22 @@ export async function lists_update(list: List, avatar?: File) {
         formData.append("avatar", avatar);
     }
 
-    let r = await fetch('/api/v1/list/form/' + list.id, {
+    const r = await ensureOk(await fetch('/api/v1/list/form/' + list.id, {
         method: 'POST',
         body: formData,
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const model: List = await r.json();
     return model;
 }
 
 export async function lists_add_trail(list: List, trail: Trail) {
-    const r = await fetch('/api/v1/list/' + list.id, {
+    const r = await ensureOk(await fetch('/api/v1/list/' + list.id, {
         method: 'POST',
         body: JSON.stringify({
             "trails+": trail.id
         }),
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const model: List = await r.json();
 
@@ -181,17 +155,12 @@ export async function lists_add_trail(list: List, trail: Trail) {
 }
 
 export async function lists_remove_trail(list: List, trail: Trail) {
-    const r = await fetch('/api/v1/list/' + list.id, {
+    const r = await ensureOk(await fetch('/api/v1/list/' + list.id, {
         method: 'POST',
         body: JSON.stringify({
             "trails-": trail.id
         }),
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const model: List = await r.json();
 
@@ -199,14 +168,9 @@ export async function lists_remove_trail(list: List, trail: Trail) {
 }
 
 export async function lists_delete(list: List) {
-    const r = await fetch('/api/v1/list/' + list.id, {
+    await ensureOk(await fetch('/api/v1/list/' + list.id, {
         method: 'DELETE',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 }
 
 

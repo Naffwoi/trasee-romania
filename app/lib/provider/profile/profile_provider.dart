@@ -1,10 +1,10 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/entities/actor_entity.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/models/actor.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
+import 'package:hiiko/entities/actor_entity.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/models/actor.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
 
 part 'profile_provider.g.dart';
 

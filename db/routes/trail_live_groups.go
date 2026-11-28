@@ -17,19 +17,84 @@ import (
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
+	"pocketbase/internal/apierr"
 	"pocketbase/services/live"
 )
 
 const (
 	// Unambiguous 32-character uppercase alphabet (excludes 0, O, 1, I).
 	groupCodeAlphabet        = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	groupCodeLength          = 6
+	groupCodeLength          = 8
+	groupCodeLegacyLength    = 6
 	groupDefaultTTL          = 12 * time.Hour
 	groupDBRefreshThreshold  = 11 * time.Hour
 	groupActiveMemberWindow  = 10 * time.Minute
 	groupStaleMemberGCWindow = 2 * time.Hour
 	groupDefaultDisplayName  = "Drumeț"
 )
+
+var errGroupCodeTaken = errors.New("group code already taken")
+
+func groupLookupFailKeys(e *core.RequestEvent, deviceHash string) []string {
+	var keys []string
+	if deviceHash != "" {
+		keys = append(keys, "dev:"+deviceHash)
+	}
+	if ipKey := realClientRateLimitIPKey(e); ipKey != "" {
+		keys = append(keys, ipKey)
+	}
+	return keys
+}
+
+// groupLookupFailLimiterFor returns the limiter for a failed-lookup key:
+// "ip:<addr>" keys use the generous per-IP limiter, "dev:<hash>" keys the strict per-device one.
+func (h *TrailLiveHandler) groupLookupFailLimiterFor(key string) *live.SlidingWindowLimiter {
+	set := h.rateLimiters()
+	if strings.HasPrefix(key, "ip:") {
+		return set.GroupLookupFailIP
+	}
+	return set.GroupLookupFail
+}
+
+// checkGroupLookupFailLimit only peeks: used where nothing failed (e.g. a successful non-member lookup).
+func (h *TrailLiveHandler) checkGroupLookupFailLimit(e *core.RequestEvent, keys []string, now time.Time) (bool, error) {
+	for _, k := range keys {
+		if k == "" {
+			continue
+		}
+		lim := h.groupLookupFailLimiterFor(k)
+		if lim == nil {
+			continue
+		}
+		if dec := lim.Peek(k, now); !dec.Allowed {
+			return true, groupLookupLimited(e, dec)
+		}
+	}
+	return false, nil
+}
+
+// failGroupLookup records one failed lookup for every key and reports whether the caller is
+// already over the limit. Check is one locked operation per key (deny-or-record), so concurrent
+// failures can not slip past a separate peek.
+func (h *TrailLiveHandler) failGroupLookup(e *core.RequestEvent, keys []string, now time.Time) (bool, error) {
+	for _, k := range keys {
+		if k == "" {
+			continue
+		}
+		lim := h.groupLookupFailLimiterFor(k)
+		if lim == nil {
+			continue
+		}
+		if dec := lim.Check(k, now); !dec.Allowed {
+			return true, groupLookupLimited(e, dec)
+		}
+	}
+	return false, nil
+}
+
+func groupLookupLimited(e *core.RequestEvent, dec live.RateLimitDecision) error {
+	return apierr.WriteRetry(e, http.StatusTooManyRequests, "rate_limited", "rate_limit_exceeded", time.Duration(dec.RetryAfterSec)*time.Second)
+}
 
 var groupMemberPalette = []string{
 	"#242734",
@@ -54,6 +119,7 @@ type GroupMemberDto struct {
 	Speed        *float64 `json:"speed"`
 	AlongTrackM  *float64 `json:"alongTrackM"`
 	InNavigation bool     `json:"inNavigation"`
+	OffTrail     bool     `json:"offTrail"`
 	Stationary   bool     `json:"stationary"`
 	IsSelf       bool     `json:"isSelf"`
 	UpdatedAt    string   `json:"updatedAt"`
@@ -65,7 +131,14 @@ type GroupSessionDto struct {
 	TrailID      string           `json:"trailId"`
 	ExpiresAt    string           `json:"expiresAt"`
 	SelfMemberID string           `json:"selfMemberId"`
+	WatchActive  bool             `json:"watchActive"`
 	Members      []GroupMemberDto `json:"members"`
+}
+
+// GroupSummaryDto is the privacy-preserving summary returned to non-members on GET /groups/{code}.
+type GroupSummaryDto struct {
+	Code        string `json:"code"`
+	MemberCount int    `json:"member_count"`
 }
 
 // GroupMemberUpdateEventDto is the single-envelope SSE payload broadcast on `event: group_member_update`.
@@ -96,7 +169,7 @@ func deriveGroupMemberID(code, deviceHash string) string {
 
 func normalizeAndValidateGroupCode(raw string) (string, bool) {
 	code := strings.ToUpper(strings.TrimSpace(raw))
-	if len(code) != groupCodeLength {
+	if len(code) != groupCodeLength && len(code) != groupCodeLegacyLength {
 		return "", false
 	}
 	for i := 0; i < len(code); i++ {
@@ -130,6 +203,7 @@ func generateUniqueGroupCode(app core.App, store *live.LiveMemoryStore, now time
 }
 
 func resolveActiveGroupCached(app core.App, store *live.LiveMemoryStore, code string, now time.Time) (live.CachedGroup, bool) {
+	_ = hydrateGroupWatchTokens(app, store)
 	if meta, ok := store.GetActiveGroup(code, now); ok {
 		return meta, true
 	}
@@ -146,6 +220,8 @@ func resolveActiveGroupCached(app core.App, store *live.LiveMemoryStore, code st
 		Code:            code,
 		TrailID:         rec.GetString("trail_id"),
 		OwnerDeviceHash: rec.GetString("owner_device_hash"),
+		WatchTokenHash:  strings.TrimSpace(rec.GetString("watch_token_hash")),
+		WatchCreatedAt:  rec.GetDateTime("watch_created_at").Time().UTC(),
 		ExpiresAt:       expDT.Time().UTC(),
 		LastDBSyncAt:    now,
 	}
@@ -181,6 +257,7 @@ type groupMemberUpsertInput struct {
 	Speed                  *float64
 	AlongTrackM            *float64
 	InNavigation           *bool
+	OffTrail               *bool
 	Stationary             *bool
 	ReplaceOptionalMetrics bool
 }
@@ -240,6 +317,10 @@ func upsertGroupMemberInStore(
 	if in.InNavigation != nil {
 		inNav = *in.InNavigation
 	}
+	offTrail := prev.OffTrail
+	if in.OffTrail != nil {
+		offTrail = *in.OffTrail
+	}
 	stationary := prev.Stationary
 	if in.Stationary != nil {
 		stationary = *in.Stationary
@@ -258,6 +339,7 @@ func upsertGroupMemberInStore(
 		Speed:        pickOptional(in.Speed, prev.Speed),
 		AlongTrackM:  pickOptional(in.AlongTrackM, prev.AlongTrackM),
 		InNavigation: inNav,
+		OffTrail:     offTrail,
 		Stationary:   stationary,
 		CreatedAt:    prev.CreatedAt,
 		LastSeen:     now,
@@ -289,6 +371,7 @@ func cachedMemberToDto(m live.CachedGroupMember, callerDeviceHash string, fallba
 		Speed:        m.Speed,
 		AlongTrackM:  m.AlongTrackM,
 		InNavigation: m.InNavigation,
+		OffTrail:     m.OffTrail,
 		Stationary:   m.Stationary,
 		IsSelf:       callerDeviceHash != "" && m.DeviceHash == callerDeviceHash,
 		UpdatedAt:    updatedStr,
@@ -319,6 +402,7 @@ func buildGroupSessionDtoFromStore(
 		TrailID:      meta.TrailID,
 		ExpiresAt:    expiresStr,
 		SelfMemberID: selfMemberID,
+		WatchActive:  strings.TrimSpace(meta.WatchTokenHash) != "",
 		Members:      members,
 	}
 }
@@ -335,6 +419,7 @@ type createGroupRequest struct {
 	Speed         *float64 `json:"speed"`
 	AlongTrackM   *float64 `json:"alongTrackM"`
 	InNavigation  *bool    `json:"inNavigation"`
+	OffTrail      *bool    `json:"offTrail"`
 	Stationary    *bool    `json:"stationary"`
 }
 
@@ -376,6 +461,7 @@ func (h *TrailLiveHandler) CreateGroup(e *core.RequestEvent) error {
 		Speed:                  req.Speed,
 		AlongTrackM:            req.AlongTrackM,
 		InNavigation:           req.InNavigation,
+		OffTrail:               req.OffTrail,
 		Stationary:             req.Stationary,
 		ReplaceOptionalMetrics: true,
 	}
@@ -401,27 +487,26 @@ func (h *TrailLiveHandler) CreateGroup(e *core.RequestEvent) error {
 			}
 
 			if existing != nil {
-				groupRec = existing
-				groupRec.Set("expires_at", toPBDateTime(newExp))
-				if groupRec.GetString("trail_id") == "" && strings.TrimSpace(req.TrailID) != "" {
-					groupRec.Set("trail_id", strings.TrimSpace(req.TrailID))
-				}
-				if saveErr := txApp.Save(groupRec); saveErr != nil {
-					return saveErr
-				}
-				memberInput.ReplaceOptionalMetrics = false
-			} else {
-				groupRec = core.NewRecord(groupsCol)
-				groupRec.Set("code", prefCode)
-				groupRec.Set("trail_id", strings.TrimSpace(req.TrailID))
-				groupRec.Set("owner_device_hash", deviceHash)
-				groupRec.Set("expires_at", toPBDateTime(newExp))
-				if saveErr := txApp.Save(groupRec); saveErr != nil {
-					return saveErr
-				}
+				return errGroupCodeTaken
+			}
+
+			groupRec = core.NewRecord(groupsCol)
+			groupRec.Set("code", prefCode)
+			groupRec.Set("trail_id", strings.TrimSpace(req.TrailID))
+			groupRec.Set("owner_device_hash", deviceHash)
+			groupRec.Set("expires_at", toPBDateTime(newExp))
+			if saveErr := txApp.Save(groupRec); saveErr != nil {
+				return saveErr
 			}
 			return nil
 		}); err != nil {
+			if errors.Is(err, errGroupCodeTaken) {
+				// Guessing codes through preferredCode is an enumeration oracle: count it.
+				if limited, limErr := h.failGroupLookup(e, groupLookupFailKeys(e, deviceHash), now); limited {
+					return limErr
+				}
+				return errorCode(e, http.StatusConflict, "code_taken")
+			}
 			return err
 		}
 
@@ -466,24 +551,52 @@ func (h *TrailLiveHandler) CreateGroup(e *core.RequestEvent) error {
 }
 
 // GetGroup handles GET /live/groups/{code} directly from RAM.
+// Resolves group and membership first so existing members are never rate-limited.
+// Non-members receive only {"code", "member_count"}. Failed lookups (invalid or
+// unknown/expired codes) are rate-limited per device hash and per real client IP
+// (10 failures / 10 min -> 429).
 func (h *TrailLiveHandler) GetGroup(e *core.RequestEvent) error {
 	if err := verifyLiveInternalSecret(e); err != nil {
 		return err
 	}
+
+	now := h.nowUTC()
+	callerDeviceHash := readDeviceHash(e.Request, false)
+	failKeys := groupLookupFailKeys(e, callerDeviceHash)
+
 	code, ok := normalizeAndValidateGroupCode(e.Request.PathValue("code"))
 	if !ok {
+		if limited, err := h.failGroupLookup(e, failKeys, now); limited {
+			return err
+		}
 		return e.BadRequestError("Invalid group code", nil)
 	}
 
-	now := h.nowUTC()
 	store := h.readyStore(e.App)
 	meta, active := resolveActiveGroupCached(e.App, store, code, now)
 	if !active {
+		if limited, err := h.failGroupLookup(e, failKeys, now); limited {
+			return err
+		}
 		return e.NotFoundError("Group not found or expired", nil)
 	}
 
-	callerDeviceHash := readDeviceHash(e.Request, false)
-	return e.JSON(http.StatusOK, buildGroupSessionDtoFromStore(store, meta, callerDeviceHash, now))
+	// Members are never rate-limited by the failed-lookup limiter.
+	if callerDeviceHash != "" {
+		if _, isMember := store.GetGroupMember(code, callerDeviceHash); isMember {
+			return e.JSON(http.StatusOK, buildGroupSessionDtoFromStore(store, meta, callerDeviceHash, now))
+		}
+	}
+
+	if limited, err := h.checkGroupLookupFailLimit(e, failKeys, now); limited {
+		return err
+	}
+
+	activeMembers := store.ListActiveGroupMembers(meta.Code, groupActiveMemberWindow, now)
+	return e.JSON(http.StatusOK, GroupSummaryDto{
+		Code:        meta.Code,
+		MemberCount: len(activeMembers),
+	})
 }
 
 type joinGroupRequest struct {
@@ -496,6 +609,7 @@ type joinGroupRequest struct {
 	Speed        *float64 `json:"speed"`
 	AlongTrackM  *float64 `json:"alongTrackM"`
 	InNavigation *bool    `json:"inNavigation"`
+	OffTrail     *bool    `json:"offTrail"`
 	Stationary   *bool    `json:"stationary"`
 }
 
@@ -509,8 +623,14 @@ func (h *TrailLiveHandler) JoinGroup(e *core.RequestEvent) error {
 		return err
 	}
 
+	now := h.nowUTC()
+	failKeys := groupLookupFailKeys(e, deviceHash)
+
 	code, ok := normalizeAndValidateGroupCode(e.Request.PathValue("code"))
 	if !ok {
+		if limited, err := h.failGroupLookup(e, failKeys, now); limited {
+			return err
+		}
 		return e.BadRequestError("Invalid group code", nil)
 	}
 
@@ -524,10 +644,18 @@ func (h *TrailLiveHandler) JoinGroup(e *core.RequestEvent) error {
 		}
 	}
 
-	now := h.nowUTC()
 	store := h.readyStore(e.App)
 	if _, active := resolveActiveGroupCached(e.App, store, code, now); !active {
+		if limited, err := h.failGroupLookup(e, failKeys, now); limited {
+			return err
+		}
 		return e.NotFoundError("Group not found or expired", nil)
+	}
+
+	if _, isMember := store.GetGroupMember(code, deviceHash); !isMember {
+		if limited, err := h.checkGroupLookupFailLimit(e, failKeys, now); limited {
+			return err
+		}
 	}
 
 	newExp := now.Add(groupDefaultTTL)
@@ -546,6 +674,7 @@ func (h *TrailLiveHandler) JoinGroup(e *core.RequestEvent) error {
 		Speed:                  req.Speed,
 		AlongTrackM:            req.AlongTrackM,
 		InNavigation:           req.InNavigation,
+		OffTrail:               req.OffTrail,
 		Stationary:             req.Stationary,
 		ReplaceOptionalMetrics: false,
 	}, now)
@@ -563,6 +692,7 @@ type pingGroupRequest struct {
 	Speed        *float64 `json:"speed"`
 	AlongTrackM  *float64 `json:"alongTrackM"`
 	InNavigation *bool    `json:"inNavigation"`
+	OffTrail     *bool    `json:"offTrail"`
 	Stationary   *bool    `json:"stationary"`
 }
 
@@ -576,8 +706,14 @@ func (h *TrailLiveHandler) PingGroup(e *core.RequestEvent) error {
 		return err
 	}
 
+	now := h.nowUTC()
+	failKeys := groupLookupFailKeys(e, deviceHash)
+
 	code, ok := normalizeAndValidateGroupCode(e.Request.PathValue("code"))
 	if !ok {
+		if limited, err := h.failGroupLookup(e, failKeys, now); limited {
+			return err
+		}
 		return e.BadRequestError("Invalid group code", nil)
 	}
 
@@ -589,10 +725,18 @@ func (h *TrailLiveHandler) PingGroup(e *core.RequestEvent) error {
 		return e.BadRequestError(err.Error(), nil)
 	}
 
-	now := h.nowUTC()
 	store := h.readyStore(e.App)
 	if _, active := resolveActiveGroupCached(e.App, store, code, now); !active {
+		if limited, err := h.failGroupLookup(e, failKeys, now); limited {
+			return err
+		}
 		return e.NotFoundError("Group not found or expired", nil)
+	}
+
+	if _, isMember := store.GetGroupMember(code, deviceHash); !isMember {
+		if limited, err := h.checkGroupLookupFailLimit(e, failKeys, now); limited {
+			return err
+		}
 	}
 
 	newExp := now.Add(groupDefaultTTL)
@@ -613,6 +757,7 @@ func (h *TrailLiveHandler) PingGroup(e *core.RequestEvent) error {
 		Speed:                  req.Speed,
 		AlongTrackM:            req.AlongTrackM,
 		InNavigation:           req.InNavigation,
+		OffTrail:               req.OffTrail,
 		Stationary:             req.Stationary,
 		ReplaceOptionalMetrics: true,
 	}, now)
@@ -654,7 +799,24 @@ func (h *TrailLiveHandler) LeaveGroup(e *core.RequestEvent) error {
 
 	selfMemberID := deriveGroupMemberID(code, deviceHash)
 	store := h.readyStore(e.App)
-	store.RemoveGroupMember(code, deviceHash)
+	if !store.RemoveGroupMember(code, deviceHash) {
+		return e.JSON(http.StatusOK, map[string]any{
+			"ok":        true,
+			"wasMember": false,
+			"groupCode": code,
+			"memberId":  selfMemberID,
+		})
+	}
+
+	// Last member left: revoke the family watch link so it stops working.
+	if store.GroupMemberCount(code) == 0 {
+		if _, dbErr := e.App.DB().NewQuery(
+			"UPDATE trail_groups SET watch_token_hash = '', watch_created_at = '' WHERE code = {:code}",
+		).Bind(dbx.Params{"code": code}).Execute(); dbErr != nil {
+			e.App.Logger().Warn("leave group: failed to revoke watch token", "code", code, "error", dbErr)
+		}
+		store.SetGroupWatchToken(code, "", time.Time{})
+	}
 
 	h.liveHub().PublishGroupEvent(code, "group_member_left", GroupMemberLeftDto{
 		Type:      "group_member_left",
@@ -664,6 +826,7 @@ func (h *TrailLiveHandler) LeaveGroup(e *core.RequestEvent) error {
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"ok":        true,
+		"wasMember": true,
 		"groupCode": code,
 		"memberId":  selfMemberID,
 	})

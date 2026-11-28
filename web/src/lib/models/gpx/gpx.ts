@@ -15,7 +15,7 @@ import { bbox } from '#lib/util/geojson_util.ts';
 
 const defaultAttributes = {
   version: '1.1',
-  creator: 'wanderer',
+  creator: 'hiiko',
   xmlns: 'http://www.topografix.com/GPX/1/1',
   'xmlns:xsi': 'http://www.w3.org/2001/XMLSchema-instance',
   'xsi:schemaLocation':
@@ -177,7 +177,7 @@ export default class GPX {
    * Converts a route-only file (one or more `<rte>` and no `<trk>`) into tracks.
    * Totals, the map and GPX export all operate on `<trk>`, so without this a
    * route-only file imports with zero distance, elevation and duration.
-   * Planners such as GaiaGPS export saved routes this way (open-wanderer/wanderer#1356).
+   * Planners such as GaiaGPS export saved routes this way (upstream issue #1356).
    */
   convertRoutesToTracks(): boolean {
     if ((this.trk?.length ?? 0) > 0 || !this.rte?.length) {

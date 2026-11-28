@@ -14,7 +14,7 @@
 library;
 
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/entities/user_entity.dart';
+import 'package:hiiko/entities/user_entity.dart';
 
 /// The signed-in account's id, or null when no user is signed in.
 ///

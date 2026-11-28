@@ -46,7 +46,6 @@ jobs:
           VERSION: ${{ github.event.inputs.version }}
         run: |
           cd web && npm version "$VERSION" --no-git-tag-version && cd ..
-          cd docs && npm version "$VERSION" --no-git-tag-version && cd ..
 
       # Pushed with plain git instead of peter-evans/create-pull-request: that action
       # rebases the bump commit onto `base` (main), dropping everything from dev.

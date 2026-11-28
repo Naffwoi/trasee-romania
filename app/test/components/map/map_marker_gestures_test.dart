@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/map/map_marker_gestures.dart';
+import 'package:hiiko/components/map/map_marker_gestures.dart';
 
 /// The map's platform view is not available in a widget test, so a full-screen
 /// [Listener] underneath the marker stands in for it: whatever pointer events

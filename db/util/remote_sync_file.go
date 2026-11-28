@@ -43,7 +43,7 @@ func DownloadRemoteSyncFile(ctx context.Context, rawURL, originIRI, name string,
 	defer cancel()
 	client := newRemoteSyncFileClient(config)
 	defer closeIdleHTTPConnections(client)
-	dir, err := os.MkdirTemp("", "wanderer-sync-file-*")
+	dir, err := os.MkdirTemp("", "hiiko-sync-file-*")
 	if err != nil {
 		return nil, noop, err
 	}

@@ -2,14 +2,14 @@ import Flutter
 import UIKit
 import CoreBluetooth
 
-/// Zero-dependency native Dual-Role BLE transport for Wanderer ("SOS fără semnal" & "Grup prin Bluetooth").
+/// Zero-dependency native Dual-Role BLE transport for hiiko ("SOS fără semnal" & "Grup prin Bluetooth").
 ///
 /// Hosts a GATT Server (`CBPeripheralManager`) + BLE Advertiser alongside a Central Scanner + GATT Client
 /// (`CBCentralManager`). Both managers are instantiated strictly lazily on `requestPermissions` or
 /// `startDualRole` so iOS never triggers a Bluetooth system prompt on cold app launch.
 public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
-  private static let methodChannelName = "com.openwanderer.wanderer/ble_proximity"
-  private static let eventChannelName = "com.openwanderer.wanderer/ble_proximity/events"
+  private static let methodChannelName = "ro.hiiko.app/ble_proximity"
+  private static let eventChannelName = "ro.hiiko.app/ble_proximity/events"
 
   static let serviceUUID = CBUUID(string: "7a4e0001-8c3b-4f2d-9e1a-5b6c7d8e9f00")
   static let serviceDataUUID = CBUUID(string: "7A4E")
@@ -19,6 +19,7 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
   private static let maxConcurrentConnections = 6
   private static let maxQueuedNotifications = 8
   private static let connectTimeoutSec: TimeInterval = 10.0
+  private static let peerSeenThrottleSec: TimeInterval = 10.0
   private static let peerContextExpirySec: TimeInterval = 300.0
 
   private struct PeerConnectionContext {
@@ -35,7 +36,7 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
   }
 
   private let bleQueue = DispatchQueue(
-    label: "com.openwanderer.wanderer.ble_proximity",
+    label: "ro.hiiko.app.ble_proximity",
     qos: .userInitiated
   )
 
@@ -45,11 +46,14 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
   // All BLE state below is owned and mutated exclusively on `bleQueue`.
   private var centralManager: CBCentralManager?
   private var peripheralManager: CBPeripheralManager?
+  private var powerAlertManager: CBCentralManager?
 
   private var gattService: CBMutableService?
   private var syncReadCharacteristic: CBMutableCharacteristic?
   private var meshIngressCharacteristic: CBMutableCharacteristic?
   private var serviceAdded = false
+  /// Error code of the last `peripheralManagerDidStartAdvertising` failure (nil after a success / stop).
+  private var lastAdvertiseError: Int?
   private var serviceAddInFlight = false
 
   private var isRunning = false
@@ -60,6 +64,7 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
   private var latestPushFrame: Data?
 
   private var peerStates: [UUID: PeerConnectionContext] = [:]
+  private var peerLastSeenEmitUptime: [UUID: TimeInterval] = [:]
   private var pendingSubscriberNotifications: [Data] = []
   private var pendingPermissionResults: [FlutterResult] = []
   private var permissionTimeoutWorkItem: DispatchWorkItem?
@@ -121,13 +126,20 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
           && (auth != .restricted)
         let adapterOn = self.computeAdapterOn()
         let running = self.isRunning
+        // `isAdvertising` only turns true once CoreBluetooth really started; a
+        // start that failed (didStartAdvertising error) is never reported as on.
+        let advertiseError = self.lastAdvertiseError
+        let advertising = (self.peripheralManager?.isAdvertising ?? false) && advertiseError == nil
         DispatchQueue.main.async {
-          result([
+          var state: [String: Any] = [
             "supported": supported,
             "adapterOn": adapterOn,
             "permissionsGranted": permissionsGranted,
             "running": running,
-          ])
+            "advertising": advertising,
+          ]
+          if let code = advertiseError { state["advertiseError"] = code }
+          result(state)
         }
       }
 
@@ -140,7 +152,7 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
     case "requestPermissions":
       bleQueue.async { [weak self] in
         guard let self = self else { return }
-        self.ensureCentralManagerOnQueue(showPowerAlert: true)
+        self.ensureCentralManagerOnQueue(showPowerAlert: false)
         let auth = CBManager.authorization
         if auth != .notDetermined {
           let granted = (auth == .allowedAlways)
@@ -158,6 +170,45 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
         }
         self.pendingPermissionResults.append(result)
         self.schedulePermissionResolutionFallbackOnQueue()
+      }
+
+    case "getAdapterPower":
+      bleQueue.async { [weak self] in
+        guard let self = self else {
+          DispatchQueue.main.async { result("unknown") }
+          return
+        }
+        // Only read the state when the user already answered the Bluetooth permission;
+        // creating a manager while .notDetermined would trigger the permission prompt.
+        guard CBManager.authorization == .allowedAlways else {
+          DispatchQueue.main.async { result("unknown") }
+          return
+        }
+        self.ensureCentralManagerOnQueue(showPowerAlert: false)
+        self.replyAdapterPowerWhenKnown(result, deadline: Date().addingTimeInterval(2))
+      }
+
+    case "requestEnableAdapter":
+      bleQueue.async { [weak self] in
+        guard let self = self else {
+          DispatchQueue.main.async { result(false) }
+          return
+        }
+        if self.computeAdapterOn() {
+          DispatchQueue.main.async { result(true) }
+          return
+        }
+        // A NEW manager with ShowPowerAlert shows iOS's "Turn On Bluetooth..." alert
+        // whose "Settings" button opens the Bluetooth page. Kept alive ~5 s, then dropped.
+        self.powerAlertManager = CBCentralManager(
+          delegate: nil,
+          queue: self.bleQueue,
+          options: [CBCentralManagerOptionShowPowerAlertKey: true]
+        )
+        self.bleQueue.asyncAfter(deadline: .now() + 5) { [weak self] in
+          self?.powerAlertManager = nil
+        }
+        DispatchQueue.main.async { result(true) }
       }
 
     case "startDualRole":
@@ -264,6 +315,19 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
         }
       }
 
+    case "elapsedSinceBootMs":
+      // CLOCK_MONOTONIC on Darwin keeps counting while the device sleeps
+      // (clock_gettime(3): "will continue to increment while the system is
+      // asleep"), unlike CLOCK_UPTIME_RAW / mach_absolute_time which stop.
+      // Used by the SOS clock-jump guard. Replies on the calling thread: it is
+      // a single syscall.
+      let ns = clock_gettime_nsec_np(CLOCK_MONOTONIC)
+      if ns == 0 {
+        result(FlutterMethodNotImplemented)
+      } else {
+        result(Int64(ns / 1_000_000))
+      }
+
     default:
       DispatchQueue.main.async {
         result(FlutterMethodNotImplemented)
@@ -299,6 +363,36 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
       return true
     }
     return false
+  }
+
+  private func replyAdapterPowerWhenKnown(_ result: @escaping FlutterResult, deadline: Date) {
+    let state = centralManager?.state ?? .unknown
+    let value: String?
+    switch state {
+    case .poweredOn:
+      value = "on"
+    case .poweredOff:
+      value = "off"
+    case .unsupported:
+      value = "unsupported"
+    case .unauthorized:
+      value = "unknown"
+    case .unknown, .resetting:
+      value = Date() >= deadline ? "unknown" : nil
+    @unknown default:
+      value = "unknown"
+    }
+    if let value = value {
+      DispatchQueue.main.async { result(value) }
+      return
+    }
+    bleQueue.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+      guard let self = self else {
+        DispatchQueue.main.async { result("unknown") }
+        return
+      }
+      self.replyAdapterPowerWhenKnown(result, deadline: deadline)
+    }
   }
 
   private func emitAdapterStateIfChangedOnQueue() {
@@ -409,12 +503,14 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
     guard let pm = peripheralManager, pm.state == .poweredOn, serviceAdded else { return }
     if shouldAdvertiseOnQueue {
       if !pm.isAdvertising {
+        lastAdvertiseError = nil
         pm.startAdvertising([
           CBAdvertisementDataServiceUUIDsKey: [Self.serviceUUID]
         ])
       }
     } else if pm.isAdvertising {
       pm.stopAdvertising()
+      lastAdvertiseError = nil
     }
   }
 
@@ -576,6 +672,7 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
       if state == .disconnected, now - context.lastSeenAt > Self.peerContextExpirySec {
         context.peripheral.delegate = nil
         peerStates.removeValue(forKey: peerId)
+        peerLastSeenEmitUptime.removeValue(forKey: peerId)
       }
     }
 
@@ -608,6 +705,7 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
     }
     isScanning = false
     peerStates.removeAll()
+    peerLastSeenEmitUptime.removeAll()
 
     if let pm = peripheralManager {
       if pm.isAdvertising {
@@ -622,6 +720,9 @@ public final class BleProximityPlugin: NSObject, FlutterPlugin, FlutterStreamHan
     guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
           !trimmed.isEmpty else {
       return "passive_guard"
+    }
+    if trimmed == "sos_sustained" || trimmed.contains("sustained") {
+      return "group_normal"
     }
     if trimmed.contains("sos") {
       return "sos_emergency"
@@ -727,6 +828,20 @@ extension BleProximityPlugin: CBCentralManagerDelegate {
     let normalizedRssi = Self.normalizeRssi(RSSI)
     let now = Date().timeIntervalSince1970
     let peerId = peripheral.identifier
+
+    let uptime = ProcessInfo.processInfo.systemUptime
+    if let lastEmit = peerLastSeenEmitUptime[peerId],
+       uptime >= lastEmit,
+       uptime - lastEmit < Self.peerSeenThrottleSec {
+      // Throttled natively: at most 1 peerSeen event per peerId per 10 s.
+    } else {
+      peerLastSeenEmitUptime[peerId] = uptime
+      emitEvent([
+        "type": "peerSeen",
+        "peerId": peerId.uuidString,
+        "rssi": normalizedRssi,
+      ])
+    }
 
     let serviceData = advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data]
     let advDigest = serviceData?[Self.serviceDataUUID] ?? serviceData?[Self.serviceUUID]
@@ -1050,7 +1165,14 @@ extension BleProximityPlugin: CBPeripheralManagerDelegate {
     _ peripheral: CBPeripheralManager,
     error: Error?
   ) {
-    // Advertising state tracked directly via `peripheral.isAdvertising`.
+    if let error = error {
+      let code = (error as NSError).code
+      lastAdvertiseError = code
+      emitEvent(["type": "advertiseState", "advertising": false, "errorCode": code])
+    } else {
+      lastAdvertiseError = nil
+      emitEvent(["type": "advertiseState", "advertising": true])
+    }
   }
 
   public func peripheralManager(

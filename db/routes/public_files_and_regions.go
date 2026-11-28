@@ -2,6 +2,7 @@ package routes
 
 import (
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"os"
@@ -11,6 +12,90 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 )
+
+const zeroCopyFileCSP = "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; sandbox"
+
+func resolveZeroCopyMimeType(fname string, diskFile *os.File) string {
+	ext := strings.ToLower(filepath.Ext(fname))
+	ct := ""
+	if ext != "" {
+		ct = mime.TypeByExtension(ext)
+	}
+	if ct == "" {
+		switch ext {
+		case ".webp":
+			ct = "image/webp"
+		case ".avif":
+			ct = "image/avif"
+		case ".heic":
+			ct = "image/heic"
+		case ".svg":
+			ct = "image/svg+xml"
+		case ".gpx":
+			ct = "application/gpx+xml"
+		}
+	}
+	if ct == "" && diskFile != nil {
+		var buf [512]byte
+		n, _ := io.ReadFull(diskFile, buf[:])
+		if n > 0 {
+			ct = http.DetectContentType(buf[:n])
+		}
+		_, _ = diskFile.Seek(0, io.SeekStart)
+	}
+	return ct
+}
+
+func isSafeInlineRasterMime(contentType string) bool {
+	mediaType := strings.ToLower(strings.TrimSpace(contentType))
+	if parsed, _, err := mime.ParseMediaType(contentType); err == nil {
+		mediaType = strings.ToLower(parsed)
+	}
+	switch mediaType {
+	case "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/heic":
+		return true
+	default:
+		return false
+	}
+}
+
+func sanitizeDispositionFilename(fname string) string {
+	base := filepath.Base(strings.TrimSpace(fname))
+	if base == "" || base == "." || base == "/" || base == string(filepath.Separator) {
+		return "download"
+	}
+	var b strings.Builder
+	b.Grow(len(base))
+	for _, r := range base {
+		if r < 0x20 || r == 0x7f || r == '"' || r == '\\' || r == ';' || r == '/' {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	if b.Len() == 0 {
+		return "download"
+	}
+	return b.String()
+}
+
+func applyZeroCopyFileHeaders(w http.ResponseWriter, fname string, diskFile *os.File) {
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", zeroCopyFileCSP)
+
+	ct := resolveZeroCopyMimeType(fname, diskFile)
+	if ct != "" && h.Get("Content-Type") == "" {
+		h.Set("Content-Type", ct)
+	}
+
+	effectiveCT := h.Get("Content-Type")
+	if effectiveCT == "" {
+		effectiveCT = ct
+	}
+	if !isSafeInlineRasterMime(effectiveCT) {
+		h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeDispositionFilename(fname)))
+	}
+}
 
 func isPrivateInstanceEnabled() bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv("PUBLIC_PRIVATE_INSTANCE")), "true")
@@ -31,7 +116,7 @@ func isAllowedThumbForCollection(col *core.Collection, thumb string) bool {
 	return false
 }
 
-// RequireCookieOrBearerAuth authenticates signed-in users via Authorization Bearer (JWT / wanderer_key_*) or pb_auth cookie.
+// RequireCookieOrBearerAuth authenticates signed-in users via Authorization Bearer (JWT / hiiko_key_*) or pb_auth cookie.
 func RequireCookieOrBearerAuth(e *core.RequestEvent) error {
 	if e.Auth != nil {
 		return e.Next()
@@ -95,11 +180,8 @@ func RegisterZeroCopyFileDownloadHook(app core.App) {
 			return e.Next()
 		}
 
-		e.Response.Header().Set("X-Content-Type-Options", "nosniff")
+		applyZeroCopyFileHeaders(e.Response, e.ServedName, diskFile)
 		e.Response.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, info.Size(), info.ModTime().UnixNano()))
-		if ct := mime.TypeByExtension(filepath.Ext(e.ServedName)); ct != "" && e.Response.Header().Get("Content-Type") == "" {
-			e.Response.Header().Set("Content-Type", ct)
-		}
 
 		http.ServeContent(e.Response, e.Request, e.ServedName, info.ModTime(), diskFile)
 		return nil
@@ -124,7 +206,7 @@ func RegisterPublicFilesAndRegionsRoutes(se *core.ServeEvent) {
 		} else {
 			e.Response.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
-		e.Response.Header().Set("X-Content-Type-Options", "nosniff")
+		applyZeroCopyFileHeaders(e.Response, fname, diskFile)
 		e.Response.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, info.Size(), info.ModTime().UnixNano()))
 		http.ServeContent(e.Response, e.Request, fname, info.ModTime(), diskFile)
 		return true, nil

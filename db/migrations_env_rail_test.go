@@ -1,42 +1,18 @@
 package main
 
 import (
-	"slices"
-	"sort"
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
 
+	"pocketbase/internal/realschema"
 	_ "pocketbase/migrations"
 	"pocketbase/util"
 )
 
 func newMigratedEnvTestApp(t *testing.T) *core.BaseApp {
 	t.Helper()
-	t.Setenv("ORIGIN", "https://local.example")
-	app := core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir()})
-	app.Settings().Logs.MaxDays = 0
-	if err := app.Bootstrap(); err != nil {
-		t.Fatalf("bootstrap test app: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := app.ResetBootstrapState(); err != nil {
-			t.Error(err)
-		}
-	})
-
-	migrations := slices.Clone(core.AppMigrations.Items())
-	sort.Slice(migrations, func(i, j int) bool { return migrations[i].File < migrations[j].File })
-	for _, m := range migrations {
-		switch m.File {
-		case "1742167033_init_meilisearch.go", "1744651602_add_polyline.go", "1749831369_update_sortable_attributes.go":
-			continue
-		}
-		if err := app.RunInTransaction(m.Up); err != nil {
-			t.Fatalf("apply %s: %v", m.File, err)
-		}
-	}
-	return app
+	return realschema.NewApp(t, core.AppMigrations.Items(), realschema.Options{Origin: "https://local.example"})
 }
 
 func TestEnvHazardsAndRailMigrationAndSearchDoc(t *testing.T) {

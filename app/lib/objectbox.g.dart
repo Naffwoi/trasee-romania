@@ -140,7 +140,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(3, 7655646596805638170),
     name: 'WaypointEntity',
-    lastPropertyId: const obx_int.IdUid(15, 5363316924739740034),
+    lastPropertyId: const obx_int.IdUid(16, 8404913719776157138),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(
@@ -234,6 +234,12 @@ final _entities = <obx_int.ModelEntity>[
       obx_int.ModelProperty(
         id: const obx_int.IdUid(15, 5363316924739740034),
         name: 'localKey',
+        type: 9,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(16, 8404913719776157138),
+        name: 'pendingServerId',
         type: 9,
         flags: 0,
       ),
@@ -446,7 +452,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(6, 5034082009762803572),
     name: 'TrailEntity',
-    lastPropertyId: const obx_int.IdUid(43, 6714850291729218023),
+    lastPropertyId: const obx_int.IdUid(45, 6553273523600085582),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(
@@ -703,6 +709,18 @@ final _entities = <obx_int.ModelEntity>[
         type: 1,
         flags: 0,
       ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(44, 4089732751825689129),
+        name: 'releasedFromAccountId',
+        type: 9,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(45, 6553273523600085582),
+        name: 'pendingServerId',
+        type: 9,
+        flags: 0,
+      ),
     ],
     relations: <obx_int.ModelRelation>[],
     backlinks: <obx_int.ModelBacklink>[
@@ -787,7 +805,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(8, 5734302023385580278),
     name: 'LocalSettingsEntity',
-    lastPropertyId: const obx_int.IdUid(15, 6680969442463424996),
+    lastPropertyId: const obx_int.IdUid(16, 2349028182048032658),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(
@@ -871,6 +889,12 @@ final _entities = <obx_int.ModelEntity>[
       obx_int.ModelProperty(
         id: const obx_int.IdUid(15, 6680969442463424996),
         name: 'mapOverlaysJson',
+        type: 9,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(16, 2349028182048032658),
+        name: 'lastAccountId',
         type: 9,
         flags: 0,
       ),
@@ -1512,7 +1536,10 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final localKeyOffset = object.localKey == null
             ? null
             : fbb.writeString(object.localKey!);
-        fbb.startTable(16);
+        final pendingServerIdOffset = object.pendingServerId == null
+            ? null
+            : fbb.writeString(object.pendingServerId!);
+        fbb.startTable(17);
         fbb.addInt64(0, object.obxId);
         fbb.addOffset(1, idOffset);
         fbb.addOffset(2, nameOffset);
@@ -1528,6 +1555,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addInt64(12, object.updated.millisecondsSinceEpoch);
         fbb.addOffset(13, localPhotosOffset);
         fbb.addOffset(14, localKeyOffset);
+        fbb.addOffset(15, pendingServerIdOffset);
         fbb.finish(fbb.endTable());
         return object.obxId;
       },
@@ -1576,6 +1604,9 @@ obx_int.ModelDefinition getObjectBoxModel() {
         ).vTableGet(buffer, rootOffset, 30, []);
         final localKeyParam = const fb.StringReader(asciiOptimization: true)
             .vTableGetNullable(buffer, rootOffset, 32);
+        final pendingServerIdParam = const fb.StringReader(
+          asciiOptimization: true,
+        ).vTableGetNullable(buffer, rootOffset, 34);
         final object = WaypointEntity(
           id: idParam,
           created: createdParam,
@@ -1590,6 +1621,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
           photos: photosParam,
           localPhotos: localPhotosParam,
           localKey: localKeyParam,
+          pendingServerId: pendingServerIdParam,
         )..obxId = const fb.Int64Reader().vTableGet(buffer, rootOffset, 4, 0);
         object.trail.targetId = const fb.Int64Reader().vTableGet(
           buffer,
@@ -1882,7 +1914,13 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final originalGpxDataOffset = object.originalGpxData == null
             ? null
             : fbb.writeString(object.originalGpxData!);
-        fbb.startTable(44);
+        final releasedFromAccountIdOffset = object.releasedFromAccountId == null
+            ? null
+            : fbb.writeString(object.releasedFromAccountId!);
+        final pendingServerIdOffset = object.pendingServerId == null
+            ? null
+            : fbb.writeString(object.pendingServerId!);
+        fbb.startTable(46);
         fbb.addInt64(0, object.obxId);
         fbb.addOffset(1, idOffset);
         fbb.addOffset(2, nameOffset);
@@ -1924,6 +1962,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addOffset(40, originalGpxDataOffset);
         fbb.addBool(41, object.trackFollowsRoads);
         fbb.addBool(42, object.trackHeightsRecalculated);
+        fbb.addOffset(43, releasedFromAccountIdOffset);
+        fbb.addOffset(44, pendingServerIdOffset);
         fbb.finish(fbb.endTable());
         return object.obxId;
       },
@@ -2030,8 +2070,14 @@ obx_int.ModelDefinition getObjectBoxModel() {
             .vTableGetNullable(buffer, rootOffset, 30);
         final ownerParam = const fb.StringReader(asciiOptimization: true)
             .vTableGetNullable(buffer, rootOffset, 62);
+        final releasedFromAccountIdParam = const fb.StringReader(
+          asciiOptimization: true,
+        ).vTableGetNullable(buffer, rootOffset, 90);
         final localIdParam = const fb.StringReader(asciiOptimization: true)
             .vTableGetNullable(buffer, rootOffset, 64);
+        final pendingServerIdParam = const fb.StringReader(
+          asciiOptimization: true,
+        ).vTableGetNullable(buffer, rootOffset, 92);
         final syncAttemptsParam = const fb.Int64Reader().vTableGet(
           buffer,
           rootOffset,
@@ -2068,7 +2114,9 @@ obx_int.ModelDefinition getObjectBoxModel() {
                 navCacheJson: navCacheJsonParam,
                 description: descriptionParam,
                 owner: ownerParam,
+                releasedFromAccountId: releasedFromAccountIdParam,
                 localId: localIdParam,
+                pendingServerId: pendingServerIdParam,
                 syncAttempts: syncAttemptsParam,
                 syncNextAttemptAt: syncNextAttemptAtParam,
               )
@@ -2263,7 +2311,10 @@ obx_int.ModelDefinition getObjectBoxModel() {
         );
         final mapBaseStyleOffset = fbb.writeString(object.mapBaseStyle);
         final mapOverlaysJsonOffset = fbb.writeString(object.mapOverlaysJson);
-        fbb.startTable(16);
+        final lastAccountIdOffset = object.lastAccountId == null
+            ? null
+            : fbb.writeString(object.lastAccountId!);
+        fbb.startTable(17);
         fbb.addInt64(0, object.obxId);
         fbb.addOffset(1, themeModeOffset);
         fbb.addBool(3, object.backgroundLocationAsked);
@@ -2278,6 +2329,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addBool(12, object.showSolarShadows);
         fbb.addOffset(13, mapBaseStyleOffset);
         fbb.addOffset(14, mapOverlaysJsonOffset);
+        fbb.addOffset(15, lastAccountIdOffset);
         fbb.finish(fbb.endTable());
         return object.obxId;
       },
@@ -2339,6 +2391,9 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final mapOverlaysJsonParam = const fb.StringReader(
           asciiOptimization: true,
         ).vTableGet(buffer, rootOffset, 32, '');
+        final lastAccountIdParam = const fb.StringReader(
+          asciiOptimization: true,
+        ).vTableGetNullable(buffer, rootOffset, 34);
         final object = LocalSettingsEntity(
           themeMode: themeModeParam,
           backgroundLocationAsked: backgroundLocationAskedParam,
@@ -2353,6 +2408,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
           showSolarShadows: showSolarShadowsParam,
           mapBaseStyle: mapBaseStyleParam,
           mapOverlaysJson: mapOverlaysJsonParam,
+          lastAccountId: lastAccountIdParam,
         )..obxId = const fb.Int64Reader().vTableGet(buffer, rootOffset, 4, 0);
 
         return object;
@@ -3013,6 +3069,11 @@ class WaypointEntity_ {
   static final localKey = obx.QueryStringProperty<WaypointEntity>(
     _entities[1].properties[14],
   );
+
+  /// See [WaypointEntity.pendingServerId].
+  static final pendingServerId = obx.QueryStringProperty<WaypointEntity>(
+    _entities[1].properties[15],
+  );
 }
 
 /// [ActorEntity] entity fields to define ObjectBox queries.
@@ -3378,6 +3439,16 @@ class TrailEntity_ {
     _entities[4].properties[40],
   );
 
+  /// See [TrailEntity.releasedFromAccountId].
+  static final releasedFromAccountId = obx.QueryStringProperty<TrailEntity>(
+    _entities[4].properties[41],
+  );
+
+  /// See [TrailEntity.pendingServerId].
+  static final pendingServerId = obx.QueryStringProperty<TrailEntity>(
+    _entities[4].properties[42],
+  );
+
   /// see [TrailEntity.waypoints]
   static final waypoints = obx.QueryBacklinkToMany<WaypointEntity, TrailEntity>(
     WaypointEntity_.trail,
@@ -3504,6 +3575,11 @@ class LocalSettingsEntity_ {
   /// See [LocalSettingsEntity.mapOverlaysJson].
   static final mapOverlaysJson = obx.QueryStringProperty<LocalSettingsEntity>(
     _entities[6].properties[13],
+  );
+
+  /// See [LocalSettingsEntity.lastAccountId].
+  static final lastAccountId = obx.QueryStringProperty<LocalSettingsEntity>(
+    _entities[6].properties[14],
   );
 }
 

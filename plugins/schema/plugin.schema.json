@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
-  "$id": "https://open-wanderer.github.io/wanderer/schemas/plugin.schema.json",
-  "title": "wanderer plugin manifest",
-  "description": "Schema for wanderer plugin.json manifests.",
+  "$id": "https://hiiko.ro/schemas/plugin.schema.json",
+  "title": "hiiko plugin manifest",
+  "description": "Schema for hiiko plugin.json manifests.",
   "type": "object",
   "additionalProperties": false,
   "required": [

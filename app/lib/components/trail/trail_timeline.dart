@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/components/trail/waypoint_card.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/util/format.dart';
+import 'package:hiiko/components/trail/waypoint_card.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/util/format.dart';
 
 const double _kLineX = 20;
 const double _kLeftColWidth = 40.0;

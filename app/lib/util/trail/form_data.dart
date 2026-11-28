@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:wanderer/models/trail.dart';
+import 'package:hiiko/models/trail.dart';
 
 /// Builds the multipart body for `PUT /trail/form` (create) or
 /// `POST /trail/form/{id}` (update).
@@ -10,11 +10,16 @@ extension TrailFormData on Trail {
     List<File> newPhotos = const [],
     List<String> removedPhotoFilenames = const [],
     bool isCreate = true,
+    String? clientId,
   }) async {
     final fields = <MapEntry<String, String>>[
       // uploadUpdate ignores the URL path id and reads it from the form body
-      // instead — required on update.
-      if (!isCreate) MapEntry('id', id),
+      // instead — required on update. On create, clientId supplies an
+      // idempotent client-minted id (P1).
+      if (!isCreate)
+        MapEntry('id', id)
+      else if (clientId != null && clientId.isNotEmpty)
+        MapEntry('id', clientId),
       MapEntry('name', name),
       if (location != null) MapEntry('location', location!),
       if (date != null) MapEntry('date', date!.toIso8601String()),

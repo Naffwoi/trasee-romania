@@ -1,5 +1,5 @@
 import { Waypoint } from "#lib/models/waypoint.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import { get, writable, type Writable } from "svelte/store";
 import { currentUser } from "./user_store";
 import type { AuthRecord } from "pocketbase";
@@ -14,15 +14,10 @@ export async function waypoints_create(waypoint: Waypoint, f: (url: RequestInfo 
 
     waypoint.author = user.actor
 
-    let r = await f('/api/v1/waypoint', {
+    let r = await ensureOk(await f('/api/v1/waypoint', {
         method: 'PUT',
         body: JSON.stringify(waypoint),
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
 
     if (waypoint._photos && waypoint._photos.length) {
@@ -34,15 +29,10 @@ export async function waypoints_create(waypoint: Waypoint, f: (url: RequestInfo 
             formData.append("photos", photo)
         }
 
-        r = await fetch(`/api/v1/waypoint/${model.id!}/file`, {
+        r = await ensureOk(await fetch(`/api/v1/waypoint/${model.id!}/file`, {
             method: 'POST',
             body: formData,
-        })
-
-        if (!r.ok) {
-            const response = await r.json();
-            throw new APIError(r.status, response.message, response.detail)
-        }
+        }));
     }
 
     return await r.json();
@@ -56,15 +46,10 @@ export async function waypoints_update(oldWaypoint: Waypoint, newWaypoint: Waypo
     }
     newWaypoint.author = user.id
 
-    let r = await fetch('/api/v1/waypoint/' + newWaypoint.id, {
+    let r = await ensureOk(await fetch('/api/v1/waypoint/' + newWaypoint.id, {
         method: 'POST',
         body: JSON.stringify(newWaypoint),
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const formData = new FormData()
 
@@ -82,27 +67,19 @@ export async function waypoints_update(oldWaypoint: Waypoint, newWaypoint: Waypo
         return await r.json();
     }
 
-    r = await fetch(`/api/v1/waypoint/${newWaypoint.id!}/file`, {
+    r = await ensureOk(await fetch(`/api/v1/waypoint/${newWaypoint.id!}/file`, {
         method: 'POST',
         body: formData,
-    })
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     return await r.json();
 
 }
 
 export async function waypoints_delete(waypoint: Waypoint) {
-    const r = await fetch('/api/v1/waypoint/' + waypoint.id, {
+    const r = await ensureOk(await fetch('/api/v1/waypoint/' + waypoint.id, {
         method: 'DELETE',
-    })
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     return await r.json();
 

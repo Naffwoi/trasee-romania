@@ -15,7 +15,7 @@ Upstream's reader coerces eagerly with the **throwing** `double.parse`,
 `int.parse` and `DateTime.parse`, and reads required-by-spec attributes with a
 bare `firstWhere`. Ordinary exporter output — `<hdop></hdop>`,
 `<pdop>N/A</pdop>`, `<time></time>`, `<email>user@example.com</email>`, a
-`<trkpt>` missing `lat`/`lon` — therefore aborts the entire document. Wanderer
+`<trkpt>` missing `lat`/`lon` — therefore aborts the entire document. The app
 previously worked around this by rewriting the XML with regexes before parsing,
 which could only chase symptoms one tag at a time and risked corrupting CDATA.
 

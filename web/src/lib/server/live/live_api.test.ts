@@ -1,3 +1,4 @@
+import { clientIpStore } from "#lib/server/client_ip_context.ts";
 import { createECDH, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -37,6 +38,7 @@ import {
 	isValidDeviceToken,
 	isValidGroupCode,
 	liveRateLimiters,
+	reportStalePushEndpoint,
 	resolveDeviceIdentity,
 } from "./device_identity.ts";
 import {
@@ -58,7 +60,7 @@ import { GET as getVapidKey } from "../../../routes/api/v1/live/push/vapid-publi
 import { POST as postReports } from "../../../routes/api/v1/live/reports/+server.ts";
 import { POST as postReportVote } from "../../../routes/api/v1/live/reports/[id]/vote/+server.ts";
 import { POST as postSos } from "../../../routes/api/v1/live/sos/+server.ts";
-import { PATCH as patchSos } from "../../../routes/api/v1/live/sos/[id]/+server.ts";
+import { GET as getSosById, PATCH as patchSos } from "../../../routes/api/v1/live/sos/[id]/+server.ts";
 import { POST as postSosRespond } from "../../../routes/api/v1/live/sos/[id]/respond/+server.ts";
 import { POST as postSosRelay } from "../../../routes/api/v1/live/sos/relay/+server.ts";
 import { GET as getStream } from "../../../routes/api/v1/live/stream/+server.ts";
@@ -84,8 +86,8 @@ describe("device_identity", () => {
 		liveRateLimiters.heartbeat.reset();
 		liveRateLimiters.reports.reset();
 		liveRateLimiters.votes.reset();
-		liveRateLimiters.sos.reset();
 		liveRateLimiters.pushSubscribe.reset();
+		liveRateLimiters.sosStatus.reset();
 	});
 
 	it("computes deterministic 64-char hex HMAC-SHA256 digests and falls back cleanly", () => {
@@ -200,6 +202,82 @@ describe("device_identity", () => {
 		expect(headers.get("X-Actor-Id")).toBe("actor-xyz");
 		expect(headers.get("Content-Type")).toBe("application/json");
 	});
+
+	it("sends only the resolved client address as X-Real-IP to PocketBase", async () => {
+		const mockFetch = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+		await clientIpStore.run("203.0.113.5", () =>
+			forwardLiveToDb(
+				"/heartbeat",
+				{
+					method: "POST",
+					body: "{}",
+					headers: { "X-Forwarded-For": "198.51.100.1", "X-Real-IP": "198.51.100.2", "CF-Connecting-IP": "198.51.100.3" },
+				},
+				"hash",
+				"actor",
+				mockFetch as unknown as typeof fetch,
+			),
+		);
+		const headers = new Headers((mockFetch.mock.calls[0] as [string, RequestInit])[1].headers);
+		expect(headers.get("X-Real-IP")).toBe("203.0.113.5");
+		expect(headers.has("X-Forwarded-For")).toBe(false);
+		expect(headers.has("CF-Connecting-IP")).toBe(false);
+	});
+
+	it("drops client-supplied address headers when no client address is known", async () => {
+		const mockFetch = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+		await forwardLiveToDb(
+			"/heartbeat",
+			{ method: "POST", body: "{}", headers: { "X-Real-IP": "198.51.100.2" } },
+			"hash",
+			"actor",
+			mockFetch as unknown as typeof fetch,
+		);
+		const headers = new Headers((mockFetch.mock.calls[0] as [string, RequestInit])[1].headers);
+		expect(headers.has("X-Real-IP")).toBe(false);
+	});
+
+	it("reportStalePushEndpoint ignores blank endpoints and posts trimmed endpoint to /live/push/stale with X-Internal-Secret", async () => {
+		const mockFetch = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+
+		await reportStalePushEndpoint("   ", mockFetch as unknown as typeof fetch);
+		expect(mockFetch).not.toHaveBeenCalled();
+
+		await reportStalePushEndpoint(
+			"  https://fcm.googleapis.com/fcm/send/stale-1  ",
+			mockFetch as unknown as typeof fetch,
+		);
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+		const [calledUrl, calledInit] = mockFetch.mock.calls[0] as [string, RequestInit];
+		expect(calledUrl).toBe("http://pocketbase.internal:8090/live/push/stale");
+		expect(calledInit.method).toBe("POST");
+		expect(JSON.parse(String(calledInit.body))).toEqual({
+			endpoint: "https://fcm.googleapis.com/fcm/send/stale-1",
+		});
+		const headers = new Headers(calledInit.headers);
+		expect(headers.get("X-Internal-Secret")).toBe("test-proxy-secret-key");
+		expect(headers.get("Content-Type")).toBe("application/json");
+	});
+
+	it("reportStalePushEndpoint logs non-2xx and network errors without throwing (H.4-4a)", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const failing = vi.fn().mockResolvedValue(new Response("nope", { status: 500 }));
+			await expect(
+				reportStalePushEndpoint("https://fcm.googleapis.com/fcm/send/x", failing as unknown as typeof fetch),
+			).resolves.toBeUndefined();
+			const throwing = vi.fn().mockRejectedValue(new Error("down"));
+			await expect(
+				reportStalePushEndpoint("https://fcm.googleapis.com/fcm/send/y", throwing as unknown as typeof fetch),
+			).resolves.toBeUndefined();
+			expect(warn).toHaveBeenCalledTimes(2);
+			for (const call of warn.mock.calls) {
+				expect(call.map(String).join(" ")).not.toContain("fcm.googleapis.com");
+			}
+		} finally {
+			warn.mockRestore();
+		}
+	});
 });
 
 describe("vapid_push", () => {
@@ -207,7 +285,7 @@ describe("vapid_push", () => {
 
 	beforeEach(() => {
 		resetVapidKeysCache();
-		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "wanderer-vapid-test-"));
+		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "hiiko-vapid-test-"));
 	});
 
 	afterEach(() => {
@@ -311,19 +389,19 @@ describe("vapid_push", () => {
 			sos,
 			[
 				{
-					endpoint: "https://push.example/ok-1",
+					endpoint: "https://fcm.googleapis.com/fcm/send/ok-1",
 					p256dh: "key-p256dh-1",
 					auth: "key-auth-1",
 					distanceM: 420,
 				},
 				{
-					endpoint: "https://push.example/stale-410",
+					endpoint: "https://fcm.googleapis.com/fcm/send/stale-410",
 					p256dh: "key-p256dh-2",
 					auth: "key-auth-2",
 					distanceM: 1200,
 				},
 				{
-					endpoint: "https://push.example/stale-404",
+					endpoint: "https://updates.push.services.mozilla.com/wpush/v2/stale-404",
 					p256dh: "key-p256dh-3",
 					auth: "key-auth-3",
 					distanceM: 2100,
@@ -346,17 +424,44 @@ describe("vapid_push", () => {
 			title: "🆘 Ajutor solicitat în apropiere!",
 		});
 		expect(staleRemoved.sort()).toEqual([
-			"https://push.example/stale-404",
-			"https://push.example/stale-410",
+			"https://fcm.googleapis.com/fcm/send/stale-410",
+			"https://updates.push.services.mozilla.com/wpush/v2/stale-404",
 		]);
 	});
 });
 
 describe("SvelteKit /api/v1/live route handlers", () => {
+	beforeEach(() => {
+		liveRateLimiters.sosStatus.reset();
+	});
+
 	afterEach(() => {
 		vi.unstubAllGlobals();
-		liveRateLimiters.sos.reset();
 		liveRateLimiters.pushSubscribe.reset();
+		liveRateLimiters.sosStatus.reset();
+	});
+
+	it("POST /api/v1/live/sos does not rate-limit owner replays at the proxy (server decides)", async () => {
+		const fetchSpy = vi.fn().mockImplementation(() =>
+			Promise.resolve(Response.json({ sos: { id: "sos-r", status: "active" }, pushTargets: [] })),
+		);
+		vi.stubGlobal("fetch", fetchSpy);
+		for (let i = 0; i < 6; i++) {
+			const req = new Request("https://trasee.skillfy.ro/api/v1/live/sos", {
+				method: "POST",
+				headers: { "Content-Type": "application/json", "X-Device-Token": VALID_TOKEN_A },
+				body: JSON.stringify({
+					reason: "injury",
+					lat: 45.41,
+					lon: 25.45,
+					clientSosId: "a1b2c3d4e5f60718",
+					sosClaimSecret: "00112233445566778899aabbccddeeff",
+				}),
+			});
+			const res = await postSos({ request: req, url: new URL(req.url), locals: {} } as never);
+			expect(res.status).toBe(200);
+		}
+		expect(fetchSpy).toHaveBeenCalledTimes(6);
 	});
 
 	it("POST /api/v1/live/sos strips pushTargets from client response", async () => {
@@ -395,6 +500,165 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 			sos: { id: "sos-abc", trailId: "trail-1", status: "active", reason: "lost" },
 		});
 		expect(data.pushTargets).toBeUndefined();
+	});
+
+	it("POST /api/v1/live/sos passes lastSeenAt through to the client", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(
+				Response.json({
+					sos: { id: "sos-ls", status: "active", reason: "lost", lastSeenAt: "2026-11-19T10:00:00Z" },
+					pushTargets: [],
+				}),
+			),
+		);
+		const req = new Request("https://trasee.skillfy.ro/api/v1/live/sos", {
+			method: "POST",
+			headers: { "Content-Type": "application/json", "X-Device-Token": VALID_TOKEN_A },
+			body: JSON.stringify({ reason: "lost", lat: 45.41, lon: 25.45 }),
+		});
+		const res = await postSos({
+			request: req,
+			url: new URL(req.url),
+			locals: { user: { actor: "actor-1" } },
+		} as never);
+		expect((await res.json()).sos.lastSeenAt).toBe("2026-11-19T10:00:00Z");
+	});
+
+	it("POST /api/v1/live/sos forwards packetEpochSec and packetAgeSec to the backend", async () => {
+		const fetchSpy = vi.fn().mockResolvedValue(
+			Response.json({
+				sos: { id: "sos-age", status: "active", reason: "lost" },
+				pushTargets: [],
+			}),
+		);
+		vi.stubGlobal("fetch", fetchSpy);
+
+		const send = async (extra: Record<string, unknown>) => {
+			const req = new Request("https://trasee.skillfy.ro/api/v1/live/sos", {
+				method: "POST",
+				headers: { "Content-Type": "application/json", "X-Device-Token": VALID_TOKEN_A },
+				body: JSON.stringify({ reason: "lost", lat: 45.41, lon: 25.45, ...extra }),
+			});
+			await postSos({
+				request: req,
+				url: new URL(req.url),
+				locals: { user: { actor: "actor-1" } },
+			} as never);
+			const [, init] = fetchSpy.mock.calls.at(-1) as [string, RequestInit];
+			return JSON.parse(String(init.body)) as Record<string, unknown>;
+		};
+
+		const withAge = await send({ packetEpochSec: 1_795_000_120.9, packetAgeSec: 7300.6 });
+		expect(withAge.packetEpochSec).toBe(1_795_000_120);
+		expect(withAge.packetAgeSec).toBe(7300);
+
+		const zero = await send({ packetAgeSec: 0 });
+		expect(zero.packetAgeSec).toBe(0);
+
+		const without = await send({});
+		expect("packetAgeSec" in without).toBe(false);
+		expect("packetEpochSec" in without).toBe(false);
+
+		const bad = await send({ packetAgeSec: -5, packetEpochSec: "x" });
+		expect("packetAgeSec" in bad).toBe(false);
+		expect("packetEpochSec" in bad).toBe(false);
+	});
+
+	it("POST /api/v1/live/sos forwards an SOS without location and the fix age (S0-1/S0-2)", async () => {
+		const fetchSpy = vi.fn().mockResolvedValue(
+			Response.json({ sos: { id: "sos-noloc", status: "active", reason: "lost" }, pushTargets: [] }),
+		);
+		vi.stubGlobal("fetch", fetchSpy);
+
+		const send = async (payload: Record<string, unknown>) => {
+			const req = new Request("https://trasee.skillfy.ro/api/v1/live/sos", {
+				method: "POST",
+				headers: { "Content-Type": "application/json", "X-Device-Token": VALID_TOKEN_A },
+				body: JSON.stringify(payload),
+			});
+			const res = await postSos({
+				request: req,
+				url: new URL(req.url),
+				locals: { user: { actor: "actor-1" } },
+			} as never);
+			const [, init] = (fetchSpy.mock.calls.at(-1) ?? [undefined, { body: "{}" }]) as [string, RequestInit];
+			return { status: res.status, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+		};
+
+		const noLoc = await send({ reason: "lost", location: null });
+		expect(noLoc.status).toBe(200);
+		expect(noLoc.body.location).toBeNull();
+		expect("lat" in noLoc.body).toBe(false);
+		expect("lon" in noLoc.body).toBe(false);
+
+		const stale = await send({ reason: "lost", lat: 45.41, lon: 25.45, locationAgeSec: 412.7 });
+		expect(stale.body.lat).toBe(45.41);
+		expect(stale.body.locationAgeSec).toBe(412);
+
+		fetchSpy.mockClear();
+		const half = await send({ reason: "lost", lat: 45.41 });
+		expect(half.status).toBe(400);
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	it("POST /api/v1/live/sos/relay forwards packetAgeSec (active and resolved)", async () => {
+		liveRateLimiters.sosRelay.reset();
+		const fetchSpy = vi.fn().mockImplementation(() =>
+			Promise.resolve(
+				Response.json({ sos: { id: "sos-r", status: "active" }, pushTargets: [], created: false }),
+			),
+		);
+		vi.stubGlobal("fetch", fetchSpy);
+
+		const send = async (body: Record<string, unknown>) => {
+			const req = new Request("https://trasee.skillfy.ro/api/v1/live/sos/relay", {
+				method: "POST",
+				headers: { "Content-Type": "application/json", "X-Device-Token": VALID_TOKEN_A },
+				body: JSON.stringify(body),
+			});
+			await postSosRelay({
+				request: req,
+				url: new URL(req.url),
+				locals: { user: { actor: "actor-1" } },
+			} as never);
+			const [, init] = fetchSpy.mock.calls.at(-1) as [string, RequestInit];
+			return JSON.parse(String(init.body)) as Record<string, unknown>;
+		};
+
+		const active = await send({
+			clientSosId: "a1b2c3d4e5f60718",
+			sosClaimHash: "fedcba9876543210",
+			lat: 45.4,
+			lon: 25.4,
+			packetEpochSec: 1_795_000_120,
+			packetAgeSec: 4200,
+		});
+		expect(active.packetAgeSec).toBe(4200);
+
+		const resolved = await send({
+			clientSosId: "a1b2c3d4e5f60718",
+			status: "resolved",
+			packetAgeSec: 12,
+		});
+		expect(resolved.packetAgeSec).toBe(12);
+
+		const none = await send({
+			clientSosId: "a1b2c3d4e5f60718",
+			sosClaimHash: "fedcba9876543210",
+			lat: 45.4,
+			lon: 25.4,
+		});
+		expect("packetAgeSec" in none).toBe(false);
+
+		const bad = await send({
+			clientSosId: "a1b2c3d4e5f60718",
+			sosClaimHash: "fedcba9876543210",
+			lat: 45.4,
+			lon: 25.4,
+			packetAgeSec: "soon",
+		});
+		expect("packetAgeSec" in bad).toBe(false);
 	});
 
 	it("POST /api/v1/live/push/subscribe flattens PushSubscription keys for Go backend", async () => {
@@ -486,8 +750,44 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 		expect(upstreamAborted).toBe(true);
 	});
 
+	it("GET /api/v1/live/stream forwards Last-Event-ID and accepts X-Device-Token header", async () => {
+		const fetchSpy = vi.fn().mockImplementation(() => {
+			const upstreamBody = new ReadableStream<Uint8Array>({
+				start(controller) {
+					controller.close();
+				},
+			});
+			return Promise.resolve(
+				new Response(upstreamBody, {
+					status: 200,
+					headers: { "Content-Type": "text/event-stream" },
+				}),
+			);
+		});
+		vi.stubGlobal("fetch", fetchSpy);
+
+		const url = new URL("https://trasee.skillfy.ro/api/v1/live/stream?lat=45.4&lon=25.5");
+		const req = new Request(url, {
+			headers: {
+				"Last-Event-ID": "evt-42",
+				"X-Device-Token": VALID_TOKEN_A,
+			},
+		});
+		const res = await getStream({
+			request: req,
+			url,
+			locals: {},
+		} as never);
+
+		expect(res.status).toBe(200);
+		const [, calledInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
+		const headers = new Headers(calledInit.headers);
+		expect(headers.get("Last-Event-ID")).toBe("evt-42");
+		expect(headers.get("X-Device-Hash")).toBe(computeDeviceHash(VALID_TOKEN_A));
+	});
+
 	it("encrypts RFC 8291 Web Push request details with real VAPID + P-256 keys", () => {
-		const tmpVapidDir = fs.mkdtempSync(path.join(os.tmpdir(), "wanderer-vapid-real-"));
+		const tmpVapidDir = fs.mkdtempSync(path.join(os.tmpdir(), "hiiko-vapid-real-"));
 		try {
 			resetVapidKeysCache();
 			const keys = ensureVapidKeys({ uploadFolder: tmpVapidDir });
@@ -624,7 +924,7 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 		).toBe(200);
 
 		// 5. VAPID public key endpoint
-		const tmpVapidDir = fs.mkdtempSync(path.join(os.tmpdir(), "wanderer-vapid-ep-"));
+		const tmpVapidDir = fs.mkdtempSync(path.join(os.tmpdir(), "hiiko-vapid-ep-"));
 		privateEnvMock.UPLOAD_FOLDER = tmpVapidDir;
 		resetVapidKeysCache();
 		try {
@@ -640,7 +940,7 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 		}
 	});
 
-	it("validates 6-char unambiguous group codes (/^[A-HJ-NP-Z2-9]{6}$/) and proxies group create, get, join, ping (30/min limit), leave, and SSE groupCode", async () => {
+	it("validates 6- or 8-char unambiguous group codes (/^[A-HJ-NP-Z2-9]{6}([A-HJ-NP-Z2-9]{2})?$/) and proxies group create, get, join, ping (30/min limit), leave, and SSE groupCode", async () => {
 		liveRateLimiters.groupCreate.reset();
 		liveRateLimiters.groupJoin.reset();
 		liveRateLimiters.groupPing.reset();
@@ -648,9 +948,10 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 		expect(isRouteProtected(new URL("https://trasee.skillfy.ro/api/v1/live/groups"))).toBe(false);
 		expect(isRouteProtected(new URL("https://trasee.skillfy.ro/api/v1/live/groups/K7M9P2/ping"))).toBe(false);
 
-		// Strict code validation (/^[A-HJ-NP-Z2-9]{6}$/)
-		expect(GROUP_CODE_RE.source).toBe("^[A-HJ-NP-Z2-9]{6}$");
+		// Strict code validation (/^[A-HJ-NP-Z2-9]{6}([A-HJ-NP-Z2-9]{2})?$/)
+		expect(GROUP_CODE_RE.source).toBe("^[A-HJ-NP-Z2-9]{6}([A-HJ-NP-Z2-9]{2})?$");
 		expect(isValidGroupCode("K7M9P2")).toBe(true);
+		expect(isValidGroupCode("K7M9P2X4")).toBe(true);
 		expect(isValidGroupCode("ABCDEF")).toBe(true);
 		expect(isValidGroupCode("234567")).toBe(true);
 		expect(isValidGroupCode("AB0234")).toBe(false); // 0 is excluded
@@ -659,7 +960,8 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 		expect(isValidGroupCode("ABO234")).toBe(false); // O is excluded
 		expect(isValidGroupCode("k7m9p2")).toBe(false); // lowercase rejected
 		expect(isValidGroupCode("K7M9P")).toBe(false); // too short
-		expect(isValidGroupCode("K7M9P23")).toBe(false); // too long
+		expect(isValidGroupCode("K7M9P23")).toBe(false); // 7 chars rejected
+		expect(isValidGroupCode("K7M9P2X49")).toBe(false); // 9 chars rejected
 
 		const sampleSession = {
 			code: "K7M9P2",
@@ -969,7 +1271,7 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 				},
 				pushTargets: [
 					{
-						endpoint: "https://push.example/target-1",
+						endpoint: "https://fcm.googleapis.com/fcm/send/target-1",
 						p256dh: "p256dh-1",
 						auth: "auth-1",
 						distanceM: 520,
@@ -1034,7 +1336,7 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 				sos: { id: "sos-relayed-1", clientSosId: "a1b2c3d4e5f60718", status: "active" },
 				pushTargets: [
 					{
-						endpoint: "https://push.example/target-1",
+						endpoint: "https://fcm.googleapis.com/fcm/send/target-1",
 						p256dh: "p256dh-1",
 						auth: "auth-1",
 						distanceM: 520,
@@ -1119,7 +1421,6 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 	});
 
 	it("forwards optional clientSosId & sosClaimSecret on POST /sos & PATCH /sos/[id] and optional preferredCode on POST /groups", async () => {
-		liveRateLimiters.sos.reset();
 		liveRateLimiters.sosUpdate.reset();
 		liveRateLimiters.groupCreate.reset();
 
@@ -1269,5 +1570,226 @@ describe("SvelteKit /api/v1/live route handlers", () => {
 			trailId: "bucegi-1",
 			preferredCode: "K7M9P2",
 		});
+	});
+
+	it("POST /api/v1/live/sos and POST /api/v1/live/sos/relay report 404/410 endpoints to POST /live/push/stale (never DELETE /push/subscribe)", async () => {
+		liveRateLimiters.sosRelay.reset();
+		const pushMock = vi.mocked(dispatchSosPushNotifications);
+		pushMock.mockReset();
+		pushMock.mockImplementation(async (_sos, targets, removeStaleEndpoint) => {
+			expect(removeStaleEndpoint).toBeTypeOf("function");
+			if (removeStaleEndpoint) {
+				for (const target of targets) {
+					await removeStaleEndpoint(target.endpoint);
+				}
+			}
+			return { sent: 0, staleRemoved: targets.length, failed: 0 };
+		});
+
+		const fetchSpy = vi.fn().mockImplementation((url: string) => {
+			if (url.endsWith("/live/sos")) {
+				return Promise.resolve(
+					Response.json({
+						sos: { id: "sos-push-1", status: "active", reason: "injury" },
+						pushTargets: [
+							{
+								endpoint: "https://fcm.googleapis.com/fcm/send/stale-410",
+								p256dh: "p256dh-1",
+								auth: "auth-1",
+							},
+						],
+					}),
+				);
+			}
+			if (url.endsWith("/live/sos/relay")) {
+				return Promise.resolve(
+					Response.json({
+						sos: { id: "sos-push-2", status: "active", reason: "lost" },
+						pushTargets: [
+							{
+								endpoint: "https://updates.push.services.mozilla.com/wpush/v2/stale-404",
+								p256dh: "p256dh-2",
+								auth: "auth-2",
+							},
+						],
+						created: true,
+					}),
+				);
+			}
+			if (url.endsWith("/live/push/stale")) {
+				return Promise.resolve(Response.json({ removed: 1 }));
+			}
+			return Promise.resolve(Response.json({ error: "forbidden" }, { status: 403 }));
+		});
+		vi.stubGlobal("fetch", fetchSpy);
+
+		const sosReq = new Request("https://trasee.skillfy.ro/api/v1/live/sos", {
+			method: "POST",
+			headers: { "Content-Type": "application/json", "X-Device-Token": VALID_TOKEN_A },
+			body: JSON.stringify({ reason: "injury", lat: 45.41, lon: 25.45 }),
+		});
+		const sosRes = await postSos({
+			request: sosReq,
+			url: new URL(sosReq.url),
+			locals: { user: { actor: "actor-1" } },
+		} as never);
+		expect(sosRes.status).toBe(200);
+
+		const relayReq = new Request("https://trasee.skillfy.ro/api/v1/live/sos/relay", {
+			method: "POST",
+			headers: { "Content-Type": "application/json", "X-Device-Token": VALID_TOKEN_B },
+			body: JSON.stringify({
+				clientSosId: "a1b2c3d4e5f60718",
+				sosClaimHash: "fedcba9876543210",
+				lat: 45.41,
+				lon: 25.45,
+			}),
+		});
+		const relayRes = await postSosRelay({
+			request: relayReq,
+			url: new URL(relayReq.url),
+			locals: { user: { actor: "actor-2" } },
+		} as never);
+		expect(relayRes.status).toBe(200);
+
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(pushMock).toHaveBeenCalledTimes(2);
+		expect(pushMock.mock.calls[0]?.[2]).toBeTypeOf("function");
+		expect(pushMock.mock.calls[1]?.[2]).toBeTypeOf("function");
+
+		const calledPaths = fetchSpy.mock.calls.map(([url, init]) => ({
+			url: String(url),
+			method: (init as RequestInit | undefined)?.method ?? "GET",
+			secret: new Headers((init as RequestInit | undefined)?.headers).get("X-Internal-Secret"),
+			body: (init as RequestInit | undefined)?.body
+				? JSON.parse(String((init as RequestInit).body))
+				: undefined,
+		}));
+		expect(calledPaths.some((c) => c.url.includes("/push/subscribe") && c.method === "DELETE")).toBe(
+			false,
+		);
+
+		const staleCalls = calledPaths.filter((c) => c.url === "http://pocketbase.internal:8090/live/push/stale");
+		expect(staleCalls).toEqual([
+			{
+				url: "http://pocketbase.internal:8090/live/push/stale",
+				method: "POST",
+				secret: "test-proxy-secret-key",
+				body: { endpoint: "https://fcm.googleapis.com/fcm/send/stale-410" },
+			},
+			{
+				url: "http://pocketbase.internal:8090/live/push/stale",
+				method: "POST",
+				secret: "test-proxy-secret-key",
+				body: { endpoint: "https://updates.push.services.mozilla.com/wpush/v2/stale-404" },
+			},
+		]);
+		liveRateLimiters.sosRelay.reset();
+	});
+
+	it("GET /api/v1/live/sos/[id] enforces 60/min rate limit per deviceHash without hitting PocketBase on 61st request", async () => {
+		expect(liveRateLimiters.sosStatus.maxRequests).toBe(60);
+		expect(liveRateLimiters.sosStatus.windowMs).toBe(60_000);
+
+		const fetchSpy = vi.fn().mockImplementation(() =>
+			Promise.resolve(Response.json({ sos: { id: "sos-rate", status: "active" } }, { status: 200 })),
+		);
+		vi.stubGlobal("fetch", fetchSpy);
+
+		const makeGetEvent = (token: string) => {
+			const req = new Request("https://trasee.skillfy.ro/api/v1/live/sos/sos-rate", {
+				headers: { "X-Device-Token": token },
+			});
+			return {
+				request: req,
+				url: new URL(req.url),
+				params: { id: "sos-rate" },
+				locals: {},
+			} as never;
+		};
+
+		for (let i = 0; i < 60; i++) {
+			const res = await getSosById(makeGetEvent(VALID_TOKEN_A));
+			expect(res.status).toBe(200);
+		}
+		expect(fetchSpy).toHaveBeenCalledTimes(60);
+
+		const limitedRes = await getSosById(makeGetEvent(VALID_TOKEN_A));
+		expect(limitedRes.status).toBe(429);
+		const retryAfter = Number(limitedRes.headers.get("Retry-After"));
+		expect(Number.isFinite(retryAfter) && retryAfter >= 1).toBe(true);
+		expect(fetchSpy).toHaveBeenCalledTimes(60);
+
+		// Another device token is unaffected and still succeeds
+		const otherRes = await getSosById(makeGetEvent(VALID_TOKEN_B));
+		expect(otherRes.status).toBe(200);
+		expect(fetchSpy).toHaveBeenCalledTimes(61);
+	});
+
+	it("GET /api/v1/live/sos/[id] validates device identity and proxies GET /sos/[id] cleanly", async () => {
+		const fetchSpy = vi.fn();
+		vi.stubGlobal("fetch", fetchSpy);
+
+		// 1. Missing/invalid device token -> 400 without hitting upstream
+		const unauthReq = new Request("https://trasee.skillfy.ro/api/v1/live/sos/sos-123");
+		const unauthRes = await getSosById({
+			request: unauthReq,
+			url: new URL(unauthReq.url),
+			params: { id: "sos-123" },
+			locals: {},
+		} as never);
+		expect(unauthRes.status).toBe(400);
+		expect(fetchSpy).not.toHaveBeenCalled();
+
+		// 2. Empty sos id -> 400 without hitting upstream
+		const badIdReq = new Request("https://trasee.skillfy.ro/api/v1/live/sos/%20", {
+			headers: { "X-Device-Token": VALID_TOKEN_A },
+		});
+		const badIdRes = await getSosById({
+			request: badIdReq,
+			url: new URL(badIdReq.url),
+			params: { id: "   " },
+			locals: {},
+		} as never);
+		expect(badIdRes.status).toBe(400);
+		expect(fetchSpy).not.toHaveBeenCalled();
+
+		// 3. Valid GET returns 200 status JSON from PocketBase
+		const sosPayload = { sos: { id: "sos-123", status: "active", reason: "lost" } };
+		fetchSpy.mockResolvedValueOnce(Response.json(sosPayload, { status: 200 }));
+		const okReq = new Request("https://trasee.skillfy.ro/api/v1/live/sos/sos-123", {
+			headers: { "X-Device-Token": VALID_TOKEN_A },
+		});
+		const okRes = await getSosById({
+			request: okReq,
+			url: new URL(okReq.url),
+			params: { id: "sos-123" },
+			locals: { user: { actor: "actor-get" } },
+		} as never);
+		expect(okRes.status).toBe(200);
+		expect(await okRes.json()).toEqual(sosPayload);
+
+		const [calledUrl, calledInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
+		expect(calledUrl).toBe("http://pocketbase.internal:8090/live/sos/sos-123");
+		expect(calledInit.method).toBe("GET");
+		const headers = new Headers(calledInit.headers);
+		expect(headers.get("X-Device-Hash")).toBe(computeDeviceHash(VALID_TOKEN_A));
+		expect(headers.get("X-Actor-Id")).toBe("actor-get");
+		expect(headers.get("X-Internal-Secret")).toBe("test-proxy-secret-key");
+
+		// 4. Upstream 404 propagates cleanly
+		fetchSpy.mockResolvedValueOnce(Response.json({ message: "not_found" }, { status: 404 }));
+		const missingReq = new Request("https://trasee.skillfy.ro/api/v1/live/sos/sos-missing", {
+			headers: { "X-Device-Token": VALID_TOKEN_A },
+		});
+		const missingRes = await getSosById({
+			request: missingReq,
+			url: new URL(missingReq.url),
+			params: { id: "sos-missing" },
+			locals: {},
+		} as never);
+		expect(missingRes.status).toBe(404);
+		expect(await missingRes.json()).toEqual({ message: "not_found" });
 	});
 });

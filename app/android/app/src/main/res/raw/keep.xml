@@ -7,7 +7,7 @@
   ("notificationSmallIcon: 'ic_notification_icon'"), never statically from
   Java/Kotlin/XML. The shrinker therefore marked it reachable=false and
   substituted its placeholder, which is why the recording notification showed a
-  plain circle instead of the Wanderer icon in release builds.
+  plain circle instead of the hiiko icon in release builds.
 
   The ic_shortcut_* icons are in the same position: lib/services/app_shortcuts.dart
   hands their names to quick_actions, which resolves them with getIdentifier().
@@ -17,4 +17,4 @@
 -->
 <resources
     xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_notification_icon,@drawable/ic_shortcut_*" />
+    tools:keep="@drawable/ic_notification_icon,@drawable/ic_shortcut_*,@raw/sos_alarm" />

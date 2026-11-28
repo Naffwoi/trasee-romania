@@ -82,7 +82,7 @@ func (r WorkerRuntime) OpenSession(ctx context.Context, plugin LocalPlugin, poli
 
 	executable := r.Executable
 	if executable == "" {
-		if configured := strings.TrimSpace(os.Getenv("WANDERER_PLUGIN_WORKER_BIN")); configured != "" {
+		if configured := strings.TrimSpace(os.Getenv("HIIKO_PLUGIN_WORKER_BIN")); configured != "" {
 			executable = configured
 		} else {
 			var err error
@@ -103,7 +103,7 @@ func (r WorkerRuntime) OpenSession(ctx context.Context, plugin LocalPlugin, poli
 	if err != nil {
 		return nil, err
 	}
-	stderr := &boundedWorkerBuffer{limit: envInt("WANDERER_PLUGIN_WORKER_STDERR_BYTES", defaultWorkerCapturedStderrBytes)}
+	stderr := &boundedWorkerBuffer{limit: envInt("HIIKO_PLUGIN_WORKER_STDERR_BYTES", defaultWorkerCapturedStderrBytes)}
 	cmd.Stderr = stderr
 
 	if err := cmd.Start(); err != nil {
@@ -118,12 +118,12 @@ func (r WorkerRuntime) OpenSession(ctx context.Context, plugin LocalPlugin, poli
 		stdin:            stdin,
 		stdout:           stdout,
 		stderr:           stderr,
-		requestMaxBytes:  envInt("WANDERER_PLUGIN_WORKER_REQUEST_BYTES", defaultWorkerRequestMaxBytes),
-		responseMaxBytes: envInt("WANDERER_PLUGIN_WORKER_RESPONSE_BYTES", defaultWorkerResponseMaxBytes),
-		exportTimeout:    envDuration("WANDERER_PLUGIN_WORKER_EXPORT_TIMEOUT", defaultWorkerExportTimeout),
+		requestMaxBytes:  envInt("HIIKO_PLUGIN_WORKER_REQUEST_BYTES", defaultWorkerRequestMaxBytes),
+		responseMaxBytes: envInt("HIIKO_PLUGIN_WORKER_RESPONSE_BYTES", defaultWorkerResponseMaxBytes),
+		exportTimeout:    envDuration("HIIKO_PLUGIN_WORKER_EXPORT_TIMEOUT", defaultWorkerExportTimeout),
 		slot:             slot,
 	}
-	session.sessionTimer = time.AfterFunc(envDuration("WANDERER_PLUGIN_WORKER_SESSION_TIMEOUT", defaultWorkerSessionTimeout), func() {
+	session.sessionTimer = time.AfterFunc(envDuration("HIIKO_PLUGIN_WORKER_SESSION_TIMEOUT", defaultWorkerSessionTimeout), func() {
 		session.markFatal("worker session timeout")
 		session.kill()
 	})
@@ -406,7 +406,7 @@ func (s *workerRuntimeSession) withStderr(err error) error {
 }
 
 func acquireWorkerSlot(ctx context.Context) (*semaphore.Weighted, error) {
-	timeout := envDuration("WANDERER_PLUGIN_WORKER_SLOT_TIMEOUT", defaultWorkerSlotAcquireTimeout)
+	timeout := envDuration("HIIKO_PLUGIN_WORKER_SLOT_TIMEOUT", defaultWorkerSlotAcquireTimeout)
 	acquireCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	slot := workerSemaphore()
@@ -417,7 +417,7 @@ func acquireWorkerSlot(ctx context.Context) (*semaphore.Weighted, error) {
 }
 
 func workerSemaphore() *semaphore.Weighted {
-	limit := int64(envInt("WANDERER_PLUGIN_WORKER_MAX", maxInt(2, runtime.NumCPU())))
+	limit := int64(envInt("HIIKO_PLUGIN_WORKER_MAX", maxInt(2, runtime.NumCPU())))
 	workerSlotsMu.Lock()
 	defer workerSlotsMu.Unlock()
 	if workerSlots == nil {

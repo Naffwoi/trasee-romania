@@ -6,9 +6,9 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:tracelet/tracelet.dart' as tl;
-import 'package:wanderer/provider/foreground_position_stream_provider.dart'
+import 'package:hiiko/provider/foreground_position_stream_provider.dart'
     show LocationMarkerPosition;
-import 'package:wanderer/services/power/mountain_power_engine.dart'
+import 'package:hiiko/services/power/mountain_power_engine.dart'
     show MountainGpsTier;
 
 /// Seed [geo.Position] for [TraceletPositionSource.start] from an
@@ -40,35 +40,65 @@ geo.Position seedPositionFrom(LocationMarkerPosition pos) => geo.Position(
 bool hasUsableAltitude(geo.Position pos) =>
     pos.altitude.isFinite && (pos.altitudeAccuracy > 0 || pos.altitude != 0);
 
+/// Returns [pos.altitudeAccuracy] when finite and strictly positive, else null
+/// (Android < API 26 reports 0 when vertical accuracy is unavailable).
+double? usableVerticalAccuracyM(geo.Position pos) =>
+    pos.altitudeAccuracy.isFinite && pos.altitudeAccuracy > 0
+    ? pos.altitudeAccuracy
+    : null;
+
 /// Bridges tracelet's location engine into a [geo.Position] stream, so the
 /// navigation screen's existing consumers stay type-compatible.
 ///
-/// One stream drives both recording/stats and the live UI, via two profiles
-/// swapped live with [setForeground] as the app foregrounds/backgrounds.
+/// One native session drives both recording/stats and the live UI. GPS tiers
+/// (accuracy + distance filter) are changed IN PLACE with
+/// `Tracelet.updateLocationProviderOptions` — never with `setConfig`, which
+/// restarts the whole native pipeline whenever a location key changes (Wave F
+/// T11: 40+ GPS restarts in 5 h on Android).
 ///
 /// Lifecycle: [start] once in initState, [setForeground] from
 /// `didChangeAppLifecycleState`, [dispose] in dispose().
 class TraceletPositionSource {
   final _controller = StreamController<geo.Position>.broadcast();
-  final _movingController = StreamController<bool>.broadcast();
   StreamSubscription<tl.Location>? _locationSub;
-  StreamSubscription<tl.SpeedMotionEvent>? _motionSub;
 
   String? _notificationTitle;
   String? _notificationText;
 
-  /// Active GPS tier applied via [setForeground] or [applyGpsTier].
   bool _foreground = true;
+  bool _cycling = false;
   MountainGpsTier _currentTier = MountainGpsTier.foreground3m;
+
+  /// Provider options actually applied natively (null = the `ready()`
+  /// baseline, i.e. the foreground3m options).
+  (tl.DesiredAccuracy, double)? _appliedOptions;
+
+  /// Set when the native provider options changed (and on start): the next
+  /// fix is a "first fix after a tier change" for the plausibility gate.
+  bool _tierChangePending = false;
+
+  /// uuid of the last emitted location, to drop the duplicate a one-shot
+  /// [requestSingleFix] may also deliver through `onLocation`.
+  String? _lastUuid;
 
   Stream<geo.Position> get stream => _controller.stream;
 
-  /// The app's sole "is the user moving" signal, straight from tracelet's
-  /// native speed-motion state machine. Nothing else recomputes motion from
-  /// raw GPS.
-  Stream<bool> get isMovingStream => _movingController.stream;
+  MountainGpsTier get currentTier => _currentTier;
+  bool get isCycling => _cycling;
 
-  /// Pedestrian-tuned rejection of bad fixes, shared by BOTH profiles.
+  /// tracelet's native implied-speed gate. 6 m/s (21.6 km/h) for hiking:
+  /// above any running pace, below the 20–25 km/h multipath steps of the
+  /// 2026-11-21 recording (T1). Cycling keeps 15 m/s (54 km/h).
+  static const int hikingMaxImpliedSpeedMps = 6;
+  static const int cyclingMaxImpliedSpeedMps = 15;
+
+  /// Never let tracelet's own speed state machine reach STATIONARY: its
+  /// periodic mode (one coarse fix every 300 s) fought the app's sleep tier
+  /// and left 3–16 min holes in the track (T2). There is no "disabled"
+  /// stationary mode in tracelet 3.8.8, so the slowing delay is set to 24 h.
+  static const int disabledStationaryDelayS = 86400;
+
+  /// Pedestrian-tuned rejection of bad fixes, shared by every tier.
   ///
   /// tracelet's own defaults are vehicle-scale — `maxImpliedSpeed: 80` (288
   /// km/h) and `trackingAccuracyThreshold: 100` m can never be tripped by a
@@ -78,40 +108,66 @@ class TraceletPositionSource {
   /// track becomes a starburst — see the `recording-gps-jitter-still` debug
   /// session.
   ///
-  /// One constant, not two literals, because the profiles inherit *different*
-  /// filters from their presets: `highAccuracy` enables the Kalman filter,
-  /// `balanced` disables it, so a backgrounded (screen-off) recording used to
-  /// silently lose GPS smoothing. Sharing the object is what keeps them from
-  /// drifting apart again.
+  /// One builder, not per-tier literals, because the presets inherit
+  /// *different* filters: `highAccuracy` enables the Kalman filter,
+  /// `balanced` disables it. Every tier gets the same filter.
   ///
   /// 30 m rather than a tighter urban ceiling: most recording happens outdoors
   /// in non-urban terrain, where conifer canopy and gorges routinely report
   /// 15–25 m, and dropping those would empty the track instead of cleaning it.
   /// The accuracy ceiling is the weaker of the two gates anyway — multipath
-  /// spikes frequently report optimistic accuracy — so [maxImpliedSpeed] is
-  /// what actually catches them: 15 m/s (54 km/h) clears a fast bike descent
-  /// while rejecting the hundreds-of-km/h teleports jitter produces.
-  static const _locationFilter = tl.LocationFilter(
-    trackingAccuracyThreshold: 30, // m
-    maxImpliedSpeed: 15, // m/s (~54 km/h)
-    policy: tl.LocationFilterPolicy.ignore, // drop, don't "adjust" and record
-    rejectMockLocations: true,
-    useKalmanFilter: true,
-  );
+  /// spikes frequently report optimistic accuracy — so `maxImpliedSpeed` is
+  /// what actually catches them: [hikingMaxImpliedSpeedMps] for walking,
+  /// [cyclingMaxImpliedSpeedMps] for a fast bike descent. The Dart gate
+  /// (`util/navigation/fix_plausibility_gate.dart`, A1) is the second,
+  /// stricter layer.
+  static tl.LocationFilter locationFilterFor({required bool cycling}) =>
+      tl.LocationFilter(
+        trackingAccuracyThreshold: 30, // m
+        maxImpliedSpeed: cycling
+            ? cyclingMaxImpliedSpeedMps
+            : hikingMaxImpliedSpeedMps,
+        policy: tl.LocationFilterPolicy.ignore,
+        rejectMockLocations: true,
+        // Off since Wave F: StepKalmanFilter (A7) is the only smoother. Two
+        // filters in series hand A7 time-correlated fixes, which its
+        // innovation test assumes are independent (02-amendments AM-3).
+        useKalmanFilter: false,
+      );
 
-  /// Unified pedestrian motion block shared across ALL tiers so screen-lock
-  /// (`setForeground(false)`) never swaps `motion:` keys or drops
-  /// `disableMotionActivityUpdates: true` on Android (where
-  /// `ACTIVITY_RECOGNITION` is stripped from `AndroidManifest.xml`).
+  /// One motion block for every tier, so a tier change never touches a
+  /// motion key (motion keys restart the native pipeline).
   static const _pedestrianMotionConfig = tl.MotionConfig(
     disableMotionActivityUpdates: true,
     motionDetectionMode: tl.MotionDetectionMode.speed,
     speedMovingThreshold: 0.4,
-    speedStationaryDelay: 90,
+    speedStationaryDelay: disabledStationaryDelayS,
     stationaryTrackingMode: tl.StationaryTrackingMode.periodic,
     stationaryPeriodicInterval: 300,
     stationaryPeriodicAccuracy: tl.DesiredAccuracy.low,
   );
+
+  /// Native provider options per tier. `foreground3m` and `background5m`
+  /// are deliberately identical so screen on/off changes nothing natively.
+  /// Sleep: 25 m on both platforms (was 500 m iOS / 250 m Android, T2);
+  /// accuracy stays coarse so GNSS is off while you sit.
+  @visibleForTesting
+  static (tl.DesiredAccuracy, double) providerOptionsForTier(
+    MountainGpsTier tier, {
+    TargetPlatform? platform,
+  }) {
+    final effPlatform = platform ?? defaultTargetPlatform;
+    return switch (tier) {
+      MountainGpsTier.sosMax2m => (tl.DesiredAccuracy.high, 2.0),
+      MountainGpsTier.foreground3m => (tl.DesiredAccuracy.high, 3.0),
+      MountainGpsTier.background5m => (tl.DesiredAccuracy.high, 3.0),
+      MountainGpsTier.expedition12m => (tl.DesiredAccuracy.high, 12.0),
+      MountainGpsTier.stationarySleep =>
+        effPlatform == TargetPlatform.iOS
+            ? (tl.DesiredAccuracy.veryLow, 25.0)
+            : (tl.DesiredAccuracy.low, 25.0),
+    };
+  }
 
   @visibleForTesting
   static tl.Config buildConfigForTier({
@@ -119,35 +175,29 @@ class TraceletPositionSource {
     required String notificationTitle,
     required String notificationText,
     TargetPlatform? platform,
+    bool cycling = false,
   }) {
-    final effPlatform = platform ?? defaultTargetPlatform;
     final base = tl.Config.highAccuracy();
-    final (tl.DesiredAccuracy accuracy, double distanceFilter) = switch (tier) {
-      MountainGpsTier.sosMax2m => (tl.DesiredAccuracy.high, 2.0),
-      MountainGpsTier.foreground3m => (tl.DesiredAccuracy.high, 3.0),
-      MountainGpsTier.background5m => (tl.DesiredAccuracy.high, 5.0),
-      MountainGpsTier.expedition12m => (tl.DesiredAccuracy.high, 12.0),
-      // CRITICAL OS SAFETY:
-      // - iOS: `DesiredAccuracy.veryLow` (~3km cell/Wi-Fi, 500m filter) consumes
-      //   0 mW GNSS satellite RF while keeping the `UIBackgroundModes: location`
-      //   runtime assertion alive so CoreMotion can wake GPS in <500ms!
-      // - Android: `DesiredAccuracy.low` (250m filter) parks high-power GNSS
-      //   while keeping warm ephemeris until `TYPE_SIGNIFICANT_MOTION` fires.
-      MountainGpsTier.stationarySleep =>
-        effPlatform == TargetPlatform.iOS
-            ? (tl.DesiredAccuracy.veryLow, 500.0)
-            : (tl.DesiredAccuracy.low, 250.0),
-    };
-
+    final (accuracy, distanceFilter) = providerOptionsForTier(
+      tier,
+      platform: platform,
+    );
     return base.copyWith(
       geo: base.geo.copyWith(
         desiredAccuracy: accuracy,
         distanceFilter: distanceFilter,
         enableDeadReckoning: false,
-        filter: _locationFilter,
+        filter: locationFilterFor(cycling: cycling),
       ),
       motion: _pedestrianMotionConfig,
       app: const tl.AppConfig(stopOnTerminate: false),
+      // tracelet's native default lets iOS pause location updates by itself
+      // (ConfigManager.swift:574), and a paused manager does not resume on
+      // its own: a likely part of the 3–16 min holes (T2, 02-amendments AM-2).
+      ios: const tl.IosConfig(
+        pausesLocationUpdatesAutomatically: false,
+        activityType: tl.LocationActivityType.otherNavigation,
+      ),
       android: base.android.copyWith(
         foregroundService: _foregroundServiceConfigFor(
           notificationTitle,
@@ -157,27 +207,22 @@ class TraceletPositionSource {
     );
   }
 
-  static tl.Config _foregroundConfigFor(
-    String notificationTitle,
-    String notificationText,
-  ) => buildConfigForTier(
+  /// The `ready()` baseline. Every `setConfig` this class sends uses the
+  /// baseline too, so no location/motion key ever differs from what is
+  /// persisted natively and no restart is triggered.
+  tl.Config _baselineConfig() => buildConfigForTier(
     tier: MountainGpsTier.foreground3m,
-    notificationTitle: notificationTitle,
-    notificationText: notificationText,
-  );
-
-  tl.Config _activeConfig() => buildConfigForTier(
-    tier: _currentTier,
     notificationTitle: _notificationTitle!,
     notificationText: _notificationText!,
+    cycling: _cycling,
   );
 
   static tl.ForegroundServiceConfig _foregroundServiceConfigFor(
     String notificationTitle,
     String notificationText,
   ) => tl.ForegroundServiceConfig(
-    channelId: 'wanderer_tracking',
-    channelName: 'Wanderer Tracking',
+    channelId: 'hiiko_tracking',
+    channelName: 'hiiko · înregistrare tură',
     notificationTitle: notificationTitle,
     notificationText: notificationText,
     notificationSmallIcon: 'ic_notification_icon',
@@ -191,7 +236,6 @@ class TraceletPositionSource {
     _notificationTitle = notificationTitle;
     _notificationText = notificationText;
     _locationSub = tl.Tracelet.onLocation(_onLocation);
-    _motionSub = tl.Tracelet.onSpeedMotionChange(_onSpeedMotionChange);
 
     // Emit the caller's fix immediately so the live marker isn't blank through
     // tracelet's cold GPS acquisition; overwritten by the first `_onLocation`.
@@ -202,8 +246,17 @@ class TraceletPositionSource {
     await ensureReady(
       notificationTitle: notificationTitle,
       notificationText: notificationText,
+      cycling: _cycling,
     );
     await tl.Tracelet.start();
+    // A speed state persisted by an older session must not resume as
+    // STATIONARY (periodic coarse fixes).
+    try {
+      await tl.Tracelet.changePace(true);
+    } catch (_) {}
+    _appliedOptions = null;
+    _tierChangePending = true; // first fix of a session is a cold fix
+    await _syncProviderOptions();
   }
 
   /// Brings tracelet's native SDK to its `ready` state with the foreground
@@ -222,6 +275,7 @@ class TraceletPositionSource {
   static Future<void> ensureReady({
     required String notificationTitle,
     required String notificationText,
+    bool cycling = false,
   }) async {
     // Must happen before the service exists: on Android 13+ the
     // foreground-service notification is suppressed without
@@ -230,7 +284,12 @@ class TraceletPositionSource {
     await _ensureNotificationPermission();
 
     await tl.Tracelet.ready(
-      _foregroundConfigFor(notificationTitle, notificationText),
+      buildConfigForTier(
+        tier: MountainGpsTier.foreground3m,
+        notificationTitle: notificationTitle,
+        notificationText: notificationText,
+        cycling: cycling,
+      ),
     );
   }
 
@@ -248,13 +307,8 @@ class TraceletPositionSource {
     } catch (_) {}
   }
 
-  /// Swaps between the foreground and background profiles. The foreground
-  /// service and the session survive the swap, but the native pipeline does
-  /// not: tracelet's `setConfig()` restarts it in place (stop, then resume)
-  /// whenever a location or motion key changes, which these two profiles do on
-  /// every swap (accuracy, distance filter, update interval, and — because
-  /// [_backgroundConfig] inherits the `balanced` preset's motion block —
-  /// `motionDetectionMode` and `stationaryTrackingMode` too).
+  /// Foreground and background now share provider options, so this only
+  /// changes the tier bookkeeping; nothing native happens on screen on/off.
   Future<void> setForeground(bool foreground) async {
     _foreground = foreground;
     if (_currentTier == MountainGpsTier.foreground3m ||
@@ -267,53 +321,154 @@ class TraceletPositionSource {
     }
   }
 
-  /// Applies [tier] idempotently — skips native `setConfig` when unchanged so
-  /// brief screen peeks never restart the native location pipeline needlessly.
-  Future<void> applyGpsTier(MountainGpsTier tier) async {
-    if (_currentTier == tier) return;
+  /// Applies [tier] in place. Returns true when the native provider options
+  /// actually changed (the caller logs it; the next fix is gated as a "first
+  /// fix after a tier change").
+  Future<bool> applyGpsTier(MountainGpsTier tier) async {
+    if (_currentTier == tier) return false;
     _currentTier = tier;
+    return _syncProviderOptions();
+  }
+
+  /// Cycling switches tracelet's native implied-speed gate (6 → 15 m/s).
+  /// `maxImpliedSpeed` is a tuning key: iOS applies it without restarting
+  /// the pipeline (`TraceletSdk.setConfig` tuningKeys).
+  Future<void> setCycling(bool cycling) async {
+    if (_cycling == cycling) return;
+    _cycling = cycling;
+    if (_locationSub == null) return; // start() applies it via ready()
+    try {
+      await tl.Tracelet.setConfig(
+        tl.Config(
+          geo: tl.GeoConfig(filter: locationFilterFor(cycling: cycling)),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  /// Returns and clears the "provider options changed" flag. Read once per
+  /// fix by `NavFixPipeline`.
+  bool consumeTierChange() {
+    final v = _tierChangePending;
+    _tierChangePending = false;
+    return v;
+  }
+
+  /// One high-accuracy fix while the sleep tier keeps GNSS off (GPS
+  /// watchdog, A3). The result goes through the normal stream.
+  Future<void> requestSingleFix() async {
+    if (_locationSub == null) return;
+    try {
+      final loc = await tl.Tracelet.getCurrentPosition(
+        desiredAccuracy: tl.DesiredAccuracy.high,
+        timeout: 30,
+        persist: false,
+        samples: 1,
+      );
+      _onLocation(loc);
+    } catch (_) {}
+  }
+
+  Future<bool> _syncProviderOptions() async {
     if (_locationSub == null ||
         _notificationTitle == null ||
         _notificationText == null) {
-      return;
+      return false;
     }
-    await tl.Tracelet.setConfig(_activeConfig());
+    final wanted = providerOptionsForTier(_currentTier);
+    final current =
+        _appliedOptions ??
+        providerOptionsForTier(MountainGpsTier.foreground3m);
+    if (wanted == current) return false;
+    bool ok;
+    try {
+      ok = await tl.Tracelet.updateLocationProviderOptions(
+        desiredAccuracy: wanted.$1,
+        distanceFilter: wanted.$2,
+      );
+    } catch (_) {
+      ok = false;
+    }
+    if (ok) {
+      _appliedOptions = wanted;
+      _tierChangePending = true;
+    }
+    return ok;
   }
 
   /// Rewrites the running session's notification body, leaving the tracking
-  /// profile untouched. The notification names the trail, which can still be
-  /// resolving when [start] fires. A no-op before [start].
+  /// profile untouched (the baseline config carries no location/motion key
+  /// change, so no restart). A no-op before [start].
   Future<void> setNotificationText(String text) async {
     if (_locationSub == null || _notificationText == text) return;
     _notificationText = text;
-    await tl.Tracelet.setConfig(_activeConfig());
+    await _pushNotificationConfig();
+  }
+
+  /// Rewrites both the running session's notification title and body and
+  /// reposts the Android foreground-service notification without restarting the
+  /// tracking pipeline. A no-op before [start].
+  Future<void> setNotificationTitleAndText(String title, String text) async {
+    if (_locationSub == null ||
+        (_notificationTitle == title && _notificationText == text)) {
+      return;
+    }
+    _notificationTitle = title;
+    _notificationText = text;
+    await _pushNotificationConfig();
+  }
+
+  Future<void> _pushNotificationConfig() async {
+    await tl.Tracelet.setConfig(_baselineConfig());
+    if (Platform.isAndroid) {
+      await tl.Tracelet.updateNotification();
+    }
+    // Re-assert an in-place override (cheap no-op when on the baseline).
+    final applied = _appliedOptions;
+    if (applied != null) {
+      try {
+        await tl.Tracelet.updateLocationProviderOptions(
+          desiredAccuracy: applied.$1,
+          distanceFilter: applied.$2,
+        );
+      } catch (_) {}
+    }
+  }
+
+  /// Parses tracelet's ISO-8601 fix time. Unparseable → [now]; a fix "from
+  /// the future" (clock skew, > 2 s ahead) is clamped to [now].
+  @visibleForTesting
+  static DateTime parseFixTime(String iso, DateTime now) {
+    final parsed = DateTime.tryParse(iso);
+    if (parsed == null) return now;
+    final local = parsed.toLocal();
+    if (local.isAfter(now.add(const Duration(seconds: 2)))) return now;
+    return local;
   }
 
   void _onLocation(tl.Location location) {
     if (_controller.isClosed) return;
+    final uuid = location.uuid;
+    if (uuid.isNotEmpty && uuid == _lastUuid) return;
+    _lastUuid = uuid;
     final c = location.coords;
+    final vAcc = c.altitudeAccuracy.isFinite && c.altitudeAccuracy > 0
+        ? c.altitudeAccuracy
+        : 0.0;
     _controller.add(
       geo.Position(
         latitude: c.latitude,
         longitude: c.longitude,
         altitude: c.altitude,
-        altitudeAccuracy: c.altitudeAccuracy,
+        altitudeAccuracy: vAcc,
         speed: c.speed,
         speedAccuracy: c.speedAccuracy,
         heading: c.heading,
         headingAccuracy: c.headingAccuracy,
         accuracy: c.accuracy,
-        timestamp: DateTime.now(),
+        timestamp: parseFixTime(location.timestamp, DateTime.now()),
       ),
     );
-  }
-
-  /// `slowing` counts as moving — it's a grace window before the engine
-  /// commits to `stationary`, and freezing during it would cut accumulation
-  /// off on every brief slow-down.
-  void _onSpeedMotionChange(tl.SpeedMotionEvent event) {
-    if (_movingController.isClosed) return;
-    _movingController.add(event.state != tl.SpeedMotionState.stationary);
   }
 
   /// Tear down the Dart-side listeners but leave the native session running,
@@ -324,10 +479,7 @@ class TraceletPositionSource {
   Future<void> detach() async {
     await _locationSub?.cancel();
     _locationSub = null;
-    await _motionSub?.cancel();
-    _motionSub = null;
     await _controller.close();
-    await _movingController.close();
   }
 
   /// Tear down everything, native tracking session included. Only correct when

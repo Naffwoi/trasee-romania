@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/region/notification_id.dart';
+import 'package:hiiko/util/region/notification_id.dart';
 
 void main() {
   group('regionNotificationId', () {

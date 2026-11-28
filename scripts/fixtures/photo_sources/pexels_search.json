@@ -1,0 +1,46 @@
+{
+  "page": 1,
+  "per_page": 15,
+  "photos": [
+    {
+      "id": 9001,
+      "width": 2400,
+      "height": 1600,
+      "url": "https://www.pexels.com/photo/varful-omu-bucegi-9001/",
+      "photographer": "Radu Stancu",
+      "photographer_url": "https://www.pexels.com/@radustancu",
+      "alt": "Hikers approaching Vârful Omu in Munții Bucegi, Romania",
+      "src": {
+        "original": "https://images.pexels.com/photos/9001/pexels-photo-9001.jpeg",
+        "large2x": "https://images.pexels.com/photos/9001/pexels-photo-9001.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "medium": "https://images.pexels.com/photos/9001/pexels-photo-9001.jpeg?auto=compress&cs=tinysrgb&h=350"
+      }
+    },
+    {
+      "id": 9002,
+      "width": 2000,
+      "height": 1333,
+      "url": "https://www.pexels.com/photo/bucegi-forest-9002/",
+      "photographer": "Ioana Marin",
+      "photographer_url": "https://www.pexels.com/@ioanamarin",
+      "alt": "Misty spruce ridge in Munții Bucegi",
+      "src": {
+        "large2x": "https://images.pexels.com/photos/9002/pexels-photo-9002.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "medium": "https://images.pexels.com/photos/9002/pexels-photo-9002.jpeg?auto=compress&cs=tinysrgb&h=350"
+      }
+    },
+    {
+      "id": 9003,
+      "width": 2200,
+      "height": 1467,
+      "url": "https://www.pexels.com/photo/dolomites-9003/",
+      "photographer": "Marco Rossi",
+      "photographer_url": "https://www.pexels.com/@marcorossi",
+      "alt": "Sharp peaks in the Dolomites, Italy",
+      "src": {
+        "large2x": "https://images.pexels.com/photos/9003/pexels-photo-9003.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "medium": "https://images.pexels.com/photos/9003/pexels-photo-9003.jpeg?auto=compress&cs=tinysrgb&h=350"
+      }
+    }
+  ]
+}

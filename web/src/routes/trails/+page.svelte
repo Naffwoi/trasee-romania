@@ -209,7 +209,7 @@
     }
 </script>
 
-<svelte:head><title>{$_("trail", { values: { n: 2 } })} | wanderer</title></svelte:head>
+<svelte:head><title>{$_("trail", { values: { n: 2 } })} | hiiko</title></svelte:head>
 
 <main class="trail-search-layout grid grid-cols-1 items-start gap-3 max-w-7xl" class:full-width={trailsFullWidth}>
     <TrailList bind:filter bind:trails bind:pagination bind:display={currentDisplayMode} {loading}

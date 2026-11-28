@@ -4,15 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/util/gpx/route_anchor_marks.dart';
-import 'package:wanderer/util/route/planner_handoff.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/util/gpx/route_anchor_marks.dart';
+import 'package:hiiko/util/route/planner_handoff.dart';
 
 // Tests for the pure handoff helpers (no network/navigation), plus
 // buildDraftTrail, which builds its draft trail entirely
@@ -406,6 +407,20 @@ void main() {
       ];
       return gpx;
     }
+
+    testWidgets('auto name follows the device locale when no app locale is set', (
+      tester,
+    ) async {
+      tester.platformDispatcher.localeTestValue = const Locale('en');
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      final ref = await _pumpRef(tester);
+
+      final result = await _buildDraftTrail(tester, ref, buildSampleGpx());
+
+      final en = lookupAppLocalizations(const Locale('en'));
+      final prefix = en.auto_trail_name_date('@@').split('@@').first;
+      expect(result.name, startsWith(prefix));
+    });
 
     testWidgets(
       'sets a non-empty expand.gpxData containing "<gpx" (Pitfall 1)',
@@ -1522,7 +1537,7 @@ void main() {
   // request hint, so returning `shape` on the fallback path silently
   // persisted a decimation of a full-resolution track whenever the network
   // hiccuped — and gave callers no way to tell a real snap from a fallback.
-  group('snapShapeToRoads fallback', () {
+  group('snapShapeToRoadsResult fallback', () {
     // 600 points: past buildNavShape's 500 cap, so the request hint is a
     // strictly lossy decimation of this list.
     final fullResolution = [
@@ -1613,10 +1628,11 @@ void main() {
       ];
 
       final result = await tester.runAsync(
-        () => snapShapeToRoads(ref, hint, 'pedestrian'),
+        () => snapShapeToRoadsResult(ref, hint, 'pedestrian'),
       );
 
-      expect(result, same(hint));
+      expect(result!.snapped, isFalse);
+      expect(result.shape, same(hint));
     });
   });
 

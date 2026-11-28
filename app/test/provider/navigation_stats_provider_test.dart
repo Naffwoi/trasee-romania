@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:wanderer/models/navigate_response.dart';
-import 'package:wanderer/provider/navigation_stats_provider.dart';
+import 'package:hiiko/models/navigate_response.dart';
+import 'package:hiiko/provider/navigation_stats_provider.dart';
 
 // ---------------------------------------------------------------------------
 // Helpers

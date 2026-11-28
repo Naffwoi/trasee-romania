@@ -4,10 +4,10 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/trail/trail_filter_provider.dart';
-import 'package:wanderer/util/trail/offline_filter_bounds.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/trail/trail_filter_provider.dart';
+import 'package:hiiko/util/trail/offline_filter_bounds.dart';
 
 // ---------------------------------------------------------------------------
 // Regression harness: a non-connection failure (a 500, not a dropped

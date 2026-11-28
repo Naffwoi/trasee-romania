@@ -3,13 +3,13 @@ import 'package:geolocator/geolocator.dart' as geo;
 import 'package:gpx/gpx.dart' show Wpt;
 import 'package:maplibre/maplibre.dart' as ml;
 import 'package:tracelet/tracelet.dart' as tl;
-import 'package:wanderer/entities/active_navigation_entity.dart';
-import 'package:wanderer/provider/navigation_stats_provider.dart'
+import 'package:hiiko/entities/active_navigation_entity.dart';
+import 'package:hiiko/provider/navigation_stats_provider.dart'
     show NavigationStatsNotifier;
-import 'package:wanderer/services/tracelet_position_source.dart'
+import 'package:hiiko/services/tracelet_position_source.dart'
     show hasUsableAltitude;
-import 'package:wanderer/store/breadcrumb_slab_store.dart';
-import 'package:wanderer/util/geo/polyline.dart';
+import 'package:hiiko/store/breadcrumb_slab_store.dart';
+import 'package:hiiko/util/geo/polyline.dart';
 
 /// Upper bound on the moving time credited between two consecutive fixes.
 ///

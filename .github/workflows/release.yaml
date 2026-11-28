@@ -61,13 +61,10 @@ jobs:
         env:
           VERSION: ${{ needs.publish.outputs.version }}
         run: |
-          docker buildx build db/ --no-cache -t flomp/wanderer-db:$VERSION -t flomp/wanderer-db:latest --platform=linux/amd64,linux/arm64 --push
+          docker buildx build db/ --no-cache -t hiiko-db:$VERSION -t hiiko-db:latest --platform=linux/amd64,linux/arm64 --push
           npm --prefix web ci
           npm --prefix web run openapi:generate
-          docker buildx build web/ --no-cache -t flomp/wanderer-web:$VERSION -t flomp/wanderer-web:latest --platform=linux/amd64,linux/arm64 --push
-          npm --prefix docs ci
-          npm --prefix docs run build
-          docker buildx build ./docs --no-cache -t flomp/wanderer-docs:$VERSION -t flomp/wanderer-docs:latest --platform=linux/amd64,linux/arm64 --push
+          docker buildx build web/ --no-cache -t hiiko-web:$VERSION -t hiiko-web:latest --platform=linux/amd64,linux/arm64 --push
 
   release:
     needs: [publish, docker-build]
@@ -166,7 +163,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # The plugin SDK (plugins/sdk) is only versioned with a wanderer release: if it
+  # The plugin SDK (plugins/sdk) is only versioned with a hiiko release: if it
   # changed since its last tag, the release commit also gets the next SDK tag, so
   # every SDK version names the release that understands it. gorelease picks the
   # version from the API diff: patch without API changes, otherwise minor (also
@@ -234,5 +231,5 @@ jobs:
           if grep -q '^## Plugin SDK' release_notes.md; then
             exit 0
           fi
-          printf '\n## Plugin SDK\n\n- Plugin SDK %s: `go get github.com/open-wanderer/wanderer/plugins/sdk@%s`\n' "$NEXT" "$NEXT" >> release_notes.md
+          printf '\n## Plugin SDK\n\n- Plugin SDK %s (tag `plugins/sdk/%s`)\n' "$NEXT" "$NEXT" >> release_notes.md
           gh release edit "$VERSION" --notes-file release_notes.md

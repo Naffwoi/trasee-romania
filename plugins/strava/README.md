@@ -1,6 +1,6 @@
-# wanderer Strava WASM Plugin
+# hiiko Strava WASM Plugin
 
-Strava provider for the wanderer WASM plugin system.
+Strava provider for the hiiko WASM plugin system.
 
 ```sh
 make build

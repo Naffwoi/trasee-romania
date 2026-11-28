@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart' as ml;
 import 'package:tracelet/tracelet.dart' as tl;
-import 'package:wanderer/entities/active_navigation_entity.dart';
-import 'package:wanderer/services/session_gap_backfill.dart';
-import 'package:wanderer/util/geo/polyline.dart';
+import 'package:hiiko/entities/active_navigation_entity.dart';
+import 'package:hiiko/services/session_gap_backfill.dart';
+import 'package:hiiko/util/geo/polyline.dart';
 
 // The recording that died at 10:38:43 in issue #1321, reduced to two points.
 final _lastFixUtc = DateTime.utc(2026, 10, 11, 10, 38, 43);

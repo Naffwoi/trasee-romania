@@ -20,13 +20,13 @@ import (
 // Resolving a remote follower page stores every listed actor, so anonymous
 // callers must be refused before anything is fetched.
 func TestRemoteProfileFollowsListRefusesAnonymousRemoteHandles(t *testing.T) {
-	f := setupHandleLookupTest(t, "https://wanderer.example", http.StatusNotFound)
+	f := setupHandleLookupTest(t, "https://hiiko.example", http.StatusNotFound)
 	for _, tc := range []struct {
 		handle       string
 		unauthorized bool
 	}{
 		{handle: "@alice@remote.example", unauthorized: true},
-		{handle: "@alice@wanderer.example"},
+		{handle: "@alice@hiiko.example"},
 		{handle: "@alice"},
 	} {
 		t.Run(tc.handle, func(t *testing.T) {
@@ -50,16 +50,16 @@ func TestRemoteProfileFollowsListRefusesAnonymousRemoteHandles(t *testing.T) {
 // The actor lookup stores a remote actor it fetches, so it is refused the same
 // way; local actors stay public.
 func TestActivitypubActorRefusesAnonymousRemoteLookups(t *testing.T) {
-	f := setupHandleLookupTest(t, "https://wanderer.example", http.StatusNotFound)
+	f := setupHandleLookupTest(t, "https://hiiko.example", http.StatusNotFound)
 	for _, tc := range []struct {
 		query        string
 		unauthorized bool
 	}{
 		{query: "resource=acct:alice@remote.example", unauthorized: true},
 		{query: "iri=https://remote.example/users/alice", unauthorized: true},
-		{query: "resource=acct:alice@wanderer.example"},
+		{query: "resource=acct:alice@hiiko.example"},
 		{query: "resource=acct:alice"},
-		{query: "iri=https://wanderer.example/api/v1/activitypub/user/alice"},
+		{query: "iri=https://hiiko.example/api/v1/activitypub/user/alice"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			e := &core.RequestEvent{}
@@ -84,7 +84,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 // A follower whose instance is down still counts, so it stays listed from the
 // stored copy. Anything that speaks against the actor keeps it off the list.
 func TestRemoteProfileFollowsListKeepsFollowersOfUnreachableInstances(t *testing.T) {
-	f := setupHandleLookupTest(t, "https://wanderer.example", http.StatusNotFound)
+	f := setupHandleLookupTest(t, "https://hiiko.example", http.StatusNotFound)
 	t.Setenv("POCKETBASE_ENCRYPTION_KEY", "0123456789abcdef0123456789abcdef")
 	f.actors.Fields.Add(&core.TextField{Name: "followers"})
 	if err := f.app.Save(f.actors); err != nil {
@@ -103,7 +103,7 @@ func TestRemoteProfileFollowsListKeepsFollowersOfUnreachableInstances(t *testing
 	spoofed := remote("spoofed.example", "test-key")
 	unverified := remote("unverified.example", "")
 
-	private := f.localActor(t, "private", "https://wanderer.example", "wanderer.example")
+	private := f.localActor(t, "private", "https://hiiko.example", "hiiko.example")
 	settings, err := f.app.FindFirstRecordByData("settings", "user", private.GetString("user"))
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestRemoteProfileFollowsListKeepsFollowersOfUnreachableInstances(t *testing
 		t.Fatal(err)
 	}
 
-	owner := f.localActor(t, "alice", "https://wanderer.example", "wanderer.example")
+	owner := f.localActor(t, "alice", "https://hiiko.example", "hiiko.example")
 	owner.Set("followers", owner.GetString("iri")+"/followers")
 	if err := f.app.Save(owner); err != nil {
 		t.Fatal(err)

@@ -1,15 +1,15 @@
 <script lang="ts">
     import { page } from "$app/state";
-    import "#lib/assets/fonts/IBMPlexSans-Regular-normal.js";
-    import "#lib/assets/fonts/IBMPlexSans-SemiBold-bold.js";
+    import "#lib/assets/fonts/Figtree-Regular-normal.js";
+    import "#lib/assets/fonts/Figtree-SemiBold-bold.js";
     import "#lib/assets/fonts/fa-solid-900-normal.js";
     import Button from "#lib/components/base/button.svelte";
     import Select from "#lib/components/base/select.svelte";
     import LogoText from "#lib/components/logo/logo_text.svelte";
     import MapWithElevationMaplibre from "#lib/components/trail/map_with_elevation_maplibre.svelte";
     import type { Settings } from "#lib/models/settings.ts";
+    import { Trail } from "#lib/models/trail.ts";
     import { show_toast } from "#lib/stores/toast_store.svelte.ts";
-    import { trail } from "#lib/stores/trail_store.ts";
     import {
         formatDistance,
         formatElevation,
@@ -27,6 +27,9 @@
     import * as M from "maplibre-gl";
     import { onMount, tick } from "svelte";
     import { _ } from "svelte-i18n";
+
+    let { data } = $props();
+    const activeTrail = $derived(data.trail ?? new Trail(""));
 
     let map: M.Map | undefined = $state();
     let showGrid: boolean = $state(true);
@@ -144,7 +147,7 @@
                 selectedOrientation == "portrait" ? "height" : "width"
             ],
         ]);
-        doc.setFont("IBMPlexSans-Regular", "normal");
+        doc.setFont("Figtree-Regular", "normal");
         var width = doc.internal.pageSize.getWidth();
         var height = doc.internal.pageSize.getHeight();
         let currentHeight = 0;
@@ -240,48 +243,48 @@
             doc.setFont("fa-solid-900", "normal");
             doc.text("\uf337", currentWidth, currentHeight);
             currentWidth += doc.getTextWidth("\uf337") + 2;
-            doc.setFont("IBMPlexSans-Regular", "normal");
+            doc.setFont("Figtree-Regular", "normal");
             doc.text(
-                formatDistance($trail.distance),
+                formatDistance(activeTrail.distance),
                 currentWidth,
                 currentHeight,
             );
             currentWidth +=
-                doc.getTextWidth(formatDistance($trail.distance)) + 4;
+                doc.getTextWidth(formatDistance(activeTrail.distance)) + 4;
 
             // Duration
             doc.setFont("fa-solid-900", "normal");
             doc.text("\uf017", currentWidth, currentHeight);
             currentWidth += doc.getTextWidth("\uf337") + 2;
-            doc.setFont("IBMPlexSans-Regular", "normal");
+            doc.setFont("Figtree-Regular", "normal");
             doc.text(
-                formatTimeHHMM($trail.duration),
+                formatTimeHHMM(activeTrail.duration),
                 currentWidth,
                 currentHeight,
             );
             currentWidth +=
-                doc.getTextWidth(formatTimeHHMM($trail.duration)) + 4;
+                doc.getTextWidth(formatTimeHHMM(activeTrail.duration)) + 4;
 
             // Elevation gain
             doc.setFont("fa-solid-900", "normal");
             doc.text("\ue098", currentWidth, currentHeight);
             currentWidth += doc.getTextWidth("\ue098") + 2;
-            doc.setFont("IBMPlexSans-Regular", "normal");
+            doc.setFont("Figtree-Regular", "normal");
             doc.text(
-                formatElevation($trail.elevation_gain),
+                formatElevation(activeTrail.elevation_gain),
                 currentWidth,
                 currentHeight,
             );
             currentWidth +=
-                doc.getTextWidth(formatDistance($trail.elevation_gain)) + 4;
+                doc.getTextWidth(formatDistance(activeTrail.elevation_gain)) + 4;
 
             // Elevation loss
             doc.setFont("fa-solid-900", "normal");
             doc.text("\ue097", currentWidth, currentHeight);
             currentWidth += doc.getTextWidth("\ue098") + 2;
-            doc.setFont("IBMPlexSans-Regular", "normal");
+            doc.setFont("Figtree-Regular", "normal");
             doc.text(
-                formatElevation($trail.elevation_loss),
+                formatElevation(activeTrail.elevation_loss),
                 currentWidth,
                 currentHeight,
             );
@@ -359,13 +362,13 @@
 
             // Trail name & location
             doc.setTextColor(0, 0, 0);
-            doc.setFont("IBMPlexSans-SemiBold", "bold");
-            doc.text($trail.name, 8, currentHeight);
+            doc.setFont("Figtree-SemiBold", "bold");
+            doc.text(activeTrail.name, 8, currentHeight);
             doc.setFont("fa-solid-900", "normal");
             currentHeight += 5;
             doc.text("\uf3c5", 8, currentHeight);
-            doc.setFont("IBMPlexSans-Regular", "normal");
-            doc.text($trail.location || "-", 12, currentHeight);
+            doc.setFont("Figtree-Regular", "normal");
+            doc.text(activeTrail.location || "-", 12, currentHeight);
 
             // End of page
             currentHeight = height;
@@ -393,8 +396,8 @@
                 currentHeight = 16;
             }
 
-            if (includeDescription && $trail.description) {
-                const descriptionText = formatHTMLAsText($trail.description);
+            if (includeDescription && activeTrail.description) {
+                const descriptionText = formatHTMLAsText(activeTrail.description);
                 let textHeight = getTextHeight(
                     descriptionText,
                     doc,
@@ -414,17 +417,17 @@
                 currentHeight += textHeight + 8;
             }
 
-            if (includeWaypoints && $trail.expand?.waypoints_via_trail) {
+            if (includeWaypoints && activeTrail.expand?.waypoints_via_trail) {
                 const header = $_("waypoints", { values: { n: 2 } });
                 let textHeight = getTextHeight(header, doc, width - 32);
                 if (currentHeight + textHeight + 8 > height) {
                     newPage();
                 }
-                doc.setFont("IBMPlexSans-SemiBold", "bold");
+                doc.setFont("Figtree-SemiBold", "bold");
                 doc.text(header, 16, currentHeight);
                 currentHeight += textHeight + 8;
 
-                ($trail.expand.waypoints_via_trail || []).forEach(
+                (activeTrail.expand.waypoints_via_trail || []).forEach(
                     (waypoint) => {
                         let description = waypoint.description || "";
                         let name = waypoint.name || "";
@@ -449,7 +452,7 @@
                         );
 
                         if (name) {
-                            doc.setFont("IBMPlexSans-SemiBold", "bold");
+                            doc.setFont("Figtree-SemiBold", "bold");
                             doc.text(formatHTMLAsText(name), 24, currentHeight);
                             currentHeight +=
                                 getTextHeight(
@@ -459,7 +462,7 @@
                                 ) + 2;
                         }
 
-                        doc.setFont("IBMPlexSans-Regular", "normal");
+                        doc.setFont("Figtree-Regular", "normal");
                         doc.text(
                             formatHTMLAsText(description),
                             24,
@@ -480,7 +483,7 @@
 
             addLogo();
 
-            doc.save($trail.name + ".pdf");
+            doc.save(activeTrail.name + ".pdf");
             printLoading = false;
         } catch (e) {
             console.error(e);
@@ -588,7 +591,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("print")} | wanderer</title>
+    <title>{$_("print")} | hiiko</title>
 </svelte:head>
 
 <main
@@ -659,8 +662,8 @@
         >
             <div class="basis-full">
                 <MapWithElevationMaplibre
-                    trails={[$trail]}
-                    waypoints={$trail.expand?.waypoints_via_trail}
+                    trails={[activeTrail]}
+                    waypoints={activeTrail.expand?.waypoints_via_trail}
                     activeTrail={0}
                     onzoom={updateScale}
                     bind:map
@@ -677,20 +680,20 @@
                     >
                         <span
                             ><i class="fa fa-left-right mr-2"
-                            ></i>{formatDistance($trail.distance)}</span
+                            ></i>{formatDistance(activeTrail.distance)}</span
                         >
                         <span
                             ><i class="fa fa-clock mr-2"></i>{formatTimeHHMM(
-                                $trail.duration,
+                                activeTrail.duration,
                             )}</span
                         >
                         <span
                             ><i class="fa fa-arrow-trend-up mr-2"
-                            ></i>{formatElevation($trail.elevation_gain)}</span
+                            ></i>{formatElevation(activeTrail.elevation_gain)}</span
                         >
                         <span
                             ><i class="fa fa-arrow-trend-down mr-2"
-                            ></i>{formatElevation($trail.elevation_loss)}</span
+                            ></i>{formatElevation(activeTrail.elevation_loss)}</span
                         >
                     </div>
                     <svg
@@ -713,9 +716,9 @@
             <div class="pt-4 border-t border-t-input-border z-10">
                 <div class="float-right"><LogoText height={48}></LogoText></div>
 
-                <h4 class="text-sm font-semibold">{$trail.name}</h4>
+                <h4 class="text-sm font-semibold">{activeTrail.name}</h4>
                 <h5 class="text-sm">
-                    <i class="fa fa-location-dot mr-2"></i>{$trail.location ||
+                    <i class="fa fa-location-dot mr-2"></i>{activeTrail.location ||
                         "-"}
                 </h5>
             </div>

@@ -1,8 +1,8 @@
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 
-const SOURCE_ID = "wanderer-user-accuracy-source";
-const FILL_LAYER_ID = "wanderer-user-accuracy-fill";
-const OUTLINE_LAYER_ID = "wanderer-user-accuracy-outline";
+const SOURCE_ID = "hiiko-user-accuracy-source";
+const FILL_LAYER_ID = "hiiko-user-accuracy-fill";
+const OUTLINE_LAYER_ID = "hiiko-user-accuracy-outline";
 const SEGMENTS = 64;
 const MIN_DISPLAY_ACCURACY_METERS = 5;
 const MAX_DISPLAY_ACCURACY_METERS = 2000;
@@ -168,7 +168,7 @@ export class AccuracyLayer {
 					type: "fill",
 					source: SOURCE_ID,
 					paint: {
-						"fill-color": "#4285F4",
+						"fill-color": "#1F5A4E",
 						"fill-opacity": 0.12,
 					},
 				});
@@ -179,7 +179,7 @@ export class AccuracyLayer {
 					type: "line",
 					source: SOURCE_ID,
 					paint: {
-						"line-color": "#4285F4",
+						"line-color": "#1F5A4E",
 						"line-opacity": 0.3,
 						"line-width": 1,
 					},

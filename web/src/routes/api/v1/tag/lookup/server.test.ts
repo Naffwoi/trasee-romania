@@ -9,8 +9,8 @@ function requestEvent(data: unknown, response = Response.json({ items: [] })) {
     const fetch = vi.fn(async (_url: RequestInfo | URL, _options?: RequestInit) => response);
     return {
         event: {
-            url: new URL('https://wanderer.test/api/v1/tag/lookup'),
-            request: new Request('https://wanderer.test/api/v1/tag/lookup', {
+            url: new URL('https://hiiko.test/api/v1/tag/lookup'),
+            request: new Request('https://hiiko.test/api/v1/tag/lookup', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data),

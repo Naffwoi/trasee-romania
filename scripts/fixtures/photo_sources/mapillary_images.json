@@ -1,0 +1,61 @@
+{
+  "data": [
+    {
+      "id": "mly_old_pano",
+      "geometry": {"type": "Point", "coordinates": [25.45631, 45.44571]},
+      "computed_geometry": {"type": "Point", "coordinates": [25.45631, 45.44571]},
+      "captured_at": 1546300800000,
+      "is_pano": true,
+      "compass_angle": 90.0,
+      "quality_score": 0.99,
+      "creator": {"id": "c1", "username": "old_mapper"},
+      "thumb_2048_url": "https://scontent.mapillary.test/mly_old_2048.jpg",
+      "thumb_1024_url": "https://scontent.mapillary.test/mly_old_1024.jpg"
+    },
+    {
+      "id": "mly_far_pano",
+      "geometry": {"type": "Point", "coordinates": [25.45735, 45.44572]},
+      "computed_geometry": {"type": "Point", "coordinates": [25.45735, 45.44572]},
+      "captured_at": 1735689600000,
+      "is_pano": true,
+      "compass_angle": 180.0,
+      "quality_score": 0.99,
+      "creator": {"id": "c2", "username": "far_mapper"},
+      "thumb_2048_url": "https://scontent.mapillary.test/mly_far_2048.jpg"
+    },
+    {
+      "id": "mly_nonpano_hq",
+      "geometry": {"type": "Point", "coordinates": [25.45630, 45.44572]},
+      "computed_geometry": {"type": "Point", "coordinates": [25.45630, 45.44572]},
+      "captured_at": 1738368000000,
+      "is_pano": false,
+      "compass_angle": 45.0,
+      "quality_score": 0.95,
+      "creator": {"id": "c3", "username": "normal_cam"},
+      "thumb_2048_url": "https://scontent.mapillary.test/mly_nonpano_2048.jpg"
+    },
+    {
+      "id": "mly_pano_lowq",
+      "geometry": {"type": "Point", "coordinates": [25.45635, 45.44575]},
+      "computed_geometry": {"type": "Point", "coordinates": [25.45635, 45.44575]},
+      "captured_at": 1740787200000,
+      "is_pano": true,
+      "compass_angle": 120.0,
+      "quality_score": 0.40,
+      "creator": {"id": "c4", "username": "lowq_pano"},
+      "thumb_1024_url": "https://scontent.mapillary.test/mly_lowq_1024.jpg"
+    },
+    {
+      "id": "mly_pano_best",
+      "geometry": {"type": "Point", "coordinates": [25.45900, 45.44900]},
+      "computed_geometry": {"type": "Point", "coordinates": [25.45640, 45.44580]},
+      "captured_at": 1730419200000,
+      "is_pano": true,
+      "compass_angle": 270.0,
+      "quality_score": 0.85,
+      "creator": {"id": "c5", "username": "best_pano_user"},
+      "thumb_2048_url": "https://scontent.mapillary.test/mly_best_2048.jpg",
+      "thumb_1024_url": "https://scontent.mapillary.test/mly_best_1024.jpg"
+    }
+  ]
+}

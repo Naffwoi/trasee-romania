@@ -4,10 +4,12 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/models/route_anchor.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/util/geo/polyline.dart';
+import 'package:hiiko/models/route_anchor.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/util/geo/polyline.dart';
+import 'package:hiiko/util/route/route_surface_waytype_analyzer.dart';
 
 const _anchorA = Geographic(lat: 47.000, lon: 9.000);
 const _anchorB = Geographic(lat: 47.001, lon: 9.000);
@@ -63,7 +65,14 @@ typedef _Responder = FutureOr<_CannedResponse> Function(
 );
 
 class _FakeApi extends Api {
-  _FakeApi(this.responder, {this.heightSucceeds = true});
+  _FakeApi(
+    this.responder, {
+    this.heightSucceeds = true,
+    this.heightValues,
+    this.traceAttributesSucceeds = true,
+    this.traceAttributesResponse,
+    this.onTraceAttributesRequest,
+  });
 
   final _Responder responder;
 
@@ -75,6 +84,12 @@ class _FakeApi extends Api {
   /// default success path the refetch immediately overwrites it and the bug
   /// is invisible to a test.
   final bool heightSucceeds;
+  final List<num>? heightValues;
+
+  /// Optional test controls for `/valhalla/trace-attributes`.
+  final bool traceAttributesSucceeds;
+  final Map<String, dynamic>? traceAttributesResponse;
+  final void Function(RequestOptions options)? onTraceAttributesRequest;
 
   @override
   Dio build() {
@@ -116,11 +131,45 @@ class _FakeApi extends Api {
             final shape = options.data is Map
                 ? (options.data as Map)['shape'] as List?
                 : null;
+            final count = shape?.length ?? 0;
             handler.resolve(
               Response(
                 requestOptions: options,
                 statusCode: 200,
-                data: {'height': List.filled(shape?.length ?? 0, 0)},
+                data: {
+                  'height': heightValues != null && heightValues!.length == count
+                      ? heightValues
+                      : List.filled(count, 0),
+                },
+              ),
+            );
+            return;
+          }
+
+          // Routed segments also fire a fire-and-forget
+          // `/valhalla/trace-attributes` fetch through the same apiProvider.
+          // Carved out like `/valhalla/height` above so it never corrupts the
+          // call-count assertions the tests make against `/valhalla/route`.
+          if (options.path.contains('/valhalla/trace-attributes')) {
+            onTraceAttributesRequest?.call(options);
+            if (!traceAttributesSucceeds) {
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  type: DioExceptionType.badResponse,
+                ),
+              );
+              return;
+            }
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: traceAttributesResponse ??
+                    const {
+                      'edges': <dynamic>[],
+                      'matched_points': <dynamic>[],
+                    },
               ),
             );
             return;
@@ -1289,4 +1338,305 @@ void main() {
       expect(callCount, 0);
     });
   });
+
+  group('RouteAnchors - _resolveTraceAttributes & offline fallback', () {
+    test(
+      'populates segment.typedSpans from /valhalla/trace-attributes on routed segment '
+      'and preserves them when elevations resolve',
+      () async {
+        RequestOptions? capturedTraceReq;
+        final shape = PolylineUtil.encode([_anchorA, _anchorB], precision: 6);
+        final container = ProviderContainer(
+          overrides: [
+            apiProvider.overrideWith(
+              () => _FakeApi(
+                (options, index) async =>
+                    _CannedResponse.success(_tripData(shape)),
+                heightValues: const [1100, 1120],
+                traceAttributesResponse: const {
+                  'edges': [
+                    {
+                      'surface': 'dirt',
+                      'use': 'hiking',
+                      'sac_scale': 'alpine_hiking',
+                      'length': 1.2,
+                    },
+                  ],
+                  'matched_points': <dynamic>[],
+                },
+                onTraceAttributesRequest: (opts) => capturedTraceReq = opts,
+              ),
+            ),
+            routeAnchorsProvider.overrideWith(
+              () => _SeededRouteAnchors(
+                [
+                  RouteAnchor(id: _anchorIdA, lat: _anchorA.lat, lon: _anchorA.lon),
+                  RouteAnchor(id: _anchorIdB, lat: _anchorB.lat, lon: _anchorB.lon),
+                ],
+                const [
+                  RouteSegment(
+                    beforeAnchorId: _anchorIdA,
+                    afterAnchorId: _anchorIdB,
+                    polyline: [_anchorA, _anchorB],
+                    state: SegmentState.straight,
+                  ),
+                ],
+                true,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.listen(routeAnchorsProvider, (_, _) {});
+        final notifier = container.read(routeAnchorsProvider.notifier);
+
+        await notifier.retrySegment(_anchorIdA, _anchorIdB);
+        await _flushAsyncWork();
+
+        expect(capturedTraceReq, isNotNull);
+        expect((capturedTraceReq!.data as Map)['costing'], 'pedestrian');
+        final segment = container.read(routeAnchorsProvider).segments.single;
+        expect(segment.state, SegmentState.routed);
+        expect(segment.elevations, const [1100.0, 1120.0]);
+        expect(segment.typedSpans, hasLength(1));
+        expect(segment.typedSpans!.single.surface, RouteSurfaceKind.alpinePath);
+        expect(segment.typedSpans!.single.wayType, RouteWayType.alpinePath);
+        expect(segment.typedSpans!.single.sacGrade, SacHikingGrade.t4);
+      },
+    );
+
+    test(
+      'falls back cleanly to inferFromGeometry with resolved elevations when '
+      '/valhalla/trace-attributes fails',
+      () async {
+        const highStart = Geographic(lat: 45.4000, lon: 25.4000);
+        final highEnd = Geographic(
+          lat: 45.4000 + (1875.0 / 111195.0),
+          lon: 25.4000,
+        );
+        final shape = PolylineUtil.encode([highStart, highEnd], precision: 6);
+        final container = ProviderContainer(
+          overrides: [
+            apiProvider.overrideWith(
+              () => _FakeApi(
+                (options, index) async =>
+                    _CannedResponse.success(_tripData(shape)),
+                heightValues: const [1700, 2150],
+                traceAttributesSucceeds: false,
+              ),
+            ),
+            routeAnchorsProvider.overrideWith(
+              () => _SeededRouteAnchors(
+                [
+                  RouteAnchor(id: _anchorIdA, lat: highStart.lat, lon: highStart.lon),
+                  RouteAnchor(id: _anchorIdB, lat: highEnd.lat, lon: highEnd.lon),
+                ],
+                [
+                  RouteSegment(
+                    beforeAnchorId: _anchorIdA,
+                    afterAnchorId: _anchorIdB,
+                    polyline: [highStart, highEnd],
+                    state: SegmentState.straight,
+                  ),
+                ],
+                true,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.listen(routeAnchorsProvider, (_, _) {});
+        final notifier = container.read(routeAnchorsProvider.notifier);
+
+        await notifier.retrySegment(_anchorIdA, _anchorIdB);
+        await _flushAsyncWork();
+
+        final segment = container.read(routeAnchorsProvider).segments.single;
+        expect(segment.typedSpans, hasLength(1));
+        expect(segment.typedSpans!.single.surface, RouteSurfaceKind.screeRock);
+        expect(segment.typedSpans!.single.wayType, RouteWayType.alpinePath);
+        expect(segment.typedSpans!.single.sacGrade, SacHikingGrade.t4);
+      },
+    );
+
+    test(
+      'skips /valhalla/trace-attributes HTTP call when offline and uses local inferFromGeometry',
+      () async {
+        var traceAttrCalls = 0;
+        final shape = PolylineUtil.encode([_anchorA, _anchorB], precision: 6);
+        final container = ProviderContainer(
+          overrides: [
+            onlineStatusProvider.overrideWith(_OfflineOnlineStatus.new),
+            apiProvider.overrideWith(
+              () => _FakeApi(
+                (options, index) async =>
+                    _CannedResponse.success(_tripData(shape)),
+                heightSucceeds: false,
+                onTraceAttributesRequest: (_) => traceAttrCalls++,
+              ),
+            ),
+            routeAnchorsProvider.overrideWith(
+              () => _SeededRouteAnchors(
+                [
+                  RouteAnchor(id: _anchorIdA, lat: _anchorA.lat, lon: _anchorA.lon),
+                  RouteAnchor(id: _anchorIdB, lat: _anchorB.lat, lon: _anchorB.lon),
+                ],
+                const [
+                  RouteSegment(
+                    beforeAnchorId: _anchorIdA,
+                    afterAnchorId: _anchorIdB,
+                    polyline: [_anchorA, _anchorB],
+                    state: SegmentState.straight,
+                  ),
+                ],
+                true,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.listen(routeAnchorsProvider, (_, _) {});
+        final notifier = container.read(routeAnchorsProvider.notifier);
+
+        await notifier.retrySegment(_anchorIdA, _anchorIdB);
+        await _flushAsyncWork();
+
+        expect(traceAttrCalls, 0);
+        final segment = container.read(routeAnchorsProvider).segments.single;
+        expect(segment.typedSpans, isNotNull);
+        expect(segment.typedSpans, isNotEmpty);
+        expect(segment.typedSpans!.single.surface, RouteSurfaceKind.singletrack);
+      },
+    );
+
+    test(
+      'insertAnchorOnSegment on a routed segment resolves trace-attributes for both halves and apportions duration',
+      () async {
+        var traceAttrCalls = 0;
+        final container = ProviderContainer(
+          overrides: [
+            apiProvider.overrideWith(
+              () => _FakeApi(
+                (options, index) async =>
+                    _CannedResponse.success(_tripData('')),
+                heightSucceeds: false,
+                onTraceAttributesRequest: (_) => traceAttrCalls++,
+              ),
+            ),
+            routeAnchorsProvider.overrideWith(
+              () => _SeededRouteAnchors(
+                [
+                  RouteAnchor(id: _anchorIdA, lat: _anchorA.lat, lon: _anchorA.lon),
+                  RouteAnchor(id: _anchorIdB, lat: _anchorB.lat, lon: _anchorB.lon),
+                ],
+                const [
+                  RouteSegment(
+                    beforeAnchorId: _anchorIdA,
+                    afterAnchorId: _anchorIdB,
+                    polyline: [_anchorA, _anchorB],
+                    state: SegmentState.routed,
+                    durationSeconds: 200.0,
+                  ),
+                ],
+                true,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.listen(routeAnchorsProvider, (_, _) {});
+        final notifier = container.read(routeAnchorsProvider.notifier);
+
+        final mid = Geographic(
+          lat: (_anchorA.lat + _anchorB.lat) / 2,
+          lon: (_anchorA.lon + _anchorB.lon) / 2,
+        );
+        notifier.insertAnchorOnSegment(_anchorIdA, _anchorIdB, mid);
+        await _flushAsyncWork();
+
+        final segments = container.read(routeAnchorsProvider).segments;
+        expect(segments, hasLength(2));
+        expect(traceAttrCalls, 2);
+        expect(segments[0].durationSeconds, closeTo(100.0, 2.0));
+        expect(segments[1].durationSeconds, closeTo(100.0, 2.0));
+      },
+    );
+
+    test(
+      'deleteAllAnchors, deleteAnchor, reorderAnchors, and reverseRoute cancel in-flight segment route requests',
+      () async {
+        final routeTokens = <CancelToken>[];
+        final container = ProviderContainer(
+          overrides: [
+            apiProvider.overrideWith(
+              () => _FakeApi((options, index) {
+                if (options.cancelToken != null) {
+                  routeTokens.add(options.cancelToken!);
+                }
+                return Completer<_CannedResponse>().future;
+              }),
+            ),
+            routeAnchorsProvider.overrideWith(
+              () => _SeededRouteAnchors(
+                [
+                  RouteAnchor(id: _anchorIdA, lat: _anchorA.lat, lon: _anchorA.lon),
+                  RouteAnchor(id: _anchorIdB, lat: _anchorB.lat, lon: _anchorB.lon),
+                  RouteAnchor(id: _anchorIdC, lat: _anchorC.lat, lon: _anchorC.lon),
+                ],
+                const [
+                  RouteSegment(
+                    beforeAnchorId: _anchorIdA,
+                    afterAnchorId: _anchorIdB,
+                    polyline: [_anchorA, _anchorB],
+                    state: SegmentState.straight,
+                  ),
+                  RouteSegment(
+                    beforeAnchorId: _anchorIdB,
+                    afterAnchorId: _anchorIdC,
+                    polyline: [_anchorB, _anchorC],
+                    state: SegmentState.straight,
+                  ),
+                ],
+                true,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.listen(routeAnchorsProvider, (_, _) {});
+        final notifier = container.read(routeAnchorsProvider.notifier);
+
+        // Start in-flight route request for A->B, then delete anchor A.
+        notifier.retrySegment(_anchorIdA, _anchorIdB).ignore();
+        await _flushAsyncWork();
+        expect(routeTokens, hasLength(1));
+        expect(routeTokens.last.isCancelled, isFalse);
+
+        notifier.deleteAnchor(_anchorIdA);
+        expect(routeTokens.last.isCancelled, isTrue);
+
+        // Start in-flight route request for B->C, then reverseRoute.
+        notifier.retrySegment(_anchorIdB, _anchorIdC).ignore();
+        await _flushAsyncWork();
+        final beforeReverseToken = routeTokens.last;
+        expect(beforeReverseToken.isCancelled, isFalse);
+
+        notifier.reverseRoute();
+        expect(beforeReverseToken.isCancelled, isTrue);
+
+        // deleteAllAnchors cancels the new in-flight request from reverseRoute.
+        await _flushAsyncWork();
+        final afterReverseToken = routeTokens.last;
+        expect(afterReverseToken.isCancelled, isFalse);
+
+        notifier.deleteAllAnchors();
+        expect(afterReverseToken.isCancelled, isTrue);
+      },
+    );
+  });
+}
+
+class _OfflineOnlineStatus extends OnlineStatus {
+  @override
+  bool build() => false;
 }

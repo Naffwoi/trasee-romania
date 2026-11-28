@@ -1,5 +1,4 @@
-import type { icons } from "#lib/util/icon_util.ts";
-import * as M from "maplibre-gl";
+import type * as M from "maplibre-gl";
 
 class Waypoint {
     id?: string;
@@ -8,7 +7,7 @@ class Waypoint {
     lat: number;
     lon: number;
     distance_from_start?: number;
-    icon?: typeof icons[number];
+    icon?: string;
     marker?: M.Marker;
     photos: string[];
     _photos?: File[];
@@ -17,7 +16,7 @@ class Waypoint {
     trail?: string;
 
     constructor(lat: number, lon: number, params?: {
-        id?: string, name?: string, description?: string, icon?: typeof icons[number], marker?: M.Marker, photos?: string[], trail?: string
+        id?: string, name?: string, description?: string, icon?: string, marker?: M.Marker, photos?: string[], trail?: string
     }) {
         this.trail = params?.trail;
         this.id = params?.id;

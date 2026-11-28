@@ -13,7 +13,7 @@ part of 'list_provider.dart';
 final listProvider = ListNotifierFamily._();
 
 final class ListNotifierProvider
-    extends $AsyncNotifierProvider<ListNotifier, WandererList> {
+    extends $AsyncNotifierProvider<ListNotifier, HiikoList> {
   ListNotifierProvider._({
     required ListNotifierFamily super.from,
     required String super.argument,
@@ -56,9 +56,9 @@ final class ListNotifierFamily extends $Family
     with
         $ClassFamilyOverride<
           ListNotifier,
-          AsyncValue<WandererList>,
-          WandererList,
-          FutureOr<WandererList>,
+          AsyncValue<HiikoList>,
+          HiikoList,
+          FutureOr<HiikoList>,
           String
         > {
   ListNotifierFamily._()
@@ -77,20 +77,20 @@ final class ListNotifierFamily extends $Family
   String toString() => r'listProvider';
 }
 
-abstract class _$ListNotifier extends $AsyncNotifier<WandererList> {
+abstract class _$ListNotifier extends $AsyncNotifier<HiikoList> {
   late final _$args = ref.$arg as String;
   String get id => _$args;
 
-  FutureOr<WandererList> build(String id);
+  FutureOr<HiikoList> build(String id);
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref = this.ref as $Ref<AsyncValue<WandererList>, WandererList>;
+    final ref = this.ref as $Ref<AsyncValue<HiikoList>, HiikoList>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<AsyncValue<WandererList>, WandererList>,
-              AsyncValue<WandererList>,
+              AnyNotifier<AsyncValue<HiikoList>, HiikoList>,
+              AsyncValue<HiikoList>,
               Object?,
               Object?
             >;

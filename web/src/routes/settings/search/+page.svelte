@@ -41,7 +41,7 @@
     }
 </script>
 
-<svelte:head><title>{$_("settings-search")} | wanderer</title></svelte:head>
+<svelte:head><title>{$_("settings-search")} | hiiko</title></svelte:head>
 <h2 class="text-2xl font-semibold">{$_("settings-search")}</h2>
 <p class="mt-2 text-sm text-gray-500">{$_("settings-search-help")}</p>
 <hr class="mt-4 mb-6 border-input-border" />

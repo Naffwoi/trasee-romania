@@ -1,0 +1,5 @@
+{
+  "code": "id_taken",
+  "error": "id_taken",
+  "message": "Record id is already taken"
+}

@@ -33,7 +33,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:wanderer/util/local/id.dart';
+import 'package:hiiko/util/local/id.dart';
 
 /// Root of all unsynced-trail photo storage: `<appDocsPath>/unsynced`.
 String unsyncedPhotoRoot(String appDocsPath) {
@@ -291,7 +291,11 @@ List<String> photosNotYetOnServer({
 /// were actually A's), this function recursively deleted account A's
 /// un-uploaded photos and reported success. The account segment makes that
 /// directory structurally unreachable across accounts.
-Future<void> deleteUnsyncedPhotoDir(String accountId, String localId) async {
+Future<void> deleteUnsyncedPhotoDir(
+  String accountId,
+  String localId, {
+  String? alsoDeleteBucket,
+}) async {
   final appDir = await getApplicationDocumentsDirectory();
   final dir = Directory(unsyncedTrailPhotoDir(appDir.path, accountId, localId));
   try {
@@ -300,6 +304,19 @@ Future<void> deleteUnsyncedPhotoDir(String accountId, String localId) async {
     }
   } catch (_) {
     // Best-effort -- a failure to delete here must never crash the caller.
+  }
+
+  if (alsoDeleteBucket != null && alsoDeleteBucket != accountId) {
+    final extraDir = Directory(
+      unsyncedTrailPhotoDir(appDir.path, alsoDeleteBucket, localId),
+    );
+    try {
+      if (await extraDir.exists()) {
+        await extraDir.delete(recursive: true);
+      }
+    } catch (_) {
+      // Best-effort -- a failure to delete here must never crash the caller.
+    }
   }
 }
 

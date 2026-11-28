@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { findCoLocatedPeerIds, fuseCooperativeGps } from "./cooperative_gps_fusion";
+import {
+	findCoLocatedPeerIds,
+	fuseCooperativeGps,
+	GroupConsensusGuard,
+} from "./cooperative_gps_fusion";
 import { GpsPaceCoaster } from "./gps_pace_coaster";
+import { computeOffTrailEntryThreshold } from "./route_map_matcher";
 import { FAR_PREVIEW_THRESHOLD_METERS, type NavTrackPoint } from "./types";
 
 const sampleTrack: NavTrackPoint[] = Array.from({ length: 21 }, (_, i) => ({
@@ -61,7 +66,7 @@ describe("fuseCooperativeGps (Inverse-Variance Weighting + Proximity Gate)", () 
 		expect(res!.lat).toBeCloseTo(45.445, 6);
 	});
 
-	it("enforces freshness (<=12s), peer accuracy (0 < acc <= 60), and self accuracy (>12m) gates", () => {
+	it("enforces freshness (<=30s), clock-skew (>=-5s), peer accuracy (0 < acc <= 60), and self accuracy (>12m) gates", () => {
 		const now = 1_700_000_000_000;
 		// Sharp own fix (8m <= 12m) stays "self" even with nearby peer
 		const sharpSelf = fuseCooperativeGps(
@@ -81,7 +86,40 @@ describe("fuseCooperativeGps (Inverse-Variance Weighting + Proximity Gate)", () 
 		expect(sharpSelf!.source).toBe("self");
 		expect(sharpSelf!.fusedPeerCount).toBe(0);
 
-		// Stale peer (>12s) and noisy peer (>60m) are rejected
+		// A peer 20s old is accepted (within 30s parity window with Dart app)
+		const peer20s = fuseCooperativeGps(
+			{ lat: 45.44, lon: 25.55, accuracy: 35, timestampMs: now },
+			[
+				{
+					memberId: "peer-20s",
+					lat: 45.44,
+					lon: 25.5501,
+					accuracy: 5,
+					updatedAtMs: now - 20_000,
+				},
+			],
+			new Set(),
+			now,
+		);
+		expect(peer20s!.source).toBe("cooperative");
+		expect(peer20s!.fusedPeerCount).toBe(1);
+		expect(
+			findCoLocatedPeerIds(
+				{ lat: 45.44, lon: 25.55, accuracy: 15 },
+				[
+					{
+						memberId: "peer-20s",
+						lat: 45.44,
+						lon: 25.5501,
+						accuracy: 5,
+						updatedAtMs: now - 20_000,
+					},
+				],
+				now,
+			).has("peer-20s"),
+		).toBe(true);
+
+		// Stale peer (>30s), noisy peer (>60m), and future-skewed peer (>5s ahead) are rejected
 		const rejectedPeers = fuseCooperativeGps(
 			{ lat: 45.44, lon: 25.55, accuracy: 35, timestampMs: now },
 			[
@@ -90,7 +128,7 @@ describe("fuseCooperativeGps (Inverse-Variance Weighting + Proximity Gate)", () 
 					lat: 45.44,
 					lon: 25.5501,
 					accuracy: 5,
-					updatedAtMs: now - 13_000,
+					updatedAtMs: now - 31_000,
 				},
 				{
 					memberId: "peer-noisy",
@@ -99,12 +137,59 @@ describe("fuseCooperativeGps (Inverse-Variance Weighting + Proximity Gate)", () 
 					accuracy: 65,
 					updatedAtMs: now - 1_000,
 				},
+				{
+					memberId: "peer-future-skew",
+					lat: 45.44,
+					lon: 25.5501,
+					accuracy: 5,
+					updatedAtMs: now + 6_000,
+				},
 			],
 			new Set(),
 			now,
 		);
 		expect(rejectedPeers!.source).toBe("self");
 		expect(rejectedPeers!.fusedPeerCount).toBe(0);
+
+		// Small clock skew (<=5s in the future) is tolerated per Dart app (-5000 ms guard)
+		const smallSkew = fuseCooperativeGps(
+			{ lat: 45.44, lon: 25.55, accuracy: 35, timestampMs: now },
+			[
+				{
+					memberId: "peer-skew-ok",
+					lat: 45.44,
+					lon: 25.5501,
+					accuracy: 5,
+					updatedAtMs: now + 4_000,
+				},
+			],
+			new Set(),
+			now,
+		);
+		expect(smallSkew!.source).toBe("cooperative");
+		expect(smallSkew!.fusedPeerCount).toBe(1);
+		expect(
+			findCoLocatedPeerIds(
+				{ lat: 45.44, lon: 25.55, accuracy: 15 },
+				[
+					{
+						memberId: "peer-future-skew",
+						lat: 45.44,
+						lon: 25.5501,
+						accuracy: 5,
+						updatedAtMs: now + 6_000,
+					},
+					{
+						memberId: "peer-skew-ok",
+						lat: 45.44,
+						lon: 25.5501,
+						accuracy: 5,
+						updatedAtMs: now + 4_000,
+					},
+				],
+				now,
+			),
+		).toEqual(new Set(["peer-skew-ok"]));
 	});
 
 	it("uses group-tether when own GPS has dropped out (>6s) and co-located peer is fresh", () => {
@@ -169,6 +254,153 @@ describe("fuseCooperativeGps (Inverse-Variance Weighting + Proximity Gate)", () 
 				now,
 			),
 		).toBeNull();
+
+		// Tether rejects app's 99m stale wire marker (kGroupStaleWireAccuracyM), >60m noisy peers,
+		// >30s stale peers, and >5s future-skewed peers, while accepting a 20s-old fresh peer.
+		expect(
+			fuseCooperativeGps(
+				null,
+				[
+					{
+						memberId: "peer-1",
+						lat: 45.441,
+						lon: 25.55,
+						accuracy: 99,
+						updatedAtMs: now - 2_000,
+					},
+				],
+				new Set(["peer-1"]),
+				now,
+			),
+		).toBeNull();
+
+		expect(
+			fuseCooperativeGps(
+				null,
+				[
+					{
+						memberId: "peer-1",
+						lat: 45.441,
+						lon: 25.55,
+						accuracy: 65,
+						updatedAtMs: now - 2_000,
+					},
+				],
+				new Set(["peer-1"]),
+				now,
+			),
+		).toBeNull();
+
+		expect(
+			fuseCooperativeGps(
+				null,
+				[
+					{
+						memberId: "peer-1",
+						lat: 45.441,
+						lon: 25.55,
+						accuracy: 8,
+						updatedAtMs: now + 6_000,
+					},
+				],
+				new Set(["peer-1"]),
+				now,
+			),
+		).toBeNull();
+
+		const tether20s = fuseCooperativeGps(
+			null,
+			[
+				{
+					memberId: "peer-1",
+					lat: 45.441,
+					lon: 25.55,
+					accuracy: 8,
+					updatedAtMs: now - 20_000,
+				},
+			],
+			new Set(["peer-1"]),
+			now,
+		);
+		expect(tether20s).not.toBeNull();
+		expect(tether20s!.source).toBe("group-tether");
+
+		// NAV-11: multi-peer group-tether uses inverse-variance weighting across all fresh co-located peers
+		const multiTether = fuseCooperativeGps(
+			null,
+			[
+				{
+					memberId: "peer-a",
+					lat: 45.441,
+					lon: 25.55,
+					accuracy: 8,
+					updatedAtMs: now - 2_000,
+				},
+				{
+					memberId: "peer-b",
+					lat: 45.4412,
+					lon: 25.55,
+					accuracy: 8,
+					updatedAtMs: now - 2_000,
+				},
+			],
+			new Set(["peer-a", "peer-b"]),
+			now,
+		);
+		expect(multiTether).not.toBeNull();
+		expect(multiTether!.source).toBe("group-tether");
+		expect(multiTether!.fusedPeerCount).toBe(2);
+		expect(multiTether!.lat).toBeCloseTo(45.4411, 5);
+		expect(multiTether!.accuracy).toBeLessThan(Math.hypot(8, 15));
+	});
+
+	it("NAV-11: GroupConsensusGuard holds sudden >40m jumps when co-located peers remain at anchor and user is stationary", () => {
+		const guard = new GroupConsensusGuard();
+		const t0 = 1_700_000_000_000;
+		const peerAtAnchor = {
+			memberId: "peer-1",
+			lat: 45.44,
+			lon: 25.55005,
+			accuracy: 8,
+			updatedAtMs: t0 + 4_000,
+		};
+
+		// First fix sets anchor
+		const d0 = guard.evaluate({
+			fix: { lat: 45.44, lon: 25.55, accuracy: 10, timestampMs: t0, stationary: true },
+			peers: [peerAtAnchor],
+			nowMs: t0,
+		});
+		expect(d0.held).toBe(false);
+		expect(d0.reason).toBe("firstFix");
+
+		// Jump ~80m north while peer is still at anchor and user is stationary -> held!
+		const d1 = guard.evaluate({
+			fix: { lat: 45.44072, lon: 25.55, accuracy: 15, timestampMs: t0 + 5_000, stationary: true },
+			peers: [peerAtAnchor],
+			nowMs: t0 + 5_000,
+		});
+		expect(d1.held).toBe(true);
+		expect(d1.reason).toBe("heldByGroup");
+		expect(d1.lat).toBeCloseTo(45.44, 6);
+
+		// Another peer agrees at the new location while peer-1 is still at anchor -> released with peersAgree!
+		const d2 = guard.evaluate({
+			fix: { lat: 45.44072, lon: 25.55, accuracy: 15, timestampMs: t0 + 10_000, stationary: true },
+			peers: [
+				peerAtAnchor,
+				{
+					memberId: "peer-2",
+					lat: 45.4407,
+					lon: 25.55,
+					accuracy: 8,
+					updatedAtMs: t0 + 9_000,
+				},
+			],
+			nowMs: t0 + 10_000,
+		});
+		expect(d2.held).toBe(false);
+		expect(d2.reason).toBe("peersAgree");
 	});
 });
 
@@ -249,5 +481,60 @@ describe("GpsPaceCoaster", () => {
 		});
 		expect(sReconcile.signalState).toBe("good");
 		expect(sReconcile.effectiveAlongM).toBeGreaterThanOrEqual(coast!.effectiveAlongM);
+	});
+
+	it("XDUP-21: shares computeOffTrailEntryThreshold with RouteMapMatcher (no 95m uncapped canopy divergence)", () => {
+		expect(computeOffTrailEntryThreshold(10)).toBe(35);
+		expect(computeOffTrailEntryThreshold(30)).toBeCloseTo(66, 5);
+		expect(computeOffTrailEntryThreshold(100)).toBe(140);
+
+		const coaster = new GpsPaceCoaster(sampleTrack, { isCycling: false });
+		const t0 = 1_700_000_000_000;
+
+		// At accuracy 30m, shared threshold is max(35, min(140, 2.2 * 30)) = 66m.
+		// A fix 80m off-trail (> 66m) must NOT suppress off-trail and must NOT coast!
+		const beyond30 = coaster.ingestFix({
+			lat: sampleTrack[3].lat,
+			lon: 25.551,
+			accuracy: 30,
+			matchedAlongM: 150,
+			crossTrackM: 80,
+			isPaused: false,
+			paceFactor: 1.0,
+			nowMs: t0,
+		});
+		expect(beyond30.suppressOffTrail).toBe(false);
+		expect(coaster.tickCoasting(t0 + 20_000, 1.0, false)).toBeNull();
+
+		// At accuracy 100m, shared threshold is capped at 140m (not 220m).
+		// A fix 160m off-trail (> 140m) must NOT suppress off-trail and must NOT coast!
+		const beyondCap = coaster.ingestFix({
+			lat: sampleTrack[4].lat,
+			lon: 25.552,
+			accuracy: 100,
+			matchedAlongM: 200,
+			crossTrackM: 160,
+			isPaused: false,
+			paceFactor: 1.0,
+			nowMs: t0 + 30_000,
+		});
+		expect(beyondCap.suppressOffTrail).toBe(false);
+		expect(coaster.tickCoasting(t0 + 50_000, 1.0, false)).toBeNull();
+
+		// At accuracy 50m, shared threshold is 110m: 95m off-trail suppresses off-trail and allows coasting.
+		const withinCanopy = coaster.ingestFix({
+			lat: sampleTrack[5].lat,
+			lon: 25.5512,
+			accuracy: 50,
+			matchedAlongM: 250,
+			crossTrackM: 95,
+			isPaused: false,
+			paceFactor: 1.0,
+			nowMs: t0 + 60_000,
+		});
+		expect(withinCanopy.suppressOffTrail).toBe(true);
+		const coast = coaster.tickCoasting(t0 + 80_000, 1.0, false);
+		expect(coast).not.toBeNull();
+		expect(coast!.signalState).toBe("coasting");
 	});
 });

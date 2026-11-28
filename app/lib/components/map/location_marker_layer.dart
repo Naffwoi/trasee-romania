@@ -4,14 +4,15 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/provider/compass_heading_stream_provider.dart';
-import 'package:wanderer/provider/foreground_position_stream_provider.dart';
-import 'package:wanderer/provider/nav_session_hibernation_provider.dart';
-import 'package:wanderer/util/map/heading_math.dart';
+import 'package:hiiko/provider/compass_heading_stream_provider.dart';
+import 'package:hiiko/provider/foreground_position_stream_provider.dart';
+import 'package:hiiko/provider/nav_session_hibernation_provider.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/util/map/heading_math.dart';
 
-const Color kGoogleMapsBlue = Color(0xFF4285F4);
+const Color kUserLocationColor = HiikoTokens.forest;
 
-/// The on-map "you are here" indicator: a Google Maps blue dot with a white
+/// The on-map "you are here" indicator: a hiiko forest dot with a white
 /// border and a rotating radial-gradient flashlight cone behind it.
 class LocationPuck extends StatelessWidget {
   const LocationPuck({
@@ -85,7 +86,7 @@ class LocationPuck extends StatelessWidget {
                 width: dotSize,
                 height: dotSize,
                 decoration: BoxDecoration(
-                  color: kGoogleMapsBlue,
+                  color: kUserLocationColor,
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 3),
                   boxShadow: [
@@ -121,9 +122,9 @@ class _FlashlightConePainter extends CustomPainter {
     _cachedRadius = radius;
     _cachedShader = RadialGradient(
       colors: [
-        kGoogleMapsBlue.withValues(alpha: 0.72),
-        kGoogleMapsBlue.withValues(alpha: 0.34),
-        kGoogleMapsBlue.withValues(alpha: 0.0),
+        kUserLocationColor.withValues(alpha: 0.72),
+        kUserLocationColor.withValues(alpha: 0.34),
+        kUserLocationColor.withValues(alpha: 0.0),
       ],
       stops: const [0.18, 0.62, 1.0],
     ).createShader(rect);
@@ -165,11 +166,11 @@ class _AccuracyHaloPainter extends CustomPainter {
     final center = Offset(radius, size.height / 2);
     final fillPaint = Paint()
       ..style = PaintingStyle.fill
-      ..color = kGoogleMapsBlue.withValues(alpha: 0.12);
+      ..color = kUserLocationColor.withValues(alpha: 0.18);
     final strokePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
-      ..color = kGoogleMapsBlue.withValues(alpha: 0.30);
+      ..color = kUserLocationColor.withValues(alpha: 0.30);
 
     canvas.drawCircle(center, radius, fillPaint);
     canvas.drawCircle(center, radius, strokePaint);

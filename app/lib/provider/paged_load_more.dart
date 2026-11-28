@@ -44,7 +44,7 @@ abstract interface class PagedState {
 /// call passing the dead guard and issuing a request for the *same*
 /// `page + 1` -- `state.page` does not advance until the first response
 /// lands. On 2026-08-05 that tripped the server's own rate limiting and
-/// locked the developer's IP out of wanderer.to.
+/// locked the developer's IP out of the server.
 ///
 /// [_inFlight] is what `state.isLoading` was believed to be. `state.isLoading`
 /// is still checked as well, because `search()` on some notifiers *does*

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/region_catalog_entry.dart';
-import 'package:wanderer/models/region_status.dart';
+import 'package:hiiko/models/region_catalog_entry.dart';
+import 'package:hiiko/models/region_status.dart';
 
 void main() {
   group('RegionCatalogEntry.fromJson', () {

@@ -4,6 +4,7 @@
         type TrailReportCategory,
     } from "#lib/live/live_client.ts";
     import { verifyAndStripReportPhoto } from "#lib/live/exif_photo_verifier.ts";
+    import { _ } from "svelte-i18n";
 
     interface Props {
         open?: boolean;
@@ -61,6 +62,7 @@
         shepherd_dogs: "Câini",
         fallen_tree_terrain: "Obstacol",
         ice_mud: "Gheață / Noroi",
+        snow: "Zăpadă",
         deer: "Faună",
         spring: "Izvor",
         viewpoint: "Belvedere",
@@ -122,7 +124,7 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-4 gap-2 mb-3">
+            <div class="grid grid-cols-3 gap-2 mb-3">
                 {#each REPORT_CATEGORIES as item (item.category)}
                     {@const isDeer = item.category === "deer"}
                     <button
@@ -140,7 +142,9 @@
                             {item.emoji}
                         </span>
                         <span class="text-[11px] font-bold text-content leading-tight">
-                            {SHORT_LABELS_RO[item.category] ?? item.labelRo}
+                            {item.category === "snow"
+                                ? $_("report.snow")
+                                : (SHORT_LABELS_RO[item.category] ?? item.labelRo)}
                         </span>
                     </button>
                 {/each}

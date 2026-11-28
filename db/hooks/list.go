@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"pocketbase/federation"
 	"pocketbase/util"
 	"time"
@@ -24,7 +23,7 @@ func CreateListHandler(client meilisearch.ServiceManager) func(e *core.RecordEve
 		}
 
 		// add local iri
-		origin := os.Getenv("ORIGIN")
+		origin := util.Origin()
 		if origin == "" {
 			return fmt.Errorf("ORIGIN not set")
 		}

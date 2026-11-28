@@ -11,7 +11,7 @@ import { CURVATURE_REFRACTION_COEFF } from "./ridge_sunset_calculator";
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 const EYE_HEIGHT_M = 1.7;
-const PEAKS_CACHE_NAME = "wanderer-peaks-v1";
+const PEAKS_CACHE_NAME = "hiiko-peaks-v1";
 const ROMANIA_PEAKS_URL = "/data/romania_peaks_v1.json";
 
 export interface PeakEntryDto {

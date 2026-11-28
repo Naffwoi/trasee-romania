@@ -1,7 +1,7 @@
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:wanderer/models/converter/fa_icon_data_converter.dart';
-import 'package:wanderer/models/record.dart';
+import 'package:hiiko/models/converter/fa_icon_data_converter.dart';
+import 'package:hiiko/models/record.dart';
 
 part 'waypoint.freezed.dart';
 part 'waypoint.g.dart';

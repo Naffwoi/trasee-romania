@@ -1,15 +1,33 @@
 import type { DemTileGrid } from "#lib/navigation/dem_tile_grid.ts";
+import {
+	bearingDegrees,
+	cardinalDirection,
+	EARTH_RADIUS_M,
+	haversineMeters,
+} from "#lib/navigation/geo_math.ts";
 
-const R_EARTH_M = 6_371_000.0;
+const R_EARTH_M = EARTH_RADIUS_M;
 const R_EFF_4_3_M = (4.0 / 3.0) * R_EARTH_M;
 const GSM_WAVELENGTH_M = 0.353;
 const USER_HAND_ANTENNA_M = 1.7;
 const MAX_TOWER_SEARCH_M = 30_000.0;
 const MAX_SAFE_SLOPE_RATIO = 0.7;
-const EMERGENCY_CACHE_NAME = "wanderer-emergency-v1";
+const EMERGENCY_CACHE_NAME = "hiiko-emergency-v1";
 const EMERGENCY_DATA_URL = "/data/romania_emergency_112.json";
 
-export type GsmLosClass = "clear_los" | "grazing_los" | "diffracted" | "blocked";
+export type GsmLosClass =
+	| "clear_los"
+	| "grazing_los"
+	| "diffracted"
+	| "blocked"
+	/** Not enough DEM terrain samples along the ray to say anything about LOS. */
+	| "terrain_unknown";
+
+/** Minimum share of ray samples that must have DEM data to trust a LOS verdict. */
+const MIN_TERRAIN_COVERAGE = 0.25;
+
+export const TERRAIN_UNKNOWN_INSTRUCTION_RO =
+	"Nu știm sigur — urcă pe un loc deschis (creastă, șa, poiană) și încearcă 112. Relieful nu este disponibil pentru zona ta.";
 
 export interface CellTowerEntry {
 	lat: number;
@@ -37,7 +55,7 @@ export interface TowerLosEvaluation {
 }
 
 export interface GsmSignalRecommendation {
-	status: "already_los" | "climb_recommended" | "no_los_within_400m";
+	status: "already_los" | "climb_recommended" | "no_los_within_400m" | "terrain_unknown";
 	targetLat: number;
 	targetLon: number;
 	walkDistanceM: number;
@@ -58,26 +76,15 @@ function toRad(d: number): number {
 }
 
 function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
-	const dLat = toRad(lat2 - lat1);
-	const dLon = toRad(lon2 - lon1);
-	const a =
-		Math.sin(dLat / 2) ** 2 +
-		Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-	return 2 * R_EARTH_M * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+	return haversineMeters(lat1, lon1, lat2, lon2);
 }
 
 function bearingDeg(lat1: number, lon1: number, lat2: number, lon2: number): number {
-	const p1 = toRad(lat1);
-	const p2 = toRad(lat2);
-	const dl = toRad(lon2 - lon1);
-	const y = Math.sin(dl) * Math.cos(p2);
-	const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
-	return (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
+	return bearingDegrees(lat1, lon1, lat2, lon2);
 }
 
 function cardinal8Ro(deg: number): string {
-	const dirs = ["N", "NE", "E", "SE", "S", "SV", "V", "NV"];
-	return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+	return cardinalDirection(deg, "ro");
 }
 
 function destinationPoint(
@@ -275,14 +282,18 @@ export function evaluateTowerLos(
 	let minClearanceM = Infinity;
 	let minFresnelMarginM = Infinity;
 	let maxNu = -Infinity;
+	let totalSteps = 0;
+	let evaluatedSamples = 0;
 
 	let d = 40.0;
 	while (d < D - 30.0) {
+		totalSteps++;
 		const t = d / D;
 		const sLat = userLat + (tower.lat - userLat) * t;
 		const sLon = userLon + (tower.lon - userLon) * t;
 		const zTer = dem.sampleElevation(sLat, sLon);
 		if (zTer !== null && Number.isFinite(zTer)) {
+			evaluatedSamples++;
 			const earthBulge = (d * (D - d)) / (2.0 * R_EFF_4_3_M);
 			const hRay = h0 + t * (hT - h0) - earthBulge;
 			const clearance = hRay - zTer;
@@ -306,6 +317,13 @@ export function evaluateTowerLos(
 			}
 		}
 		d += d < 4_000.0 ? 40.0 : 120.0;
+	}
+
+	if (
+		totalSteps > 0 &&
+		(evaluatedSamples === 0 || evaluatedSamples / totalSteps < MIN_TERRAIN_COVERAGE)
+	) {
+		return { losClass: "terrain_unknown", distanceM: D, bearingDeg: az, minClearanceM: 0, maxNu: 0 };
 	}
 
 	if (minFresnelMarginM >= 0) {
@@ -359,7 +377,33 @@ export function findBestGsm112SignalSpot(params: {
 }): GsmSignalRecommendation {
 	const { lat, lon, dem, index } = params;
 	const towers = index.findTowersWithin(lat, lon, MAX_TOWER_SEARCH_M).slice(0, 12);
-	const userEle = dem.sampleElevation(lat, lon) ?? 1200;
+	const rawUserEle = dem.sampleElevation(lat, lon);
+	const userEleKnown = rawUserEle !== null && Number.isFinite(rawUserEle);
+	const userEle = userEleKnown ? rawUserEle : 1200;
+
+	const terrainUnknownResult = (): GsmSignalRecommendation => {
+		const nearest = towers[0];
+		const az = bearingDeg(lat, lon, nearest.lat, nearest.lon);
+		const dir = cardinal8Ro(az);
+		return {
+			status: "terrain_unknown",
+			targetLat: lat,
+			targetLon: lon,
+			walkDistanceM: 0,
+			ascentM: 0,
+			estimatedWalkMinutes: 0,
+			bearingDeg: az,
+			cardinalRo: dir,
+			onTrail: false,
+			reachableTowerCount: 0,
+			nearestTowerDistanceKm: Number(
+				(haversineM(lat, lon, nearest.lat, nearest.lon) / 1000).toFixed(1),
+			),
+			nearestTowerBearingRo: dir,
+			losQuality: "terrain_unknown",
+			instructionRo: TERRAIN_UNKNOWN_INSTRUCTION_RO,
+		};
+	};
 
 	if (towers.length === 0) {
 		return {
@@ -383,11 +427,13 @@ export function findBestGsm112SignalSpot(params: {
 
 	const evalSpot = (sLat: number, sLon: number, sEle: number) => {
 		let losCount = 0;
+		let unknownCount = 0;
 		let bestClass: GsmLosClass = "blocked";
 		let nearestDistM = Infinity;
 		let nearestAz = 0;
 		for (const t of towers) {
 			const res = evaluateTowerLos(sLat, sLon, sEle, t, dem);
+			if (res.losClass === "terrain_unknown") unknownCount++;
 			if (res.losClass === "clear_los" || res.losClass === "grazing_los") {
 				losCount++;
 				if (res.losClass === "clear_los" || bestClass !== "clear_los") {
@@ -399,8 +445,13 @@ export function findBestGsm112SignalSpot(params: {
 				}
 			}
 		}
-		return { losCount, bestClass, nearestDistM, nearestAz };
+		return { losCount, unknownCount, bestClass, nearestDistM, nearestAz };
 	};
+
+	if (!userEleKnown) {
+		// Without terrain under the user we cannot say anything honest about LOS.
+		return terrainUnknownResult();
+	}
 
 	const here = evalSpot(lat, lon, userEle);
 	if (here.losCount > 0) {
@@ -422,6 +473,11 @@ export function findBestGsm112SignalSpot(params: {
 			losQuality: here.bestClass,
 			instructionRo: `Ai deja linie vizuală spre ${here.losCount === 1 ? "un releu GSM" : `${here.losCount} relee GSM`} (cel mai apropiat la ${km} km ${dir}). Ridică telefonul și sună la 112.`,
 		};
+	}
+
+	if (here.unknownCount === towers.length) {
+		// No tower could be evaluated at all (DEM has no data along any ray).
+		return terrainUnknownResult();
 	}
 
 	interface Candidate {

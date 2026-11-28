@@ -6,13 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:maplibre/maplibre.dart' show LngLatBounds;
 import 'package:path_provider/path_provider.dart';
 import 'package:pmtiles/pmtiles.dart';
-import 'package:wanderer/entities/downloaded_tile_package_entity.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/services/resumable_archive_downloader.dart';
-import 'package:wanderer/util/region/disk_space.dart';
-import 'package:wanderer/util/region/file_path.dart';
+import 'package:hiiko/entities/downloaded_tile_package_entity.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/services/resumable_archive_downloader.dart';
+import 'package:hiiko/util/region/disk_space.dart';
+import 'package:hiiko/util/region/file_path.dart';
 
 /// Pure axis-aligned rectangle-overlap test between a region's bbox and a
 /// query [LngLatBounds]. There is no `intersects()` helper on this
@@ -20,7 +20,6 @@ import 'package:wanderer/util/region/file_path.dart';
 /// four bbox doubles as the negated-disjoint form: two rectangles overlap
 /// unless one is entirely to one side of the other. Uses strict `</`/`>`
 /// (not `<=`/`>=`) so an edge-touching pair still counts as overlapping.
-@visibleForTesting
 bool bboxOverlaps({
   required double minLon,
   required double minLat,
@@ -137,6 +136,51 @@ RegionEntity? resolveRegionForTile(
   return candidates.first;
 }
 
+/// Returns `true` when [region] has a local vector download whose version is
+/// older than the catalog's current `ready` version.
+bool isRegionOutdated(RegionEntity region) {
+  if (region.status == RegionStatus.updateAvailable) return true;
+  if (region.vectorPackage.target == null &&
+      region.lastDownloadedVersion != null &&
+      region.version != null &&
+      region.catalogStatus == CatalogStatus.ready) {
+    return _isNewerRegionVersion(region.version!, region.lastDownloadedVersion!);
+  }
+  return false;
+}
+
+bool _isNewerRegionVersion(String candidate, String current) {
+  if (candidate == current) return false;
+  final candidateParts = candidate.split(RegExp(r'[^0-9]+')).where((s) => s.isNotEmpty).toList();
+  final currentParts = current.split(RegExp(r'[^0-9]+')).where((s) => s.isNotEmpty).toList();
+  if (candidateParts.isNotEmpty && candidateParts.length == currentParts.length) {
+    for (var i = 0; i < candidateParts.length; i++) {
+      final a = int.tryParse(candidateParts[i]);
+      final b = int.tryParse(currentParts[i]);
+      if (a != null && b != null && a != b) {
+        return a > b;
+      }
+    }
+  }
+  return candidate.compareTo(current) > 0;
+}
+
+/// Pure filter returning every region in [regions] with an available update.
+List<RegionEntity> findOutdatedRegions(Iterable<RegionEntity> regions) =>
+    regions.where(isRegionOutdated).toList(growable: false);
+
+/// Pure total estimated vector download bytes for all outdated [regions].
+int estimateOutdatedRegionsBytes(
+  Iterable<RegionEntity> regions, {
+  int fallbackBytesPerRegion = 28 * 1024 * 1024,
+}) {
+  var total = 0;
+  for (final region in findOutdatedRegions(regions)) {
+    total += region.vectorSize ?? fallbackBytesPerRegion;
+  }
+  return total;
+}
+
 /// Owns the region tile-repository download lifecycle: a fresh (never
 /// resumed) `.part` download for a region's
 /// vector and (independently) DEM archives, a disk-space pre-check before
@@ -160,6 +204,12 @@ RegionEntity? resolveRegionForTile(
 class TileRepositoryManager {
   final Store _store;
   final Dio _api;
+  @visibleForTesting
+  final Future<void> Function(
+    String regionPath, {
+    void Function(int received, int total)? onProgress,
+  })?
+  vectorDownloadOverride;
 
   /// One `CancelToken` per active (region, package-kind) download, keyed
   /// `'<regionPath>:vector'` / `'<regionPath>:dem'` so vector and DEM
@@ -167,106 +217,89 @@ class TileRepositoryManager {
   /// each other's token.
   final Map<String, CancelToken> _activeCancelTokens = {};
 
-  TileRepositoryManager(this._store, this._api);
+  /// Optional hook invoked whenever a region archive is written or deleted so
+  /// `TileProxyServer.invalidateRegion` can evict stale open handles (`MAP-08`).
+  final FutureOr<void> Function(String? filePath)? onArchiveChanged;
+
+  TileRepositoryManager(
+    this._store,
+    this._api, {
+    @visibleForTesting this.vectorDownloadOverride,
+    this.onArchiveChanged,
+  });
+
+  /// Returns the subset of [regions] whose local vector archive is outdated.
+  List<RegionEntity> outdatedRegions(List<RegionEntity> regions) =>
+      findOutdatedRegions(regions);
+
+  /// Updates every outdated region in [regions] (or all persisted regions in the
+  /// store when omitted), reusing [startVectorDownload] (or [downloadVector] /
+  /// [vectorDownloadOverride] when supplied). Returns the updated region paths.
+  Future<List<String>> updateAllOutdatedRegions({
+    List<RegionEntity>? regions,
+    Future<void> Function(String regionPath)? downloadVector,
+    void Function(int completed, int total, String regionPath)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    final candidates = regions ?? _store.box<RegionEntity>().getAll();
+    final outdated = outdatedRegions(candidates);
+    if (outdated.isEmpty) return const <String>[];
+
+    final runner =
+        downloadVector ??
+        vectorDownloadOverride ??
+        (String path) =>
+            startVectorDownload(path, cancelToken: cancelToken);
+
+    final updatedPaths = <String>[];
+    for (final region in outdated) {
+      if (cancelToken?.isCancelled ?? false) break;
+      if (downloadVector == null &&
+          vectorDownloadOverride == null &&
+          region.vectorUrl == null) {
+        continue;
+      }
+      await runner(region.path);
+      updatedPaths.add(region.path);
+      onProgress?.call(updatedPaths.length, outdated.length, region.path);
+    }
+    return updatedPaths;
+  }
+
+  /// Returns `true` when [regionPath] currently has an active, non-cancelled
+  /// vector archive download in flight.
+  bool isVectorDownloading(String regionPath) {
+    final path = assertValidRegionPath(regionPath);
+    final existing = _activeCancelTokens['$path:vector'];
+    return existing != null && !existing.isCancelled;
+  }
+
+  /// Returns `true` when [regionPath] currently has an active, non-cancelled
+  /// DEM archive download in flight.
+  bool isDemDownloading(String regionPath) {
+    final path = assertValidRegionPath(regionPath);
+    final existing = _activeCancelTokens['$path:dem'];
+    return existing != null && !existing.isCancelled;
+  }
 
   /// Starts a fresh vector archive download for [regionPath]. Refuses to
   /// write any bytes — marking the vector package `error` instead — when
   /// disk space is tight.
+  ///
+  /// Idempotent in-flight guard: if a non-cancelled vector download for
+  /// [regionPath] is already active (whether started via `TileRepositoryStatus`
+  /// or `MassifOfflinePackService`), returns immediately without clobbering
+  /// the in-progress `.part` file.
   Future<void> startVectorDownload(
     String regionPath, {
     void Function(int received, int total)? onProgress,
-  }) async {
-    final path = assertValidRegionPath(regionPath);
-    final region = _regionByPath(path);
-    if (region == null) {
-      throw StateError('Unknown region: $path');
-    }
-    if (region.vectorUrl == null) {
-      throw StateError('Region $path has no vector archive available yet');
-    }
-
-    final root = (await getApplicationDocumentsDirectory()).path;
-    final finalPath = regionVectorPath(root, path);
-    final partPath = '$finalPath.part';
-
-    final free = await freeDiskSpaceBytes(regionStorageDir(root, path));
-    if (!hasEnoughSpace(
-      freeBytes: free,
-      declaredSizeBytes: region.vectorSize ?? 0,
-    )) {
-      final package = _getOrCreatePackage(region, dem: false);
-      _updatePackageStatus(package, status: PackageStatus.error);
-      return;
-    }
-
-    final package = _getOrCreatePackage(region, dem: false);
-    _updatePackageStatus(package, status: PackageStatus.downloading);
-
-    Directory(regionStorageDir(root, path)).createSync(recursive: true);
-
-    final tokenKey = '$path:vector';
-    final token = CancelToken();
-    _activeCancelTokens[tokenKey] = token;
-
-    final partFile = File(partPath);
-
-    try {
-      await _download(
-        requestPath: _requestPathFor(region.path, dem: false),
-        partPath: partPath,
-        cancelToken: token,
-        onProgress: onProgress,
-      );
-
-      if (!await _isValidPmTiles(partPath)) {
-        deleteArchivePartAndEtag(partPath);
-        _updatePackageStatus(package, status: PackageStatus.error);
-        return;
-      }
-
-      partFile.renameSync(finalPath);
-      _updatePackageStatus(
-        package,
-        status: PackageStatus.downloaded,
-        localFilePath: finalPath,
-        sizeBytesOnDisk: File(finalPath).lengthSync(),
-        downloadedAtUtc: DateTime.now().toUtc(),
-      );
-
-      // Re-fetch the current row inside the write
-      // transaction instead of writing this function's stale entry-time
-      // `region` snapshot. `startDemDownload` may have concurrently linked
-      // `demPackage` on the real row since this function's own snapshot was
-      // taken (vector's archive is the slower download, so its completion
-      // -- and this write -- reliably lands after DEM's early link write).
-      // Writing only `lastDownloadedVersion` onto the FRESH row means that
-      // sibling FK is carried through, never clobbered back to unset.
-      _store.runInTransaction(TxMode.write, () {
-        final freshRegion = _regionByPath(path);
-        if (freshRegion != null) {
-          freshRegion.lastDownloadedVersion = freshRegion.version;
-          _store.box<RegionEntity>().put(freshRegion);
-        }
-      });
-    } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) {
-        deleteArchivePartAndEtag(partPath);
-      }
-      _updatePackageStatus(
-        package,
-        status: CancelToken.isCancel(e)
-            ? PackageStatus.notDownloaded
-            : PackageStatus.error,
-      );
-    } finally {
-      // Only remove OUR token — a cancel-then-redownload may have already
-      // replaced this key with the new download's token, which must stay
-      // cancellable.
-      if (identical(_activeCancelTokens[tokenKey], token)) {
-        _activeCancelTokens.remove(tokenKey);
-      }
-    }
-  }
+    CancelToken? cancelToken,
+  }) => _startArchiveDownload(
+    regionPath,
+    dem: false,
+    onProgress: onProgress,
+    cancelToken: cancelToken,
+  );
 
   /// Identical to [startVectorDownload] but keyed off the region's DEM
   /// archive (`demUrl`/`demSize`/`demPackage`). Never touches
@@ -276,74 +309,129 @@ class TileRepositoryManager {
   Future<void> startDemDownload(
     String regionPath, {
     void Function(int received, int total)? onProgress,
+    CancelToken? cancelToken,
+  }) => _startArchiveDownload(
+    regionPath,
+    dem: true,
+    onProgress: onProgress,
+    cancelToken: cancelToken,
+  );
+
+  Future<void> _startArchiveDownload(
+    String regionPath, {
+    required bool dem,
+    void Function(int received, int total)? onProgress,
+    CancelToken? cancelToken,
   }) async {
     final path = assertValidRegionPath(regionPath);
+    if (cancelToken?.isCancelled ?? false) return;
+
+    final tokenKey = dem ? '$path:dem' : '$path:vector';
+    final existingToken = _activeCancelTokens[tokenKey];
+    if (existingToken != null && !existingToken.isCancelled) {
+      return;
+    }
+
     final region = _regionByPath(path);
     if (region == null) {
       throw StateError('Unknown region: $path');
     }
-    if (region.demUrl == null) {
-      throw StateError('Region $path has no DEM archive available yet');
+    final archiveUrl = dem ? region.demUrl : region.vectorUrl;
+    if (archiveUrl == null) {
+      throw StateError(
+        'Region $path has no ${dem ? 'DEM' : 'vector'} archive available yet',
+      );
     }
 
-    final root = (await getApplicationDocumentsDirectory()).path;
-    final finalPath = regionDemPath(root, path);
-    final partPath = '$finalPath.part';
-
-    final free = await freeDiskSpaceBytes(regionStorageDir(root, path));
-    if (!hasEnoughSpace(
-      freeBytes: free,
-      declaredSizeBytes: region.demSize ?? 0,
-    )) {
-      final package = _getOrCreatePackage(region, dem: true);
-      _updatePackageStatus(package, status: PackageStatus.error);
-      return;
-    }
-
-    final package = _getOrCreatePackage(region, dem: true);
-    _updatePackageStatus(package, status: PackageStatus.downloading);
-
-    Directory(regionStorageDir(root, path)).createSync(recursive: true);
-
-    final tokenKey = '$path:dem';
     final token = CancelToken();
+    if (cancelToken != null) {
+      unawaited(
+        cancelToken.whenCancel.then((err) {
+          if (!token.isCancelled) {
+            token.cancel(err.error ?? 'cancelled');
+          }
+        }),
+      );
+    }
     _activeCancelTokens[tokenKey] = token;
 
-    final partFile = File(partPath);
-
     try {
-      await _download(
-        requestPath: _requestPathFor(region.path, dem: true),
-        partPath: partPath,
-        cancelToken: token,
-        onProgress: onProgress,
-      );
+      final root = (await getApplicationDocumentsDirectory()).path;
+      if (token.isCancelled) return;
+      final finalPath = dem
+          ? regionDemPath(root, path)
+          : regionVectorPath(root, path);
+      final partPath = '$finalPath.part';
 
-      if (!await _isValidPmTiles(partPath)) {
-        deleteArchivePartAndEtag(partPath);
+      final free = await freeDiskSpaceBytes(regionStorageDir(root, path));
+      if (token.isCancelled) return;
+      if (!hasEnoughSpace(
+        freeBytes: free,
+        declaredSizeBytes: (dem ? region.demSize : region.vectorSize) ?? 0,
+      )) {
+        final package = _getOrCreatePackage(region, dem: dem);
         _updatePackageStatus(package, status: PackageStatus.error);
         return;
       }
 
-      partFile.renameSync(finalPath);
-      _updatePackageStatus(
-        package,
-        status: PackageStatus.downloaded,
-        localFilePath: finalPath,
-        sizeBytesOnDisk: File(finalPath).lengthSync(),
-        downloadedAtUtc: DateTime.now().toUtc(),
-      );
-    } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) {
-        deleteArchivePartAndEtag(partPath);
+      final package = _getOrCreatePackage(region, dem: dem);
+      _updatePackageStatus(package, status: PackageStatus.downloading);
+
+      Directory(regionStorageDir(root, path)).createSync(recursive: true);
+
+      final partFile = File(partPath);
+
+      try {
+        await _download(
+          requestPath: _requestPathFor(region.path, dem: dem),
+          partPath: partPath,
+          cancelToken: token,
+          onProgress: onProgress,
+        );
+
+        if (!await _isValidPmTiles(partPath)) {
+          deleteArchivePartAndEtag(partPath);
+          _updatePackageStatus(package, status: PackageStatus.error);
+          return;
+        }
+
+        partFile.renameSync(finalPath);
+        await onArchiveChanged?.call(finalPath);
+        _updatePackageStatus(
+          package,
+          status: PackageStatus.downloaded,
+          localFilePath: finalPath,
+          sizeBytesOnDisk: File(finalPath).lengthSync(),
+          downloadedAtUtc: DateTime.now().toUtc(),
+        );
+
+        if (!dem) {
+          // Re-fetch the current row inside the write transaction instead of
+          // writing this function's stale entry-time `region` snapshot so a
+          // concurrently-linked `demPackage` FK is carried through.
+          _store.runInTransaction(TxMode.write, () {
+            final freshRegion = _regionByPath(path);
+            if (freshRegion != null) {
+              freshRegion.lastDownloadedVersion = freshRegion.version;
+              _store.box<RegionEntity>().put(freshRegion);
+            }
+          });
+        }
+      } on DioException catch (e) {
+        if (CancelToken.isCancel(e)) {
+          deleteArchivePartAndEtag(partPath);
+        }
+        _updatePackageStatus(
+          package,
+          status: CancelToken.isCancel(e)
+              ? PackageStatus.notDownloaded
+              : PackageStatus.error,
+        );
       }
-      _updatePackageStatus(
-        package,
-        status: CancelToken.isCancel(e)
-            ? PackageStatus.notDownloaded
-            : PackageStatus.error,
-      );
     } finally {
+      // Only remove OUR token — a cancel-then-redownload may have already
+      // replaced this key with the new download's token, which must stay
+      // cancellable.
       if (identical(_activeCancelTokens[tokenKey], token)) {
         _activeCancelTokens.remove(tokenKey);
       }
@@ -417,6 +505,7 @@ class TileRepositoryManager {
       regionVectorPath(root, path),
       regionDemPath(root, path),
     ]) {
+      await onArchiveChanged?.call(finalPath);
       for (final candidate in [
         finalPath,
         '$finalPath.part',
@@ -464,6 +553,7 @@ class TileRepositoryManager {
     // Best-effort, outside the transaction: a missing file is never fatal.
     final root = (await getApplicationDocumentsDirectory()).path;
     final finalPath = regionDemPath(root, path);
+    await onArchiveChanged?.call(finalPath);
     for (final candidate in [
       finalPath,
       '$finalPath.part',

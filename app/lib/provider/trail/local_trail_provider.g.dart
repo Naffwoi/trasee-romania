@@ -115,7 +115,7 @@ final class LocalTrailProvider
   }
 }
 
-String _$localTrailHash() => r'24b9ef25f4746748d51e6f0fe83c10d3e4e4b135';
+String _$localTrailHash() => r'0ae48807bacef6ac0f68a1b33000b1ffa12a1da6';
 
 /// The not-yet-uploaded trail identified by [localId], or null when no
 /// such row belongs to the signed-in account (or its cached GPX no
@@ -260,7 +260,7 @@ final class OwnLiveCaptureProvider extends $FunctionalProvider<bool, bool, bool>
   }
 }
 
-String _$ownLiveCaptureHash() => r'031de3045552e1a668e534cb9572a51322b1ee46';
+String _$ownLiveCaptureHash() => r'43fa0c3d01cce52223e73eacc5c770cedb63f359';
 
 /// Whether [localId] identifies a live, not-yet-uploaded capture owned by
 /// the signed-in account.

@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/util/region/disk_usage.dart';
-import 'package:wanderer/util/region/file_path.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/util/region/disk_usage.dart';
+import 'package:hiiko/util/region/file_path.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for region_disk_usage_util's regionDiskUsageBytes, which must read

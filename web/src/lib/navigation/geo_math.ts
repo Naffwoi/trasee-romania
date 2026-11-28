@@ -271,7 +271,7 @@ function fillMissingElevations(rawEles: (number | undefined)[]): number[] {
 	return filled;
 }
 
-function smoothFivePoint(values: readonly number[]): number[] {
+export function smoothFivePoint(values: ArrayLike<number>): number[] {
 	const n = values.length;
 	const out = new Array<number>(n);
 	for (let i = 0; i < n; i++) {
@@ -286,24 +286,39 @@ function smoothFivePoint(values: readonly number[]): number[] {
 	return out;
 }
 
-function computeSmoothedGrades(distances: readonly number[], elevations: readonly number[]): number[] {
+export interface SmoothedGradeOptions {
+	chordM?: number;
+	minRunM?: number;
+	clampPct?: number;
+}
+
+export function computeSmoothedGrades(
+	distances: ArrayLike<number>,
+	elevations: ArrayLike<number>,
+	options?: SmoothedGradeOptions,
+): number[] {
+	const chordM = options?.chordM ?? 15;
+	const minRunM = options?.minRunM ?? 0.5;
+	const clampPct = options?.clampPct ?? 100;
 	const n = distances.length;
 	const grades = new Array<number>(n).fill(0);
 	if (n < 2) return grades;
 
 	for (let i = 0; i < n; i++) {
 		let lo = i;
-		while (lo > 0 && distances[i] - distances[lo] < 15) {
+		while (lo > 0 && distances[i] - distances[lo] < chordM) {
 			lo--;
 		}
 		let hi = i;
-		while (hi < n - 1 && distances[hi] - distances[i] < 15) {
+		while (hi < n - 1 && distances[hi] - distances[i] < chordM) {
 			hi++;
 		}
 		const run = distances[hi] - distances[lo];
-		if (run > 0.5) {
+		if (run > minRunM) {
 			const rawGrade = ((elevations[hi] - elevations[lo]) / run) * 100;
-			grades[i] = Math.min(100, Math.max(-100, rawGrade));
+			grades[i] = Number.isFinite(clampPct)
+				? Math.min(clampPct, Math.max(-clampPct, rawGrade))
+				: rawGrade;
 		}
 	}
 	return grades;

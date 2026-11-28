@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/provider/auth_methods_provider.dart';
+import 'package:hiiko/provider/auth_methods_provider.dart';
 
 void main() {
   test('reads signupDisabled and the OAuth providers', () {

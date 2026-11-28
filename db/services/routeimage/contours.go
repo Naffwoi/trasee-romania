@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// A still frame of the contour canvas behind the docs hero
-// (docs/src/pages/index.astro, "Hero topo contour background").
+// Still-frame topographic contour-field constants, matching the app's welcome
+// screen canvas.
 const (
 	contourLevels    = 24
 	contourNoise     = 0.0028

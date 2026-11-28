@@ -38,7 +38,7 @@ class MapApp {
 ///
 /// URL formats follow the `map_launcher` package's field-tested table
 /// (https://github.com/mattermoran/map_launcher). Walking is requested where
-/// the app supports a travel mode, since Wanderer destinations are trailheads.
+/// the app supports a travel mode, since hiiko destinations are trailheads.
 /// Apple Maps is last because it is the only entry that is always installed.
 const List<MapApp> iosMapApps = [
   MapApp(

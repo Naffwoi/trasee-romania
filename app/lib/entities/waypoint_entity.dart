@@ -1,9 +1,9 @@
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/theme/icons.dart';
-import 'package:wanderer/util/local/id.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/theme/icons.dart';
+import 'package:hiiko/util/local/id.dart';
 
 @Entity()
 class WaypointEntity {
@@ -29,6 +29,10 @@ class WaypointEntity {
   /// waypoint gains a real server id and its persisted `id` column changes.
   String? localKey;
 
+  /// Client-minted PocketBase-shaped id (`[a-z0-9]{15}`) persisted before the
+  /// first create attempt so retries are idempotent against `409 already_exists`.
+  String? pendingServerId;
+
   @Property(type: PropertyType.dateUtc)
   DateTime created;
   @Property(type: PropertyType.dateUtc)
@@ -50,6 +54,7 @@ class WaypointEntity {
     this.photos = const [],
     this.localPhotos = const [],
     this.localKey,
+    this.pendingServerId,
   });
 
   factory WaypointEntity.fromModel(Waypoint w) {

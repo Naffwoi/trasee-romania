@@ -4,8 +4,9 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/geo/polyline.dart';
-import 'package:wanderer/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/format.dart';
+import 'package:hiiko/util/geo/polyline.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart';
 
 enum OffTrailMode { minClimb, shortestSafe }
 
@@ -62,6 +63,26 @@ class OffTrailRerouteResult {
 }
 
 typedef ElevationSampler = double? Function(double lat, double lon);
+
+/// Outcome of [OffTrailRouter.computeValhallaRouteToPoint].
+enum ValhallaRouteStatus { ok, offline, none }
+
+class ValhallaRouteToPoint {
+  const ValhallaRouteToPoint(
+    this.status, {
+    this.points = const <NavTrackPoint>[],
+    this.valhallaSeconds,
+  });
+
+  final ValhallaRouteStatus status;
+
+  /// Route from the user to the target with elevation, cumulative distance
+  /// (starting at 0) and grade. Empty unless [status] is ok.
+  final List<NavTrackPoint> points;
+
+  /// Valhalla's own `trip.summary.time`, informational only.
+  final int? valhallaSeconds;
+}
 
 class _RejoinCandidate {
   const _RejoinCandidate({
@@ -172,6 +193,9 @@ class OffTrailRouter {
   static const double cliffSlopeRatioThreshold = 0.75;
   static const double _steepSlopeRatioThreshold = 0.50;
   static const double _obstacleHaloMeters = 8.0;
+
+  /// G3 C5: a cell crossed by a mapped path costs this fraction of open ground.
+  static const double pathCostFactor = 0.35;
   static const int _maxGridDim = 180;
 
   static const List<(int dc, int dr)> _neighbors16 = [
@@ -203,6 +227,7 @@ class OffTrailRouter {
     String localeCode = 'ro',
     bool isCycling = false,
     List<List<Geographic>> obstacles = const [],
+    List<List<Geographic>> preferredPaths = const [],
     EtaCalculator? precomputedEta,
     bool Function()? isCancelled,
   }) {
@@ -257,9 +282,8 @@ class OffTrailRouter {
       }
     }
 
-    final nearestCrossM = SphericalGreatCircle(
-      userPos,
-    ).distanceTo(Geographic(lat: nearestLat, lon: nearestLon));
+    final nearestCrossM = SphericalGreatCircle(userPos)
+        .distanceTo(Geographic(lat: nearestLat, lon: nearestLon));
     if (!nearestCrossM.isFinite || nearestCrossM > farPreviewThresholdMeters) {
       return null;
     }
@@ -484,6 +508,54 @@ class OffTrailRouter {
       }
     }
 
+    // Optional preferred paths (mapped footpaths/tracks, offline only): cells a
+    // path crosses cost [pathCostFactor] of open ground.
+    Uint8List? pathMask;
+    if (preferredPaths.isNotEmpty) {
+      final mask = Uint8List(totalCells);
+      var anyPathCell = false;
+      final rasterStep = cellSize * 0.5;
+      for (final line in preferredPaths) {
+        for (var i = 0; i + 1 < line.length; i++) {
+          final a = line[i];
+          final b = line[i + 1];
+          if (!a.lat.isFinite ||
+              !a.lon.isFinite ||
+              !b.lat.isFinite ||
+              !b.lon.isFinite)
+            continue;
+          final ax = toX(a.lon);
+          final ay = toY(a.lat);
+          final bx = toX(b.lon);
+          final by = toY(b.lat);
+          if (math.max(ax, bx) < minX ||
+              math.min(ax, bx) > maxX ||
+              math.max(ay, by) < minY ||
+              math.min(ay, by) > maxY) {
+            continue;
+          }
+          final dx = bx - ax;
+          final dy = by - ay;
+          final n = math.max(
+            1,
+            (math.sqrt(dx * dx + dy * dy) / rasterStep).ceil(),
+          );
+          for (var k = 0; k <= n; k++) {
+            final x = ax + dx * k / n;
+            final y = ay + dy * k / n;
+            if (x < minX || x > maxX || y < minY || y > maxY) continue;
+            final idx = yToRow(y) * cols + xToCol(x);
+            if (blockedMask != null && blockedMask[idx] != 0) continue;
+            mask[idx] = 1;
+            anyPathCell = true;
+          }
+        }
+      }
+      if (anyPathCell) pathMask = mask;
+    }
+    bool onPathXY(double x, double y) =>
+        pathMask != null && pathMask[yToRow(y) * cols + xToCol(x)] != 0;
+
     // Cache cell elevations lazily.
     final eleGrid = Float64List(totalCells);
     for (var i = 0; i < totalCells; i++) {
@@ -522,10 +594,12 @@ class OffTrailRouter {
     }
 
     final maxOffTrailSpeedMs =
-        0.6 * (isCycling ? 32.0 : 7.5) / 3.6; // fastest possible Tobler off-trail
-    final minCostPerMeter = mode == OffTrailMode.minClimb
-        ? (1.0 / maxOffTrailSpeedMs)
-        : 1.0;
+        0.6 *
+        (isCycling ? 32.0 : 7.5) /
+        3.6; // fastest possible Tobler off-trail
+    final minCostPerMeter =
+        (mode == OffTrailMode.minClimb ? (1.0 / maxOffTrailSpeedMs) : 1.0) *
+        (pathMask != null ? pathCostFactor : 1.0);
 
     double heuristic(int col, int row) {
       final cx = colToX(col);
@@ -555,13 +629,16 @@ class OffTrailRouter {
                 ? 4.0
                 : 1.0);
 
-      // For knight moves, ensure the move does not tunnel across a 1-cell cliff
-      // or blocked obstacle cell.
+      // For knight and diagonal moves, ensure the move does not tunnel across
+      // a 1-cell cliff (or blocked obstacle cell for knight moves).
       final dc = c1 - c0;
       final dr = r1 - r0;
-      if (dc.abs() + dr.abs() == 3) {
-        final midC1 = c0 + (dc.abs() == 2 ? dc.sign : 0);
-        final midR1 = r0 + (dr.abs() == 2 ? dr.sign : 0);
+      final absDc = dc.abs();
+      final absDr = dr.abs();
+      final isKnight = absDc + absDr == 3;
+      if (isKnight) {
+        final midC1 = c0 + (absDc == 2 ? dc.sign : 0);
+        final midR1 = r0 + (absDr == 2 ? dr.sign : 0);
         final midC2 = c0 + dc.sign;
         final midR2 = r0 + dr.sign;
         if (blockedMask != null &&
@@ -569,23 +646,39 @@ class OffTrailRouter {
                 blockedMask[midR2 * cols + midC2] != 0)) {
           return double.infinity;
         }
+      }
+      if (hazardMult < 40.0 &&
+          distM > 0.0 &&
+          (isKnight || (absDc == 1 && absDr == 1))) {
         final halfDist = distM * 0.5;
-        final sMid1 = ((cellEle(midC1, midR1) - e0) / halfDist).abs();
-        final sMid2 = ((cellEle(midC2, midR2) - e0) / halfDist).abs();
+        final midEle = sampleWithFallback(
+          toLat(0.5 * (rowToY(r0) + rowToY(r1))),
+          toLon(0.5 * (colToX(c0) + colToX(c1))),
+        );
+        final sMid1 = ((midEle - e0) / halfDist).abs();
+        final sMid2 = ((e1 - midEle) / halfDist).abs();
         if (sMid1 > cliffSlopeRatioThreshold ||
             sMid2 > cliffSlopeRatioThreshold) {
           hazardMult = math.max(hazardMult, 40.0);
         }
       }
 
+      final pathFactor =
+          (pathMask != null &&
+              pathMask[r0 * cols + c0] != 0 &&
+              pathMask[r1 * cols + c1] != 0)
+          ? pathCostFactor
+          : 1.0;
       if (mode == OffTrailMode.minClimb) {
         final vMs = 0.6 * toblerSpeedKmh(s, isCycling: isCycling) / 3.6;
         final baseSec = distM / math.max(0.15, vMs);
         final climbPenalty = 6.5 * math.max(0.0, dEle);
         final steepDescPenalty = s < -0.20 ? 2.0 * dEle.abs() : 0.0;
-        return (baseSec + climbPenalty + steepDescPenalty) * hazardMult;
+        return (baseSec + climbPenalty + steepDescPenalty) *
+            hazardMult *
+            pathFactor;
       } else {
-        return (distM + 1.0 * math.max(0.0, dEle)) * hazardMult;
+        return (distM + 1.0 * math.max(0.0, dEle)) * hazardMult * pathFactor;
       }
     }
 
@@ -610,9 +703,7 @@ class OffTrailRouter {
 
     var popIterations = 0;
     while (!openHeap.isEmpty) {
-      if ((++popIterations & 63) == 0 &&
-          isCancelled != null &&
-          isCancelled()) {
+      if ((++popIterations & 63) == 0 && isCancelled != null && isCancelled()) {
         return null;
       }
       final curr = openHeap.pop();
@@ -691,6 +782,7 @@ class OffTrailRouter {
       mode: mode,
       eleAtXY: (x, y) => sampleWithFallback(toLat(y), toLon(x)),
       obstacles: projectedObstacles,
+      onPathXY: pathMask != null ? onPathXY : null,
     );
 
     if (smoothedCoords.length == 2) {
@@ -710,13 +802,17 @@ class OffTrailRouter {
       }
     }
 
-    final curvedCoords = _chaikinSmoothSafely(
-      smoothedCoords,
-      passes: 2,
-      stepM: math.max(6.0, cellSize * 0.4),
-      eleAtXY: (x, y) => sampleWithFallback(toLat(y), toLon(x)),
-      obstacles: projectedObstacles,
-    );
+    final followsPath =
+        pathMask != null && smoothedCoords.any((p) => onPathXY(p.x, p.y));
+    final curvedCoords = followsPath
+        ? smoothedCoords
+        : _chaikinSmoothSafely(
+            smoothedCoords,
+            passes: 2,
+            stepM: math.max(6.0, cellSize * 0.4),
+            eleAtXY: (x, y) => sampleWithFallback(toLat(y), toLon(x)),
+            obstacles: projectedObstacles,
+          );
 
     // Check whether the direct straight-line chord to the nearest trail point
     // hits a steep cliff hazard (> 36.8°) that the A* path steered around.
@@ -808,10 +904,7 @@ class OffTrailRouter {
       final costing = isCycling ? 'bicycle' : 'pedestrian';
       final useHills = mode == OffTrailMode.minClimb ? 0.15 : 0.75;
       final costingOptions = isCycling
-          ? <String, Object>{
-              'use_hills': useHills,
-              'bicycle_type': 'Mountain',
-            }
+          ? <String, Object>{'use_hills': useHills, 'bicycle_type': 'Mountain'}
           : <String, Object>{
               'use_hills': useHills,
               'walkway_factor': 0.85,
@@ -854,9 +947,8 @@ class OffTrailRouter {
       }
 
       final stitched = <Geographic>[];
-      final startGapM = SphericalGreatCircle(
-        userPos,
-      ).distanceTo(valhallaPts.first);
+      final startGapM = SphericalGreatCircle(userPos)
+          .distanceTo(valhallaPts.first);
       if (startGapM > 25.0) {
         final headConn = computeDirectRescueRoute(
           userPos: userPos,
@@ -881,9 +973,7 @@ class OffTrailRouter {
 
       stitched.addAll(valhallaPts);
 
-      final endGapM = SphericalGreatCircle(
-        valhallaPts.last,
-      ).distanceTo(target);
+      final endGapM = SphericalGreatCircle(valhallaPts.last).distanceTo(target);
       if (endGapM > 25.0) {
         final tailConn = computeDirectRescueRoute(
           userPos: valhallaPts.last,
@@ -1055,6 +1145,198 @@ class OffTrailRouter {
     }
   }
 
+  static const double _minPointSpacingM = 0.5;
+
+  /// Valhalla pedestrian/bicycle route on real paths from [userPos] to
+  /// [target] (G3 C2: the planned trail's end). Never throws.
+  static Future<ValhallaRouteToPoint> computeValhallaRouteToPoint({
+    required Dio? dio,
+    required Geographic userPos,
+    double? userEleM,
+    required Geographic target,
+    double? targetEleM,
+    required ElevationSampler sampler,
+    String localeCode = 'ro',
+    bool isCycling = false,
+    CancelToken? cancelToken,
+    Future<void> Function(List<Geographic> corridor)? prefetchElevation,
+  }) async {
+    const offline = ValhallaRouteToPoint(ValhallaRouteStatus.offline);
+    const none = ValhallaRouteToPoint(ValhallaRouteStatus.none);
+    if (dio == null) return offline;
+    final host = Uri.tryParse(dio.options.baseUrl)?.host ?? '';
+    if (host.isEmpty || host.contains('unconfigured')) return offline;
+    bool usable(Geographic g) =>
+        g.lat.isFinite &&
+        g.lon.isFinite &&
+        g.lat.abs() <= 85.05 &&
+        g.lon.abs() <= 180.0;
+    if (!usable(userPos) || !usable(target)) return none;
+
+    try {
+      final costing = isCycling ? 'bicycle' : 'pedestrian';
+      final costingOptions = isCycling
+          ? <String, Object>{'use_hills': 0.5, 'bicycle_type': 'Mountain'}
+          : <String, Object>{
+              'use_hills': 0.5,
+              'walkway_factor': 0.85,
+              'max_hiking_difficulty': 3,
+            };
+      final response = await dio.post<Object?>(
+        '/valhalla/route',
+        data: <String, Object?>{
+          'directions_type': 'none',
+          'language': localeCode.toLowerCase().startsWith('ro')
+              ? 'ro-RO'
+              : 'en-US',
+          'locations': <Map<String, double>>[
+            <String, double>{'lat': userPos.lat, 'lon': userPos.lon},
+            <String, double>{'lat': target.lat, 'lon': target.lon},
+          ],
+          'costing': costing,
+          'costing_options': <String, Object>{costing: costingOptions},
+        },
+        cancelToken: cancelToken,
+        options: Options(
+          sendTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 8),
+        ),
+      );
+
+      final body = _decodeResponseMap(response.data);
+      final trip = body['trip'];
+      final legs = trip is Map ? trip['legs'] : null;
+      if (legs is! List || legs.isEmpty) return none;
+      final geos = <Geographic>[];
+      for (final leg in legs) {
+        final shape = leg is Map ? leg['shape'] : null;
+        if (shape is! String || shape.isEmpty) continue;
+        final pts = PolylineUtil.decode(shape, precision: 6);
+        for (var i = 0; i < pts.length; i++) {
+          if (i == 0 && geos.isNotEmpty) {
+            final last = geos.last;
+            if (last.lat == pts[0].lat && last.lon == pts[0].lon) continue;
+          }
+          geos.add(pts[i]);
+        }
+      }
+      if (geos.length < 2) return none;
+      if (prefetchElevation != null) {
+        try {
+          await prefetchElevation(geos);
+        } catch (_) {
+          // Elevation falls back to the start/end interpolation.
+        }
+      }
+      final points = navPointsFromGeos(
+        geos,
+        sampler: sampler,
+        startEleM: userEleM,
+        endEleM: targetEleM,
+      );
+      if (points.length < 2) return none;
+      final summary = trip is Map ? trip['summary'] : null;
+      final time = summary is Map ? summary['time'] : null;
+      return ValhallaRouteToPoint(
+        ValhallaRouteStatus.ok,
+        points: points,
+        valhallaSeconds: time is num && time.isFinite ? time.round() : null,
+      );
+    } on DioException catch (e) {
+      switch (e.type) {
+        case DioExceptionType.connectionError:
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.sendTimeout:
+        case DioExceptionType.receiveTimeout:
+        case DioExceptionType.unknown:
+          return offline;
+        case DioExceptionType.cancel:
+        case DioExceptionType.badResponse:
+        case DioExceptionType.badCertificate:
+          return none;
+      }
+    } catch (_) {
+      return none;
+    }
+  }
+
+  /// Turns raw route vertices into [NavTrackPoint]s: drops non-finite /
+  /// out-of-range / duplicate vertices, takes elevation from [sampler] and
+  /// falls back to a straight line between the start and end elevations.
+  static List<NavTrackPoint> navPointsFromGeos(
+    List<Geographic> geos, {
+    required ElevationSampler sampler,
+    double? startEleM,
+    double? endEleM,
+  }) {
+    final clean = <Geographic>[];
+    for (final g in geos) {
+      if (!g.lat.isFinite ||
+          !g.lon.isFinite ||
+          g.lat.abs() > 85.05 ||
+          g.lon.abs() > 180.0) {
+        continue;
+      }
+      if (clean.isNotEmpty &&
+          SphericalGreatCircle(clean.last).distanceTo(g) < _minPointSpacingM) {
+        continue;
+      }
+      clean.add(g);
+    }
+    if (clean.length < 2) return const <NavTrackPoint>[];
+
+    final cum = List<double>.filled(clean.length, 0.0);
+    for (var i = 1; i < clean.length; i++) {
+      cum[i] =
+          cum[i - 1] + SphericalGreatCircle(clean[i - 1]).distanceTo(clean[i]);
+    }
+    final total = cum.last;
+    double? finiteEle(double? v) =>
+        (v != null && v.isFinite && v >= -500.0 && v <= 9000.0) ? v : null;
+    final s =
+        finiteEle(startEleM) ??
+        finiteEle(sampler(clean.first.lat, clean.first.lon)) ??
+        0.0;
+    final e =
+        finiteEle(endEleM) ??
+        finiteEle(sampler(clean.last.lat, clean.last.lon)) ??
+        s;
+
+    final out = <NavTrackPoint>[];
+    var prevEle = s;
+    for (var i = 0; i < clean.length; i++) {
+      final g = clean[i];
+      final double ele;
+      if (i == 0 && finiteEle(startEleM) != null) {
+        ele = s;
+      } else if (i == clean.length - 1 && finiteEle(endEleM) != null) {
+        ele = e;
+      } else {
+        ele =
+            finiteEle(sampler(g.lat, g.lon)) ??
+            (s + (e - s) * (total > 0.0 ? cum[i] / total : 0.0));
+      }
+      final segM = i == 0 ? 0.0 : cum[i] - cum[i - 1];
+      final grade = i == 0
+          ? 0.0
+          : ((ele - prevEle) / math.max(1.0, segM) * 100.0).clamp(
+              -100.0,
+              100.0,
+            );
+      out.add(
+        NavTrackPoint(
+          lat: g.lat,
+          lon: g.lon,
+          ele: ele,
+          distanceM: cum[i],
+          gradePct: grade,
+        ),
+      );
+      prevEle = ele;
+    }
+    return out;
+  }
+
   static Map<String, dynamic> _decodeResponseMap(Object? data) {
     if (data is Map<String, dynamic>) return data;
     if (data is Map) return Map<String, dynamic>.from(data);
@@ -1090,7 +1372,9 @@ class OffTrailRouter {
     final a = trailPoints[lo];
     final b = trailPoints[hi];
     final span = b.distanceM - a.distanceM;
-    final t = span > 0.0 ? ((alongM - a.distanceM) / span).clamp(0.0, 1.0) : 0.0;
+    final t = span > 0.0
+        ? ((alongM - a.distanceM) / span).clamp(0.0, 1.0)
+        : 0.0;
     return (
       lat: a.lat + (b.lat - a.lat) * t,
       lon: a.lon + (b.lon - a.lon) * t,
@@ -1120,7 +1404,8 @@ class OffTrailRouter {
 
     for (var i = 0; i < geos.length; i++) {
       final g = geos[i];
-      final ele = (i == 0 &&
+      final ele =
+          (i == 0 &&
               userEleM != null &&
               userEleM.isFinite &&
               sampler(g.lat, g.lon) == null)
@@ -1130,9 +1415,8 @@ class OffTrailRouter {
 
       if (i > 0) {
         final prev = outPoints[i - 1];
-        final d = SphericalGreatCircle(
-          Geographic(lat: prev.lat, lon: prev.lon),
-        ).distanceTo(g);
+        final d = SphericalGreatCircle(Geographic(lat: prev.lat, lon: prev.lon))
+            .distanceTo(g);
         final segDist = d.isFinite ? d : 0.0;
         cumDist += segDist;
         final dEle = ele - prev.ele;
@@ -1185,9 +1469,11 @@ class OffTrailRouter {
       initialBearingDeg,
       localeCode: localeCode,
     );
-    final distText = cumDist >= 1000.0
-        ? '${(cumDist / 1000.0).toStringAsFixed(2)} km'
-        : '${cumDist.round()} m';
+    final distText = formatDistance(
+      cumDist,
+      fractionDigits: 2,
+      locale: localeCode,
+    );
     final instruction = isRo
         ? 'Îndreaptă-te spre $cardinal ($distText până la potecă)'
         : 'Head $cardinal ($distText to trail)';
@@ -1242,7 +1528,9 @@ class OffTrailRouter {
       final yj = poly[j].y;
       final intersect =
           ((yi > py) != (yj > py)) &&
-          (px < (xj - xi) * (py - yi) / ((yj - yi) == 0.0 ? 1e-12 : (yj - yi)) + xi);
+          (px <
+              (xj - xi) * (py - yi) / ((yj - yi) == 0.0 ? 1e-12 : (yj - yi)) +
+                  xi);
       if (intersect) inside = !inside;
     }
     return inside;
@@ -1451,9 +1739,27 @@ class OffTrailRouter {
               stepM: fineStepM,
               eleAtXY: eleAtXY,
             ) &&
-            !_segmentHitsObstacles(prev.x, prev.y, rPrev.x, rPrev.y, obstacles) &&
-            !_segmentHitsObstacles(rPrev.x, rPrev.y, qNext.x, qNext.y, obstacles) &&
-            !_segmentHitsObstacles(qNext.x, qNext.y, after.x, after.y, obstacles);
+            !_segmentHitsObstacles(
+              prev.x,
+              prev.y,
+              rPrev.x,
+              rPrev.y,
+              obstacles,
+            ) &&
+            !_segmentHitsObstacles(
+              rPrev.x,
+              rPrev.y,
+              qNext.x,
+              qNext.y,
+              obstacles,
+            ) &&
+            !_segmentHitsObstacles(
+              qNext.x,
+              qNext.y,
+              after.x,
+              after.y,
+              obstacles,
+            );
 
         if (safeCornerCut) {
           next.add(rPrev);
@@ -1509,6 +1815,7 @@ class OffTrailRouter {
     required OffTrailMode mode,
     required double Function(double x, double y) eleAtXY,
     List<_ProjectedObstacle> obstacles = const [],
+    bool Function(double x, double y)? onPathXY,
   }) {
     if (path.length <= 2) return path;
 
@@ -1526,6 +1833,7 @@ class OffTrailRouter {
           mode: mode,
           eleAtXY: eleAtXY,
           obstacles: obstacles,
+          onPathXY: onPathXY,
         )) {
           farthest = cand;
           break;
@@ -1545,11 +1853,33 @@ class OffTrailRouter {
     required OffTrailMode mode,
     required double Function(double x, double y) eleAtXY,
     List<_ProjectedObstacle> obstacles = const [],
+    bool Function(double x, double y)? onPathXY,
   }) {
     final a = path[fromIdx];
     final b = path[toIdx];
     if (_segmentHitsObstacles(a.x, a.y, b.x, b.y, obstacles)) {
       return false;
+    }
+    if (onPathXY != null) {
+      var crossesPathVertex = false;
+      for (var i = fromIdx + 1; i < toIdx; i++) {
+        if (onPathXY(path[i].x, path[i].y)) {
+          crossesPathVertex = true;
+          break;
+        }
+      }
+      if (crossesPathVertex) {
+        final dx = b.x - a.x;
+        final dy = b.y - a.y;
+        final steps = math.max(
+          2,
+          (math.sqrt(dx * dx + dy * dy) / stepM).ceil(),
+        );
+        for (var i = 1; i < steps; i++) {
+          final t = i / steps;
+          if (!onPathXY(a.x + dx * t, a.y + dy * t)) return false;
+        }
+      }
     }
     if (_lineHitsSteepHazard(
       x0: a.x,
@@ -1731,14 +2061,18 @@ class OffTrailRouter {
 
       final dc = c1 - c0;
       final dr = r1 - r0;
-      if (dc.abs() + dr.abs() == 3) {
-        final midC1 = c0 + (dc.abs() == 2 ? dc.sign : 0);
-        final midR1 = r0 + (dr.abs() == 2 ? dr.sign : 0);
-        final midC2 = c0 + dc.sign;
-        final midR2 = r0 + dr.sign;
+      final absDc = dc.abs();
+      final absDr = dr.abs();
+      if (hazardMult < 40.0 &&
+          distM > 0.0 &&
+          (absDc + absDr == 3 || (absDc == 1 && absDr == 1))) {
         final halfDist = distM * 0.5;
-        final sMid1 = ((cellEle(midC1, midR1) - e0) / halfDist).abs();
-        final sMid2 = ((cellEle(midC2, midR2) - e0) / halfDist).abs();
+        final midEle = sampleWithFallback(
+          toLat(0.5 * (rowToY(r0) + rowToY(r1))),
+          toLon(0.5 * (colToX(c0) + colToX(c1))),
+        );
+        final sMid1 = ((midEle - e0) / halfDist).abs();
+        final sMid2 = ((e1 - midEle) / halfDist).abs();
         if (sMid1 > cliffSlopeRatioThreshold ||
             sMid2 > cliffSlopeRatioThreshold) {
           hazardMult = math.max(hazardMult, 40.0);
@@ -1895,9 +2229,8 @@ class OffTrailRouter {
 
       if (i > 0) {
         final prev = outPoints[i - 1];
-        final d = SphericalGreatCircle(
-          Geographic(lat: prev.lat, lon: prev.lon),
-        ).distanceTo(Geographic(lat: lat, lon: lon));
+        final d = SphericalGreatCircle(Geographic(lat: prev.lat, lon: prev.lon))
+            .distanceTo(Geographic(lat: lat, lon: lon));
         final segDist = d.isFinite ? d : 0.0;
         cumDist += segDist;
         final dEle = ele - prev.ele;
@@ -1950,11 +2283,15 @@ class OffTrailRouter {
       initialBearingDeg,
       localeCode: localeCode,
     );
-    final distText = cumDist >= 1000.0
-        ? '${(cumDist / 1000.0).toStringAsFixed(2)} km'
-        : '${cumDist.round()} m';
+    final distText = formatDistance(
+      cumDist,
+      fractionDigits: 2,
+      locale: localeCode,
+    );
     final instruction = cumDist < 12.0
-        ? (isRo ? 'Ai ajuns la persoana în dificultate' : 'Reached SOS location')
+        ? (isRo
+              ? 'Ai ajuns la persoana în dificultate'
+              : 'Reached SOS location')
         : (isRo
               ? 'Rută salvare spre $cardinal ($distText până la persoană)'
               : 'Rescue route $cardinal ($distText to person)');

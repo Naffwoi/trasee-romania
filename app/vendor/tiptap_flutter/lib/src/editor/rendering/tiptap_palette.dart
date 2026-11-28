@@ -13,7 +13,7 @@
 //
 // Defaults below match the original hardcoded literals, so behavior is
 // unchanged until a consumer app assigns these fields (see
-// `WandererRichTextEditor` in the wanderer app, which sets them from
+// `HiikoRichTextEditor` in the hiiko app, which sets them from
 // `Theme.of(context)` on every build).
 //
 // Re-vendoring a future upstream release: diff the new release's rendering

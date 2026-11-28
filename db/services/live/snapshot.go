@@ -8,11 +8,12 @@ import (
 )
 
 type persistedSnapshot struct {
-	Version    int                             `json:"version"`
-	SavedAt    time.Time                       `json:"savedAt"`
-	Presence   []PresenceEntry                 `json:"presence"`
-	Groups     []persistedGroupSnapshot        `json:"groups"`
-	Responders map[string][]CachedSosResponder `json:"responders"`
+	Version     int                             `json:"version"`
+	SavedAt     time.Time                       `json:"savedAt"`
+	Presence    []PresenceEntry                 `json:"presence"`
+	Groups      []persistedGroupSnapshot        `json:"groups"`
+	Responders  map[string][]CachedSosResponder `json:"responders"`
+	HourlyCrowd []persistedHourlyCrowdBucket    `json:"hourlyCrowd,omitempty"`
 }
 
 type persistedGroupSnapshot struct {
@@ -76,6 +77,8 @@ func (s *LiveMemoryStore) SaveSnapshot(path string, now time.Time) error {
 	}
 	s.sosMu.RUnlock()
 
+	snap.HourlyCrowd = s.exportHourlyCrowdSnapshot(now)
+
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -118,6 +121,9 @@ func (s *LiveMemoryStore) LoadSnapshot(path string, maxAge time.Duration, now ti
 	if err := json.Unmarshal(raw, &snap); err != nil {
 		return err
 	}
+	// Restore rolling 14-day hourly crowd history independently of ephemeral maxAge,
+	// pruning any day buckets outside the 14-day window relative to now.
+	s.restoreHourlyCrowdSnapshot(snap.HourlyCrowd, now)
 	if maxAge > 0 && now.Sub(snap.SavedAt) > maxAge {
 		return nil
 	}

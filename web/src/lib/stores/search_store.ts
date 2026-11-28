@@ -1,6 +1,6 @@
 import type { ActorSearchResult } from "#lib/models/activitypub/actor.ts";
 import { trailCardSearchAttributes, type TrailSearchResult } from "#lib/models/trail.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import type { Hits, MultiSearchParams, MultiSearchResponse, MultiSearchResult, SearchParams, SearchResponse } from "meilisearch";
 
 export type LocationSearchResult = {
@@ -82,7 +82,7 @@ type Geometry = {
 
 
 export async function searchTrails(q: string, options: SearchParams, f: typeof fetch = fetch): Promise<Hits<TrailSearchResult>> {
-    const r = await f("/api/v1/search/trails", {
+    const r = await ensureOk(await f("/api/v1/search/trails", {
         method: "POST",
         body: JSON.stringify({
             q,
@@ -91,12 +91,7 @@ export async function searchTrails(q: string, options: SearchParams, f: typeof f
                 ...options,
             }
         }),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const response: SearchResponse<TrailSearchResult> = await r.json();
 
@@ -104,14 +99,10 @@ export async function searchTrails(q: string, options: SearchParams, f: typeof f
 }
 
 export async function searchLists(q: string, options: SearchParams, f: FetchFunction = fetch): Promise<Hits<ListSearchResult>> {
-    const response = await f("/api/v1/search/lists", {
+    const response = await ensureOk(await f("/api/v1/search/lists", {
         method: "POST",
         body: JSON.stringify({ q, options }),
-    });
-    if (!response.ok) {
-        const result = await response.json();
-        throw new APIError(response.status, result.message, result.detail);
-    }
+    }));
     const result: SearchResponse<ListSearchResult> = await response.json();
     return result.hits ?? [];
 }
@@ -129,11 +120,7 @@ export async function searchLocations(q: string, limit?: number, f: (url: Reques
     if (limit !== undefined) {
         params.set("limit", limit.toString());
     }
-    const r = await fetchGeocoding("search", params, f);
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    const r = await ensureOk(await fetchGeocoding("search", params, f));
     const response: NominatimResponse = await r.json();
     return response.features.map(f => ({
         category: f.properties.category,
@@ -184,11 +171,7 @@ export async function searchLocationReverseStructured(
         lat: String(lat),
         lon: String(lon),
     });
-    const r = await fetchGeocoding("reverse", params, f, options.signal);
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    const r = await ensureOk(await fetchGeocoding("reverse", params, f, options.signal));
     const response: NominatimResponse = await r.json();
 
     if (response.features?.at(0)?.properties.address) {
@@ -247,18 +230,13 @@ export async function searchMulti(options: MultiSearchParams): Promise<MultiSear
     const queries = locationQueryIndex >= 0
         ? options.queries.filter((_, index) => index !== locationQueryIndex)
         : options.queries;
-    const r = await fetch("/api/v1/search/multi", {
+    const r = await ensureOk(await fetch("/api/v1/search/multi", {
         method: "POST",
         body: JSON.stringify({
             ...options,
             queries,
         }),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const response: MultiSearchResponse<any> = await r.json();
 

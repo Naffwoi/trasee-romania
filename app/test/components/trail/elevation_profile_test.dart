@@ -6,11 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/components/trail/elevation_profile.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
+import 'package:hiiko/components/trail/elevation_profile.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
 
 /// A track on a true, constant 10% grade sampled every ~1.5 m — roughly what a
 /// 1 Hz recording at walking pace produces.
@@ -404,5 +404,61 @@ void main() {
       expect(data.lineBarsData, hasLength(2));
       expect(data.lineBarsData[1].spots.single.x, points.last.distanceM);
     });
+  });
+
+  group('compactTrailPage min/max elevation labels', () {
+    testWidgets(
+      'labels lowest and highest elevation distinctly on a descending trail (startElev == peakElev)',
+      (tester) async {
+        final descendingGpx = Gpx()
+          ..trks = [
+            Trk(
+              trksegs: [
+                Trkseg(
+                  trkpts: [
+                    for (var i = 0; i < 20; i++)
+                      Wpt(
+                        lat: 45.44 - i * 0.001,
+                        lon: 25.46 + i * 0.002,
+                        ele: 2476.0 - i * 50.0,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ];
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [unitProvider.overrideWithValue('metric')],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: const Locale('ro'),
+              home: Scaffold(
+                body: SizedBox(
+                  width: 350,
+                  height: 112,
+                  child: ElevationProfile(
+                    gpx: descendingGpx,
+                    chartHeight: 112,
+                    smoothingWindowSize: 1,
+                    compactTrailPage: true,
+                    enableLineTouch: false,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('2 476 m'), findsOneWidget);
+        expect(find.text('1 526 m'), findsOneWidget);
+        final peakLeft = tester.getTopLeft(find.text('2 476 m')).dx;
+        final minLeft = tester.getTopLeft(find.text('1 526 m')).dx;
+        expect(peakLeft, lessThan(minLeft));
+      },
+    );
   });
 }

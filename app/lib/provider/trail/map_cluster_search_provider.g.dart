@@ -8,27 +8,33 @@ part of 'map_cluster_search_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Debounced, bounds+zoom-keyed provider hitting `POST /search/trails/cluster`.
-/// Companion to [MapTrailSearch] — that provider still powers the
-/// bottom-sheet trail list (full attributes); this one only feeds the
-/// native cluster circle/count layers (`cluster_layer.dart`), so it returns
-/// the server's already-clustered GeoJSON `FeatureCollection` verbatim.
+/// Debounced, bounds+zoom-keyed provider feeding the native cluster layers.
+///
+/// For eligible default map views (D10), fetches cacheable public cluster tiles
+/// (`GET /trails/clusters/{z}/{x}/{y}` with ETag / `If-None-Match` + 304) and,
+/// when signed in, overlays private/shared trails via a single uncached
+/// `POST /search/trails/cluster`. All filtered/profile/offline/preference views
+/// keep using `POST /search/trails/cluster`.
 
 @ProviderFor(MapClusterSearch)
 final mapClusterSearchProvider = MapClusterSearchFamily._();
 
-/// Debounced, bounds+zoom-keyed provider hitting `POST /search/trails/cluster`.
-/// Companion to [MapTrailSearch] — that provider still powers the
-/// bottom-sheet trail list (full attributes); this one only feeds the
-/// native cluster circle/count layers (`cluster_layer.dart`), so it returns
-/// the server's already-clustered GeoJSON `FeatureCollection` verbatim.
+/// Debounced, bounds+zoom-keyed provider feeding the native cluster layers.
+///
+/// For eligible default map views (D10), fetches cacheable public cluster tiles
+/// (`GET /trails/clusters/{z}/{x}/{y}` with ETag / `If-None-Match` + 304) and,
+/// when signed in, overlays private/shared trails via a single uncached
+/// `POST /search/trails/cluster`. All filtered/profile/offline/preference views
+/// keep using `POST /search/trails/cluster`.
 final class MapClusterSearchProvider
     extends $AsyncNotifierProvider<MapClusterSearch, Map<String, dynamic>> {
-  /// Debounced, bounds+zoom-keyed provider hitting `POST /search/trails/cluster`.
-  /// Companion to [MapTrailSearch] — that provider still powers the
-  /// bottom-sheet trail list (full attributes); this one only feeds the
-  /// native cluster circle/count layers (`cluster_layer.dart`), so it returns
-  /// the server's already-clustered GeoJSON `FeatureCollection` verbatim.
+  /// Debounced, bounds+zoom-keyed provider feeding the native cluster layers.
+  ///
+  /// For eligible default map views (D10), fetches cacheable public cluster tiles
+  /// (`GET /trails/clusters/{z}/{x}/{y}` with ETag / `If-None-Match` + 304) and,
+  /// when signed in, overlays private/shared trails via a single uncached
+  /// `POST /search/trails/cluster`. All filtered/profile/offline/preference views
+  /// keep using `POST /search/trails/cluster`.
   MapClusterSearchProvider._({
     required MapClusterSearchFamily super.from,
     required ({String? authorId, String filterId}) super.argument,
@@ -65,13 +71,15 @@ final class MapClusterSearchProvider
   }
 }
 
-String _$mapClusterSearchHash() => r'647060ac76cd7df0b1bf03562ce57fe6ea9f284a';
+String _$mapClusterSearchHash() => r'8ed46b3c464ed66a83122c0536929193e3cfe28b';
 
-/// Debounced, bounds+zoom-keyed provider hitting `POST /search/trails/cluster`.
-/// Companion to [MapTrailSearch] — that provider still powers the
-/// bottom-sheet trail list (full attributes); this one only feeds the
-/// native cluster circle/count layers (`cluster_layer.dart`), so it returns
-/// the server's already-clustered GeoJSON `FeatureCollection` verbatim.
+/// Debounced, bounds+zoom-keyed provider feeding the native cluster layers.
+///
+/// For eligible default map views (D10), fetches cacheable public cluster tiles
+/// (`GET /trails/clusters/{z}/{x}/{y}` with ETag / `If-None-Match` + 304) and,
+/// when signed in, overlays private/shared trails via a single uncached
+/// `POST /search/trails/cluster`. All filtered/profile/offline/preference views
+/// keep using `POST /search/trails/cluster`.
 
 final class MapClusterSearchFamily extends $Family
     with
@@ -91,11 +99,13 @@ final class MapClusterSearchFamily extends $Family
         isAutoDispose: false,
       );
 
-  /// Debounced, bounds+zoom-keyed provider hitting `POST /search/trails/cluster`.
-  /// Companion to [MapTrailSearch] — that provider still powers the
-  /// bottom-sheet trail list (full attributes); this one only feeds the
-  /// native cluster circle/count layers (`cluster_layer.dart`), so it returns
-  /// the server's already-clustered GeoJSON `FeatureCollection` verbatim.
+  /// Debounced, bounds+zoom-keyed provider feeding the native cluster layers.
+  ///
+  /// For eligible default map views (D10), fetches cacheable public cluster tiles
+  /// (`GET /trails/clusters/{z}/{x}/{y}` with ETag / `If-None-Match` + 304) and,
+  /// when signed in, overlays private/shared trails via a single uncached
+  /// `POST /search/trails/cluster`. All filtered/profile/offline/preference views
+  /// keep using `POST /search/trails/cluster`.
 
   MapClusterSearchProvider call({String? authorId, required String filterId}) =>
       MapClusterSearchProvider._(
@@ -107,11 +117,13 @@ final class MapClusterSearchFamily extends $Family
   String toString() => r'mapClusterSearchProvider';
 }
 
-/// Debounced, bounds+zoom-keyed provider hitting `POST /search/trails/cluster`.
-/// Companion to [MapTrailSearch] — that provider still powers the
-/// bottom-sheet trail list (full attributes); this one only feeds the
-/// native cluster circle/count layers (`cluster_layer.dart`), so it returns
-/// the server's already-clustered GeoJSON `FeatureCollection` verbatim.
+/// Debounced, bounds+zoom-keyed provider feeding the native cluster layers.
+///
+/// For eligible default map views (D10), fetches cacheable public cluster tiles
+/// (`GET /trails/clusters/{z}/{x}/{y}` with ETag / `If-None-Match` + 304) and,
+/// when signed in, overlays private/shared trails via a single uncached
+/// `POST /search/trails/cluster`. All filtered/profile/offline/preference views
+/// keep using `POST /search/trails/cluster`.
 
 abstract class _$MapClusterSearch extends $AsyncNotifier<Map<String, dynamic>> {
   late final _$args = ref.$arg as ({String? authorId, String filterId});

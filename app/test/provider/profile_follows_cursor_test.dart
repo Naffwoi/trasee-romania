@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/profile/profile_follows_provider.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/profile/profile_follows_provider.dart';
 
 // The follows endpoint pages remote collections with a cursor: the `next` of
 // one response is sent back as `cursor` for the following page. Backends that

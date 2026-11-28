@@ -1,28 +1,190 @@
+import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/provider/cookie_jar_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/services/platform_http_adapter.dart';
-import 'package:wanderer/util/server_url.dart';
+import 'package:hiiko/models/api_error.dart';
+import 'package:hiiko/provider/account_provider.dart';
+import 'package:hiiko/provider/cookie_jar_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/services/device_session_store.dart';
+import 'package:hiiko/services/platform_http_adapter.dart';
+import 'package:hiiko/util/app_config.dart';
 
 part 'api_provider.g.dart';
 
-/// Placeholder host the shared client starts on, before a signed-in user's
-/// server URL is known (applied later by [Api.updateBaseUrl], from
-/// `Auth.build()`).
-///
-/// Requests issued against it are meaningless — the host does not resolve — so
-/// connectivity must never be judged from their failures. Doing so reported the
-/// app offline on every cold start: the startup probe in `main.dart` runs before
-/// auth has applied the real server URL, and its DNS failure looked exactly
-/// like a genuine connection error.
-const String kUnconfiguredApiHost = 'unknown-server.local';
+final RegExp _semverPattern = RegExp(
+  r'^[vV]?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$',
+);
 
-/// Whether [uri] addresses the configured Wanderer backend — the only traffic
-/// that says anything about that backend's reachability.
+class _ParsedSemver {
+  const _ParsedSemver(this.major, this.minor, this.patch, this.preRelease);
+
+  final int major;
+  final int minor;
+  final int patch;
+  final String? preRelease;
+
+  static _ParsedSemver? tryParse(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final match = _semverPattern.firstMatch(trimmed);
+    if (match == null) return null;
+    final major = int.tryParse(match.group(1) ?? '');
+    if (major == null) return null;
+    final minor = int.tryParse(match.group(2) ?? '0');
+    final patch = int.tryParse(match.group(3) ?? '0');
+    if (minor == null || patch == null) return null;
+    return _ParsedSemver(major, minor, patch, match.group(4));
+  }
+}
+
+/// Pure semantic version comparison (`< 0` if `a < b`, `0` if equal, `> 0` if `a > b`),
+/// or `null` if either string is not a valid semver.
+int? compareSemver(String a, String b) {
+  final pa = _ParsedSemver.tryParse(a);
+  final pb = _ParsedSemver.tryParse(b);
+  if (pa == null || pb == null) return null;
+  if (pa.major != pb.major) return pa.major.compareTo(pb.major);
+  if (pa.minor != pb.minor) return pa.minor.compareTo(pb.minor);
+  if (pa.patch != pb.patch) return pa.patch.compareTo(pb.patch);
+  final preA = pa.preRelease;
+  final preB = pb.preRelease;
+  if (preA == null && preB == null) return 0;
+  if (preA != null && preB == null) return -1;
+  if (preA == null && preB != null) return 1;
+  return preA!.compareTo(preB!);
+}
+
+/// Returns `true` when [currentVersion] is strictly lower than [minVersion].
+/// Malformed or empty strings safely return `false`.
+bool isAppVersionBelowMinimum({
+  required String currentVersion,
+  required String minVersion,
+}) {
+  final cmp = compareSemver(currentVersion, minVersion);
+  return cmp != null && cmp < 0;
+}
+
+/// Cached loader for `PackageInfo.version`, falling back to `null` in bare
+/// unit tests where platform bindings are uninitialized.
+final appVersionLoaderProvider = Provider<Future<String?> Function()>((ref) {
+  String? cached;
+  var resolved = false;
+  Future<String?>? inFlight;
+  return () {
+    if (resolved) return Future<String?>.value(cached);
+    return inFlight ??= () async {
+      try {
+        final info = await PackageInfo.fromPlatform();
+        final v = info.version.trim();
+        cached = v.isEmpty ? null : v;
+      } catch (_) {
+        cached = null;
+      } finally {
+        resolved = true;
+        inFlight = null;
+      }
+      return cached;
+    }();
+  };
+});
+
+/// Emits `true` at most once per app start when `X-Min-App-Version` exceeds
+/// the installed app version (D14); [dismiss] clears the active gate for the
+/// remainder of the session.
+final appUpdateRequiredProvider =
+    NotifierProvider<AppUpdateRequiredNotifier, bool>(
+      AppUpdateRequiredNotifier.new,
+    );
+
+class AppUpdateRequiredNotifier extends Notifier<bool> {
+  bool _triggeredThisStart = false;
+
+  @override
+  bool build() {
+    _triggeredThisStart = false;
+    return false;
+  }
+
+  void requireUpdate() {
+    if (_triggeredThisStart) return;
+    _triggeredThisStart = true;
+    state = true;
+  }
+
+  void dismiss() {
+    if (state) state = false;
+  }
+}
+
+/// Decides whether a `403 consent_required` may open the consent screen.
+///
+/// The screen opens at most once until the requirement is cleared (so a user
+/// who dismissed it is not nagged by every background write), and never while
+/// a live screen (navigation, recording) is on top.
+class ConsentPromptPolicy {
+  bool _prompted = false;
+  GoRouter? _router;
+
+  /// Registered by the router provider.
+  void attachRouter(GoRouter router) => _router = router;
+
+  void reset() => _prompted = false;
+
+  bool get _liveScreenOnTop {
+    final router = _router;
+    if (router == null) return false;
+    try {
+      final config = router.routerDelegate.currentConfiguration;
+      if (config.isEmpty) return false;
+      final last = config.last;
+      final matches = last is ImperativeRouteMatch ? last.matches : config;
+      return isProtectedLivePath(matches.uri.path);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// `true` when the caller should open the consent screen now.
+  bool tryClaimPrompt() {
+    if (_prompted || _liveScreenOnTop) return false;
+    _prompted = true;
+    return true;
+  }
+}
+
+/// Screens that must never be interrupted by an app-initiated prompt.
+bool isProtectedLivePath(String path) =>
+    path == '/record' ||
+    path.startsWith('/record/') ||
+    path.endsWith('/navigate');
+
+final consentPromptPolicyProvider = Provider<ConsentPromptPolicy>(
+  (ref) => ConsentPromptPolicy(),
+);
+
+/// Monotonic signal incremented when any backend response returns
+/// `401 session_revoked`, observed by `Auth` to expire the session with
+/// `session_revoked_message`.
+final sessionRevokedSignalProvider =
+    NotifierProvider<SessionRevokedSignalNotifier, int>(
+      SessionRevokedSignalNotifier.new,
+    );
+
+class SessionRevokedSignalNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void notifyRevoked() => state++;
+}
+
+/// Whether [uri] addresses the configured backend — the only traffic that says
+/// anything about that backend's reachability.
 ///
 /// This client is shared by more than the API: it also warms the map
 /// glyph/sprite cache, whose URLs come from `/map/style-sources` and default to
@@ -33,12 +195,10 @@ const String kUnconfiguredApiHost = 'unknown-server.local';
 /// flipped the whole app offline while the backend was perfectly reachable.
 ///
 /// Compared by host alone: a differing port or path still addresses the same
-/// server. Traffic issued while the client is still on [kUnconfiguredApiHost]
-/// is excluded too — those requests are meaningless (the host does not
-/// resolve), which is the whole point of the placeholder.
+/// server.
 bool isBackendRequest(Dio dio, Uri uri) {
   final baseHost = Uri.parse(dio.options.baseUrl).host;
-  if (baseHost.isEmpty || baseHost == kUnconfiguredApiHost) return false;
+  if (baseHost.isEmpty) return false;
   return uri.host == baseHost;
 }
 
@@ -62,7 +222,11 @@ class Api extends _$Api {
   Dio build() {
     final cookieJar = ref.watch(cookieJarProvider);
 
-    final baseUrl = "https://$kUnconfiguredApiHost";
+    // Once the requirement is cleared (accepted), a later consent_required
+    // (new document version) may prompt again.
+    ref.listen<List<String>>(pendingConsentsProvider, (previous, next) {
+      if (next.isEmpty) ref.read(consentPromptPolicyProvider).reset();
+    });
 
     // Bound the connect phase so an offline call fails fast instead of hanging
     // on the OS socket timeout — this is what lets the trail-load fallback in
@@ -71,7 +235,7 @@ class Api extends _$Api {
     // and could abort legitimate large region/tile downloads.
     final dio = Dio(
       BaseOptions(
-        baseUrl: "$baseUrl/api/v1",
+        baseUrl: "$kDefaultServerUrl$_apiPath",
         connectTimeout: const Duration(seconds: 8),
       ),
     );
@@ -86,17 +250,55 @@ class Api extends _$Api {
     // `.planning/debug/app-relogin-after-logout.md`.
     dio.interceptors.add(
       InterceptorsWrapper(
-        onRequest: (options, handler) {
-          options.cancelToken ??= _sessionCancelToken;
-          if (isBackendRequest(dio, options.uri)) {
-            options.headers['Accept-Language'] ??=
-                PlatformDispatcher.instance.locale.toLanguageTag();
+        onRequest: (options, handler) async {
+          // handler.next MUST run on every path: a throw here would leave the
+          // request pending forever, including /live/* SOS traffic and guest
+          // map search. Header enrichment is best effort.
+          try {
+            options.cancelToken ??= _sessionCancelToken;
+            if (isBackendRequest(dio, options.uri)) {
+              options.headers['Accept-Language'] ??=
+                  PlatformDispatcher.instance.locale.toLanguageTag();
+              try {
+                final deviceSession = await ref
+                    .read(deviceSessionStoreProvider)
+                    .read();
+                if (deviceSession != null && deviceSession.token.isNotEmpty) {
+                  options.headers['Authorization'] ??=
+                      'Bearer ${deviceSession.token}';
+                }
+              } catch (_) {
+                // Unreadable secure storage: send the request as guest.
+              }
+              try {
+                final appVersion = await ref.read(appVersionLoaderProvider)();
+                if (appVersion != null && appVersion.isNotEmpty) {
+                  options.headers['X-App-Version'] ??= appVersion;
+                }
+              } catch (_) {}
+            }
+          } catch (_) {
+            // Fall through to handler.next below.
+          } finally {
+            handler.next(options);
           }
-          handler.next(options);
         },
       ),
     );
     dio.interceptors.add(CookieManager(cookieJar));
+
+    Future<void> checkMinAppVersionHeader(Headers headers) async {
+      final minVer = headers.value('x-min-app-version')?.trim() ?? '';
+      if (minVer.isEmpty) return;
+      final currentVer = await ref.read(appVersionLoaderProvider)();
+      if (currentVer == null || !ref.mounted) return;
+      if (isAppVersionBelowMinimum(
+        currentVersion: currentVer,
+        minVersion: minVer,
+      )) {
+        ref.read(appUpdateRequiredProvider.notifier).requireUpdate();
+      }
+    }
 
     // Feeds `onlineStatusProvider` from every request this shared client makes
     // TO THE CONFIGURED BACKEND — see [isBackendRequest] for why third-party
@@ -110,19 +312,49 @@ class Api extends _$Api {
     // reaches its original caller.
     dio.interceptors.add(
       InterceptorsWrapper(
-        onResponse: (response, handler) {
+        onResponse: (response, handler) async {
           if (isBackendRequest(dio, response.requestOptions.uri)) {
             ref.read(onlineStatusProvider.notifier).markOnline();
+            await checkMinAppVersionHeader(response.headers);
           }
           handler.next(response);
         },
-        onError: (err, handler) {
-          if (isBackendRequest(dio, err.requestOptions.uri)) {
+        onError: (err, handler) async {
+          if (isBackendRequest(dio, err.requestOptions.uri) && ref.mounted) {
             final notifier = ref.read(onlineStatusProvider.notifier);
             if (isConnectionFailure(err)) {
-              notifier.markOffline();
+              notifier.markOffline(
+                isTimeout: err.type == DioExceptionType.connectionTimeout,
+              );
             } else {
               notifier.markOnline();
+            }
+
+            final res = err.response;
+            if (res != null) {
+              await checkMinAppVersionHeader(res.headers);
+              final envelope = ApiErrorEnvelope.fromDio(err);
+              if (res.statusCode == 401 &&
+                  envelope?.code == 'session_revoked' &&
+                  ref.mounted) {
+                ref.read(sessionRevokedSignalProvider.notifier).notifyRevoked();
+              } else if (res.statusCode == 403 &&
+                  envelope?.code == 'consent_required' &&
+                  ref.mounted) {
+                final missing = envelope!.missingConsents;
+                ref
+                    .read(pendingConsentsProvider.notifier)
+                    .setPending(
+                      missing.isEmpty ? const ['privacy', 'terms'] : missing,
+                    );
+                // Background writes may fail repeatedly: open the screen at
+                // most once per requirement and never over a live screen.
+                if (ref.read(consentPromptPolicyProvider).tryClaimPrompt()) {
+                  ref
+                      .read(consentNavigationControllerProvider)
+                      .pushConsentIfNeeded();
+                }
+              }
             }
           }
           handler.next(err);
@@ -158,20 +390,7 @@ class Api extends _$Api {
     }
   }
 
-  /// Points the shared client at [baseUrl].
-  ///
-  /// Normalised first, so a bare host still yields a valid absolute URL —
-  /// Dio's `baseUrl` setter THROWS on a hostless value, which used to surface
-  /// as the instance picker refusing to close. A value that cannot be
-  /// normalised at all is passed through unchanged, so it fails loudly here
-  /// rather than being silently swallowed into an unusable client.
-  void updateBaseUrl(String baseUrl) {
-    final normalized = normalizeServerUrl(baseUrl) ?? baseUrl;
-    state.options.baseUrl = "$normalized$_apiPath";
-  }
-
-  /// The instance address the client currently talks to, as normalised by
-  /// [updateBaseUrl]: scheme, host, port and any subpath prefix.
+  /// The backend address the client currently talks to.
   String get serverUrl {
     final baseUrl = state.options.baseUrl;
     return baseUrl.endsWith(_apiPath)
@@ -180,9 +399,4 @@ class Api extends _$Api {
   }
 
   static const _apiPath = '/api/v1';
-
-  /// Whether a real server URL has been applied yet. Until it has, no request
-  /// this client makes can report anything meaningful about connectivity.
-  bool get isConfigured =>
-      !Uri.parse(state.options.baseUrl).host.contains(kUnconfiguredApiHost);
 }

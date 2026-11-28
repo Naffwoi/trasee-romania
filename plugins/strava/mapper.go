@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	sdkgpx "github.com/open-wanderer/wanderer/plugins/sdk/gpx"
+	sdkgpx "hiiko.ro/plugins/sdk/gpx"
 )
 
 func routeImport(route route, gpxData []byte) (trailImport, error) {
@@ -175,7 +175,7 @@ func activityGPX(activity *detailedActivity, streams *activityStreamResponse) ([
 		}
 		points = append(points, point)
 	}
-	return sdkgpx.Track("wanderer Strava plugin", activity.Name, points)
+	return sdkgpx.Track("hiiko Strava plugin", activity.Name, points)
 }
 
 func privacyFromPrivate(private bool) string {

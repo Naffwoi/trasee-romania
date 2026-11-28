@@ -10,9 +10,10 @@ export interface PwaPowerSnapshot {
 	recommendedGroupPingMs: number;
 }
 
-const STATIONARY_RADIUS_M = 8;
-const STATIONARY_SPEED_MPS = 0.25;
-const WAKE_DRIFT_M = 15;
+const STATIONARY_ANCHOR_RADIUS_M = 8.5;
+const MOVING_SPEED_THRESHOLD_MPS = 0.4;
+const GPS_SPEED_MAX_ACCURACY_M = 20;
+const GPS_MOVE_CONSISTENT_FIXES = 3;
 const DEFAULT_SLEEP_AFTER_MS = 90_000;
 const EXPEDITION_SLEEP_AFTER_MS = 45_000;
 const STEP_ACCEL_THRESHOLD_MPS2 = 1.2;
@@ -26,6 +27,7 @@ export class PwaPowerGovernor {
 	private anchorLon = NaN;
 	private stillSinceMs: number | null = null;
 	private stepTimestampsMs: number[] = [];
+	private displacedRun: Array<{ lat: number; lon: number }> = [];
 
 	constructor(options?: { expeditionMode?: boolean }) {
 		this.expeditionMode = options?.expeditionMode ?? false;
@@ -47,6 +49,7 @@ export class PwaPowerGovernor {
 		this.state = "moving";
 		this.stillSinceMs = nowMs;
 		this.stepTimestampsMs = [];
+		this.displacedRun = [];
 		return this.snapshot();
 	}
 
@@ -54,6 +57,7 @@ export class PwaPowerGovernor {
 		lat: number;
 		lon: number;
 		speed?: number | null;
+		accuracy?: number | null;
 		nowMs?: number;
 		hasActiveSos?: boolean;
 	}): PwaPowerSnapshot {
@@ -68,12 +72,21 @@ export class PwaPowerGovernor {
 			input.speed !== undefined && input.speed !== null && Number.isFinite(input.speed)
 				? Math.max(0, input.speed)
 				: 0;
+		const acc =
+			input.accuracy === undefined || input.accuracy === null
+				? 15
+				: Number.isFinite(input.accuracy) && input.accuracy > 0
+					? input.accuracy
+					: 50;
+		const speedSaysMoving =
+			speedMps >= MOVING_SPEED_THRESHOLD_MPS && acc <= GPS_SPEED_MAX_ACCURACY_M;
 
 		if (!Number.isFinite(this.anchorLat) || !Number.isFinite(this.anchorLon)) {
 			this.anchorLat = input.lat;
 			this.anchorLon = input.lon;
-			this.stillSinceMs = speedMps >= STATIONARY_SPEED_MPS ? null : nowMs;
-			this.state = speedMps >= STATIONARY_SPEED_MPS ? "moving" : "scramble_grace";
+			this.stillSinceMs = speedSaysMoving ? null : nowMs;
+			this.state = speedSaysMoving ? "moving" : "scramble_grace";
+			this.displacedRun = [];
 			return this.snapshot();
 		}
 
@@ -83,15 +96,33 @@ export class PwaPowerGovernor {
 			input.lat,
 			input.lon,
 		);
-		const wakeThresholdM =
-			this.state === "stationary_cabana_sleep" ? WAKE_DRIFT_M : STATIONARY_RADIUS_M;
+		// Match Dart MountainPowerEngine: 8.5 m base anchor scaled by accuracy, capped [8.5, 22].
+		const anchorRadiusM =
+			acc > 8
+				? Math.min(22, Math.max(STATIONARY_ANCHOR_RADIUS_M, STATIONARY_ANCHOR_RADIUS_M + 0.35 * acc))
+				: STATIONARY_ANCHOR_RADIUS_M;
 
-		if (speedMps >= STATIONARY_SPEED_MPS || distFromAnchorM > wakeThresholdM) {
+		let displacedConfirmed = false;
+		if (distFromAnchorM > anchorRadiusM) {
+			if (this.displacedRun.length > 0) {
+				const prev = this.displacedRun[this.displacedRun.length - 1];
+				if (haversineMeters(prev.lat, prev.lon, input.lat, input.lon) > Math.max(20, 2 * acc)) {
+					this.displacedRun = [];
+				}
+			}
+			this.displacedRun.push({ lat: input.lat, lon: input.lon });
+			displacedConfirmed = this.displacedRun.length >= GPS_MOVE_CONSISTENT_FIXES;
+		} else {
+			this.displacedRun = [];
+		}
+
+		if (speedSaysMoving || displacedConfirmed) {
 			this.anchorLat = input.lat;
 			this.anchorLon = input.lon;
 			this.stillSinceMs = null;
 			this.state = "moving";
 			this.stepTimestampsMs = [];
+			this.displacedRun = [];
 			return this.snapshot();
 		}
 
@@ -139,6 +170,7 @@ export class PwaPowerGovernor {
 			this.state = "moving";
 			this.stillSinceMs = null;
 			this.stepTimestampsMs = [];
+			this.displacedRun = [];
 			return true;
 		}
 		return false;

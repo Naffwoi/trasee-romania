@@ -1,0 +1,17 @@
+{
+  "error": "consent_required",
+  "code": "consent_required",
+  "message": "Required legal consents missing",
+  "details": {
+    "missing": [
+      "privacy",
+      "terms"
+    ]
+  },
+  "detail": {
+    "missing": [
+      "privacy",
+      "terms"
+    ]
+  }
+}

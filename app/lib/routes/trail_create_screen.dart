@@ -1,5 +1,6 @@
-import 'package:wanderer/actions/confirm_discard_trail.dart';
-import 'package:wanderer/components/map/map_ui_controls.dart';
+import 'package:hiiko/actions/confirm_discard_trail.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/map/map_ui_controls.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -15,52 +16,68 @@ import 'package:gpx/gpx.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:textfield_tags/textfield_tags.dart';
-import 'package:wanderer/components/base/trail_map.dart';
-import 'package:wanderer/components/base/wanderer_autocomplete.dart';
-import 'package:wanderer/components/base/wanderer_button.dart';
-import 'package:wanderer/components/base/wanderer_date_picker.dart';
-import 'package:wanderer/components/base/wanderer_photo_picker.dart';
-import 'package:wanderer/components/base/wanderer_rich_text_editor.dart';
-import 'package:wanderer/components/base/wanderer_select.dart';
-import 'package:wanderer/components/base/wanderer_text_field.dart';
-import 'package:wanderer/components/trail/category_picker.dart';
-import 'package:wanderer/components/trail/elevation_profile.dart';
-import 'package:wanderer/components/trail/track_option_card.dart';
-import 'package:wanderer/components/trail/waypoint_card.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/tag.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/models/valhalla_profile.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/objectbox.g.dart';
+import 'package:hiiko/components/base/trail_map.dart';
+import 'package:hiiko/components/base/hiiko_autocomplete.dart';
+import 'package:hiiko/components/base/hiiko_button.dart';
+import 'package:hiiko/components/base/hiiko_date_picker.dart';
+import 'package:hiiko/components/base/hiiko_photo_picker.dart';
+import 'package:hiiko/components/base/hiiko_rich_text_editor.dart';
+import 'package:hiiko/components/base/hiiko_select.dart';
+import 'package:hiiko/components/base/hiiko_text_field.dart';
+import 'package:hiiko/components/trail/category_picker.dart';
+import 'package:hiiko/components/trail/elevation_profile.dart';
+import 'package:hiiko/components/trail/track_option_card.dart';
+import 'package:hiiko/components/trail/waypoint_card.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/tag.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/models/valhalla_profile.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/objectbox.g.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/category_preference_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/profile/profile_trails_provider.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/provider/trail/tag_provider.dart';
-import 'package:wanderer/provider/trail/trail_library_provider.dart';
-import 'package:wanderer/provider/trail/trail_save_provider.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
-import 'package:wanderer/util/category/preference_sort.dart';
-import 'package:wanderer/store/current_account.dart';
-import 'package:wanderer/util/exif.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/util/local/id.dart';
-import 'package:wanderer/store/local_photo_store.dart';
-import 'package:wanderer/store/local_trail_store.dart';
-import 'package:wanderer/util/geo/reverse_geocode.dart';
-import 'package:wanderer/util/route/planner_handoff.dart';
-import 'package:wanderer/util/route/track_transforms.dart';
-import 'package:wanderer/util/route/valhalla.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/category_preference_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/profile/profile_trails_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/provider/settings_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/provider/trail/tag_provider.dart';
+import 'package:hiiko/provider/trail/trail_library_provider.dart';
+import 'package:hiiko/provider/trail/trail_provider.dart';
+import 'package:hiiko/provider/trail/trail_save_provider.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/components/trail/edit_conflict_sheet.dart';
+import 'package:hiiko/services/outbox/live_outbox.dart';
+import 'package:hiiko/services/outbox/live_outbox_store.dart';
+import 'package:hiiko/util/category/preference_sort.dart';
+import 'package:hiiko/store/current_account.dart';
+import 'package:hiiko/util/account_gate.dart';
+import 'package:hiiko/util/app_config.dart';
+import 'package:hiiko/util/exif.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/util/local/id.dart';
+import 'package:hiiko/store/local_photo_store.dart';
+import 'package:hiiko/store/local_trail_store.dart';
+import 'package:hiiko/util/geo/reverse_geocode.dart';
+import 'package:hiiko/util/route/planner_handoff.dart';
+import 'package:hiiko/util/route/track_transforms.dart';
+import 'package:hiiko/util/route/valhalla.dart';
+
+const double kTrailWaypointPhotoMaxWidth = 2560;
+const int kTrailWaypointPhotoImageQuality = 85;
+
+Future<List<XFile>> pickTrailWaypointPhotos({ImagePicker? picker}) {
+  return (picker ?? ImagePicker()).pickMultiImage(
+    maxWidth: kTrailWaypointPhotoMaxWidth,
+    imageQuality: kTrailWaypointPhotoImageQuality,
+  );
+}
 
 class TrailCreateScreen extends ConsumerStatefulWidget {
   final Trail trail;
@@ -140,7 +157,7 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
       );
       if (!mounted || result == null) return;
       setState(() => trail = trail.copyWith(location: result.fullLabel));
-      // WandererTextField's initialValue is only read on first build (see
+      // HiikoTextField's initialValue is only read on first build (see
       // flutter_form_builder's FormBuilderField.didUpdateWidget) — the
       // setState above alone would leave the visible field blank, so also
       // push the fetched value into the already-mounted form field directly.
@@ -205,7 +222,7 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
   /// Creates one waypoint per picked photo that has GPS EXIF data; photos
   /// without GPS are skipped and reported.
   Future<void> _onCreateWaypointsFromPhotos() async {
-    final picked = await ImagePicker().pickMultiImage();
+    final picked = await pickTrailWaypointPhotos();
     if (picked.isEmpty || !mounted) return;
 
     final now = DateTime.now();
@@ -468,10 +485,7 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
     final formState = _formKey.currentState;
     if (formState == null || !formState.saveAndValidate()) return;
 
-    final authorId = ref.read(authProvider).value?.actorId;
-    if (authorId == null) return;
-
-    setState(() => _saving = true);
+    var authorId = ref.read(authProvider).value?.actorId;
 
     final l10n = AppLocalizations.of(context)!;
     final values = formState.value;
@@ -529,6 +543,22 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
       persisted: persisted,
     );
 
+    // Guests can save private/local hikes without an account. Publishing a
+    // public trail or updating a server-backed trail requires signing in.
+    if (authorId == null &&
+        (updatedTrail.public || saveMode == LocalSaveMode.networkUpdate)) {
+      final allowed = await ref.read(accountGateProvider)(
+        context,
+        ref,
+        AccountReason.publish,
+      );
+      if (!mounted || !allowed) return;
+      authorId = ref.read(authProvider).value?.actorId;
+      if (authorId == null) return;
+    }
+
+    setState(() => _saving = true);
+
     // A picked path already living under this trail's unsynced photo
     // directory is a copy the drain's step 2 has already sent as part of
     // `PUT /trail/form` -- resending it under the append-only `photos+` key
@@ -575,6 +605,10 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
     final networkPhotoFiles = networkPhotoPaths.map((p) => File(p)).toList();
 
     if (saveMode == LocalSaveMode.networkUpdate) {
+      if (authorId == null) {
+        if (mounted) setState(() => _saving = false);
+        return;
+      }
       // This screen's own `trail.id` snapshot can still be the blank
       // local-sentinel value if the upload finished after this
       // screen's last read and nothing re-reads it -- there are no
@@ -635,20 +669,17 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
     if (saveMode == LocalSaveMode.createLocal) {
       // First save of a captured trail (recording or offline GPX import).
       // Fully local-first: never touches the network, online or offline.
+      // Works both signed in (`owner = accountId`) and as guest (`owner = null`).
       try {
         // Read fresh here, never a cached value -- a mid-session
         // account switch must not mis-attribute this capture.
         final accountId = currentAccountId(store);
-        if (accountId == null) {
-          throw StateError(
-            'trail_create_screen: no signed-in account for a local save',
-          );
-        }
+        final photoBucket = resolveGuestPhotoBucket(accountId);
 
         final localId = mintLocalId();
 
         final photoCopy = await _copyPhotosForLocalSave(
-          accountId,
+          photoBucket,
           localId,
           updatedTrail,
           localPhotoPaths,
@@ -711,15 +742,9 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
       final localId = persisted?.localId ?? updatedTrail.localId ?? _localId!;
 
       // Read fresh here, never a cached value -- a mid-session
-      // account switch must not mis-attribute this capture. Copied from the
-      // `createLocal` branch's exact shape and message above so the catch
-      // below surfaces the same `error_saving_trail` toast.
+      // account switch must not mis-attribute this capture.
       final accountId = currentAccountId(store);
-      if (accountId == null) {
-        throw StateError(
-          'trail_create_screen: no signed-in account for a local save',
-        );
-      }
+      final photoBucket = resolveGuestPhotoBucket(accountId);
 
       // Safe to run unconditionally: `resolveLocalSaveModeForRow` already
       // routed an `alreadyUploaded`/`alreadySynced` row to `networkUpdate`
@@ -727,7 +752,7 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
       // longer mutate the photo directory ahead of a write `updateLocalTrail`
       // is about to refuse. Do not re-hoist a pre-routing guard here.
       final photoCopy = await _copyPhotosForLocalSave(
-        accountId,
+        photoBucket,
         localId,
         updatedTrail,
         localPhotoPaths,
@@ -744,6 +769,7 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
       if (outcome == LocalUpdateOutcome.alreadySynced ||
           outcome == LocalUpdateOutcome.missing ||
           outcome == LocalUpdateOutcome.alreadyUploaded) {
+        if (authorId == null) return;
         // The drain finished uploading between the `readLocalTrail` above
         // and this write -- a narrow window, but the one that produces the
         // exact silent-loss the routing change was made to prevent. Since a
@@ -821,6 +847,7 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
     required String authorId,
     required List<File> newPhotoFiles,
     String? reconcileLocalId,
+    bool sendPrecondition = true,
   }) async {
     if (!trailHasServerId(updatedTrail.id)) {
       // Every caller is now supposed to resolve a real id via
@@ -852,7 +879,62 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
       return;
     }
 
+    Future<void> queueOfflineEdit() async {
+      // Only metadata and trail photos can be replayed later (D5). Queueing
+      // an edit that also moves waypoints or the track would drop those
+      // changes silently under a "saved" toast, so refuse and keep the
+      // user's edits on screen.
+      if (trailEditRequiresNetwork(_originalTrail, updatedTrail)) {
+        if (!mounted) return;
+        ref
+            .read(toastProvider.notifier)
+            .add(
+              ToastMessage(
+                type: ToastType.warning,
+                icon: FontAwesomeIcons.wifi,
+                text: l10n.offline_edit_needs_network,
+              ),
+            );
+        return;
+      }
+      await ref
+          .read(liveOutboxProvider.notifier)
+          .enqueueTrailEdit(
+            trailId: updatedTrail.id,
+            baseUpdated: _originalTrail.updated.toUtc().toIso8601String(),
+            fields: trailEditFieldsFromTrail(
+              updatedTrail,
+              authorId: _originalTrail.author,
+            ),
+            newPhotos: newPhotoFiles,
+            removedPhotos: _removedServerPhotos,
+          );
+      if (!mounted) return;
+      setState(() {
+        trail = updatedTrail;
+        _removedServerPhotos = [];
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _formKey.currentState?.reset();
+        setState(() {});
+      });
+      ref
+          .read(toastProvider.notifier)
+          .add(
+            ToastMessage(
+              type: ToastType.info,
+              icon: FontAwesomeIcons.cloudArrowUp,
+              text: l10n.offline_edit_saved,
+            ),
+          );
+    }
+
     try {
+      if (!ref.read(onlineStatusProvider)) {
+        await queueOfflineEdit();
+        return;
+      }
       final result = await ref
           .read(trailSaveProvider.notifier)
           .updateTrail(
@@ -861,6 +943,7 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
             authorId: authorId,
             newPhotos: newPhotoFiles,
             removedPhotoFilenames: _removedServerPhotos,
+            sendPrecondition: sendPrecondition,
           );
 
       if (!mounted) return;
@@ -970,6 +1053,29 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
             ),
           );
     } catch (e) {
+      final conflict = trailEditConflictFromError(e);
+      if (conflict != null) {
+        await _resolveOnlineEditConflict(
+          l10n,
+          updatedTrail,
+          conflict,
+          authorId: authorId,
+          newPhotoFiles: newPhotoFiles,
+          reconcileLocalId: reconcileLocalId,
+        );
+        return;
+      }
+      if (isOfflineEditConnectionError(e)) {
+        try {
+          await queueOfflineEdit();
+          return;
+        } catch (queueError) {
+          debugPrint(
+            'trail_create_screen: enqueueTrailEdit failed for '
+            '"${updatedTrail.id}": $queueError',
+          );
+        }
+      }
       if (!mounted) return;
       ref
           .read(toastProvider.notifier)
@@ -983,6 +1089,94 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// The trail changed on the server after this screen loaded it (`409
+  /// conflict` on an online save). Offers the same choice as a queued edit:
+  /// keep mine (resend with the server's fresh `updated` as precondition) or
+  /// take the server's version (reload it and drop the edit).
+  Future<void> _resolveOnlineEditConflict(
+    AppLocalizations l10n,
+    Trail updatedTrail,
+    TrailEditConflict conflict, {
+    required String authorId,
+    required List<File> newPhotoFiles,
+    String? reconcileLocalId,
+  }) async {
+    if (!mounted) return;
+    final now = DateTime.now().toUtc();
+    final item = LiveOutboxItem(
+      id: 'online-edit-conflict',
+      kind: LiveOutboxKind.trailEdit,
+      payload: <String, dynamic>{
+        'trailId': updatedTrail.id,
+        'fields': <String, dynamic>{'name': updatedTrail.name},
+      },
+      createdAt: now,
+      nextAttemptAt: now,
+      state: LiveOutboxItemState.conflict,
+      serverRecord: conflict.serverRecord,
+    );
+
+    void toastError() {
+      if (!mounted) return;
+      ref
+          .read(toastProvider.notifier)
+          .add(
+            ToastMessage(
+              type: ToastType.error,
+              icon: FontAwesomeIcons.circleExclamation,
+              text: l10n.error_saving_trail,
+            ),
+          );
+    }
+
+    await showEditConflictSheet(
+      context,
+      item: item,
+      whileOnline: true,
+      onKeepMine: () async {
+        final serverUpdated = conflict.serverUpdated;
+        if (serverUpdated != null) {
+          _originalTrail = _originalTrail.copyWith(updated: serverUpdated);
+        }
+        await _saveViaNetwork(
+          l10n,
+          updatedTrail,
+          authorId: authorId,
+          newPhotoFiles: newPhotoFiles,
+          reconcileLocalId: reconcileLocalId,
+          sendPrecondition: serverUpdated != null,
+        );
+      },
+      onTakeServer: () async {
+        try {
+          final fresh = await fetchServerTrail(
+            ref.read(apiProvider),
+            updatedTrail.id,
+          );
+          if (!mounted) return;
+          setState(() {
+            trail = fresh;
+            _originalTrail = fresh;
+            _removedServerPhotos = [];
+          });
+          ref.invalidate(trailProvider(updatedTrail.id));
+          _invalidateOwnTrailsList();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _formKey.currentState?.reset();
+            setState(() {});
+          });
+        } catch (e) {
+          debugPrint(
+            'trail_create_screen: reloading server trail after conflict '
+            'failed for "${updatedTrail.id}": $e',
+          );
+          toastError();
+        }
+      },
+    );
   }
 
   /// Copies picked photos for a local-first save into app-owned storage
@@ -1186,6 +1380,10 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
       ).firstOrNull?.id;
       if (defaultCategory != null) {
         trail = trail.copyWith(category: defaultCategory, subcategory: '');
+        _originalTrail = _originalTrail.copyWith(
+          category: defaultCategory,
+          subcategory: '',
+        );
       }
     }
 
@@ -1194,7 +1392,9 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
     final settings = ref.watch(settingsProvider);
     if (!_privacyDefaulted && trail.id.isEmpty && settings != null) {
       _privacyDefaulted = true;
-      trail = trail.copyWith(public: settings.privacy?.trails == 'public');
+      final defaultPublic = settings.privacy?.trails == 'public';
+      trail = trail.copyWith(public: defaultPublic);
+      _originalTrail = _originalTrail.copyWith(public: defaultPublic);
     }
 
     final isOffline = !ref.watch(onlineStatusProvider);
@@ -1206,18 +1406,13 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
       },
       child: Scaffold(
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const BackButtonIcon(),
-            onPressed: () => _hasUnsavedChanges
-                ? confirmDiscardTrail(context)
-                : (context.canPop()
-                      ? context.pop()
-                      : context.pushReplacement('/map')),
-            style: IconButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.surface,
-            ),
-          ),
+        appBar: HiikoPageHeader(
+          backgroundColor: Colors.transparent,
+          onBack: () => _hasUnsavedChanges
+              ? confirmDiscardTrail(context)
+              : (context.canPop()
+                    ? context.pop()
+                    : context.pushReplacement('/map')),
           actions: [
             if (!isOffline)
               Builder(
@@ -1244,9 +1439,9 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
                         : null,
                     style: IconButton.styleFrom(
                       backgroundColor: Theme.of(context).colorScheme.surface,
-                      disabledBackgroundColor: Theme.of(context)
-                          .colorScheme
-                          .surface,
+                      disabledBackgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.surface,
                     ),
                   );
                 },
@@ -1266,11 +1461,6 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
               ),
             ),
           ],
-          backgroundColor: Colors.transparent,
-
-          shadowColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
         ),
 
         body: SafeArea(
@@ -1289,7 +1479,7 @@ class _TrailCreateScreenState extends ConsumerState<TrailCreateScreen> {
                     top: 40,
                   ),
                   controls: [
-                    WandererMapCompass(
+                    HiikoMapCompass(
                       hideIfRotatedNorth: true,
 
                       padding: EdgeInsets.only(
@@ -1453,20 +1643,20 @@ class TrailForm extends ConsumerWidget {
               ),
               SizedBox(height: 12),
             ],
-            WandererTextField(
+            HiikoTextField(
               name: 'name',
               initialValue: trail.name,
               label: l10n.name,
               validator: FormBuilderValidators.required(),
             ),
             SizedBox(height: 12),
-            WandererTextField(
+            HiikoTextField(
               name: 'location',
               initialValue: trail.location,
               label: l10n.location,
             ),
             SizedBox(height: 12),
-            WandererDatePicker(
+            HiikoDatePicker(
               name: 'date',
               initialValue: trail.date,
               label: l10n.date,
@@ -1475,7 +1665,7 @@ class TrailForm extends ConsumerWidget {
             FormBuilderField<String>(
               name: 'description',
               initialValue: trail.description,
-              builder: (field) => WandererRichTextEditor(
+              builder: (field) => HiikoRichTextEditor(
                 label: l10n.description,
                 initialValue: trail.description,
                 onChanged: field.didChange,
@@ -1487,7 +1677,7 @@ class TrailForm extends ConsumerWidget {
               name: 'tags',
               initialValue: trail.expand?.tags ?? const [],
               builder: (field) {
-                return WandererAutocomplete<Tag>(
+                return HiikoAutocomplete<Tag>(
                   label: l10n.tags,
                   initialTags: trail.expand?.tags
                       ?.map((t) => DynamicTagData(t.name, t))
@@ -1524,7 +1714,7 @@ class TrailForm extends ConsumerWidget {
               subcategory: trail.subcategory,
             ),
             SizedBox(height: 12),
-            WandererSelect<TrailDifficulty>(
+            HiikoSelect<TrailDifficulty>(
               name: 'difficulty',
               label: l10n.difficulty,
               initialValue: trail.difficulty,
@@ -1559,7 +1749,17 @@ class TrailForm extends ConsumerWidget {
                     activeThumbColor: theme.brightness == Brightness.dark
                         ? theme.colorScheme.onSurface
                         : theme.colorScheme.primary,
-                    onChanged: (value) => field.didChange(value),
+                    onChanged: (value) async {
+                      if (value && ref.read(authProvider).value == null) {
+                        final allowed = await ref.read(accountGateProvider)(
+                          context,
+                          ref,
+                          AccountReason.publish,
+                        );
+                        if (!allowed) return;
+                      }
+                      field.didChange(value);
+                    },
                   ),
                 );
               },
@@ -1599,8 +1799,10 @@ class TrailForm extends ConsumerWidget {
               name: 'photos',
               initialValue: trail.localPhotos,
               builder: (field) {
-                final serverUrl = ref.watch(authProvider).value?.serverUrl;
-                return WandererPhotoPicker(
+                final serverUrl =
+                    ref.watch(authProvider).value?.serverUrl ??
+                    kDefaultServerUrl;
+                return HiikoPhotoPicker(
                   initialLocalPhotos: trail.localPhotos,
                   // In the `alreadyUploaded` window `trail.photos`
                   // (server filenames written by `writeServerTrailId`) and
@@ -1614,7 +1816,7 @@ class TrailForm extends ConsumerWidget {
                       : trail.photos,
                   resolveWebPhotoUrl: (filename) =>
                       trail.getFileUrl(
-                        serverUrl ?? '',
+                        serverUrl,
                         filename,
                         thumb: '400x0',
                       ) ??
@@ -1637,7 +1839,7 @@ class TrailForm extends ConsumerWidget {
                   onDelete: () => onDeleteWaypoint(wp),
                 ),
               ),
-            WandererButton(
+            HiikoButton(
               secondary: true,
               onPressed: () => onCreateWaypoint(context),
               child: Row(
@@ -1649,7 +1851,7 @@ class TrailForm extends ConsumerWidget {
               ),
             ),
             SizedBox(height: 16),
-            WandererButton(
+            HiikoButton(
               secondary: true,
               onPressed: onCreateWaypointsFromPhotos,
               child: Row(

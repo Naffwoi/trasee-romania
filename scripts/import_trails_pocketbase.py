@@ -22,31 +22,11 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-
-def json_request(
-    base_url: str,
-    method: str,
-    path: str,
-    body: dict | None = None,
-    token: str | None = None,
-) -> dict:
-    url = base_url.rstrip("/") + path
-    headers = {"Accept": "application/json"}
-    data = None
-    if body is not None:
-        headers["Content-Type"] = "application/json"
-        data = json.dumps(body).encode("utf-8")
-    if token:
-        headers["Authorization"] = token
-
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            raw = resp.read().decode("utf-8")
-            return json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as exc:
-        err_body = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"HTTP {exc.code} {method} {path}: {err_body}") from exc
+from _geo_io import (
+    pb_auth_with_password,
+    pb_json_request as json_request,
+    pb_multipart_request,
+)
 
 
 def multipart_save_trail(
@@ -57,48 +37,23 @@ def multipart_save_trail(
     gpx_bytes: bytes,
     record_id: str | None = None,
 ) -> dict:
-    boundary = "----WandererBoundary" + uuid.uuid4().hex
-    parts: list[bytes] = []
-    for k, v in fields:
-        parts.append(f"--{boundary}\r\n".encode("utf-8"))
-        parts.append(f'Content-Disposition: form-data; name="{k}"\r\n\r\n'.encode("utf-8"))
-        parts.append(str(v).encode("utf-8") + b"\r\n")
-
     mime = mimetypes.guess_type(gpx_filename)[0] or "application/gpx+xml"
-    parts.append(f"--{boundary}\r\n".encode("utf-8"))
-    parts.append(
-        f'Content-Disposition: form-data; name="gpx"; filename="{gpx_filename}"\r\n'
-        f"Content-Type: {mime}\r\n\r\n".encode("utf-8")
-    )
-    parts.append(gpx_bytes + b"\r\n")
-    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
-    body = b"".join(parts)
-
     method = "PATCH" if record_id else "POST"
-    parsed = urllib.parse.urlsplit(base_url)
-    conn_cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
-    conn = conn_cls(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80), timeout=60)
-    try:
-        headers = {
-            "Authorization": token,
-            "Content-Type": f"multipart/form-data; boundary={boundary}",
-            "Content-Length": str(len(body)),
-            "Accept": "application/json",
-        }
-        prefix = parsed.path.rstrip("/")
-        path = (
-            f"{prefix}/api/collections/trails/records/{record_id}"
-            if record_id
-            else f"{prefix}/api/collections/trails/records"
-        )
-        conn.request(method, path, body=body, headers=headers)
-        resp = conn.getresponse()
-        raw = resp.read().decode("utf-8", errors="replace")
-        if resp.status < 200 or resp.status >= 300:
-            raise RuntimeError(f"HTTP {resp.status} {method} {path}: {raw}")
-        return json.loads(raw) if raw else {}
-    finally:
-        conn.close()
+    path = (
+        f"/api/collections/trails/records/{record_id}"
+        if record_id
+        else "/api/collections/trails/records"
+    )
+    return pb_multipart_request(
+        base_url,
+        method,
+        path,
+        token,
+        fields=fields,
+        files=[("gpx", gpx_filename, gpx_bytes, mime)],
+        boundary_prefix="----HiikoBoundary",
+        timeout=60,
+    )
 
 
 def ensure_curator_account(base_url: str, secret_file: Path) -> tuple[str, str, str]:
@@ -118,12 +73,7 @@ def ensure_curator_account(base_url: str, secret_file: Path) -> tuple[str, str, 
             os.umask(old_umask)
 
     try:
-        auth = json_request(
-            base_url,
-            "POST",
-            "/api/collections/users/auth-with-password",
-            {"identity": email, "password": password},
-        )
+        auth = pb_auth_with_password(base_url, email, password)
     except RuntimeError:
         json_request(
             base_url,
@@ -138,12 +88,7 @@ def ensure_curator_account(base_url: str, secret_file: Path) -> tuple[str, str, 
                 "emailVisibility": False,
             },
         )
-        auth = json_request(
-            base_url,
-            "POST",
-            "/api/collections/users/auth-with-password",
-            {"identity": email, "password": password},
-        )
+        auth = pb_auth_with_password(base_url, email, password)
 
     token = auth["token"]
     user_id = auth["record"]["id"]
@@ -165,6 +110,11 @@ def ensure_curator_account(base_url: str, secret_file: Path) -> tuple[str, str, 
 
 def fetch_categories(base_url: str, token: str) -> dict[str, str]:
     res = json_request(base_url, "GET", "/api/collections/categories/records?perPage=100", token=token)
+    return {item["name"]: item["id"] for item in res.get("items", []) if item.get("name")}
+
+
+def fetch_subcategories(base_url: str, token: str) -> dict[str, str]:
+    res = json_request(base_url, "GET", "/api/collections/subcategories/records?perPage=200", token=token)
     return {item["name"]: item["id"] for item in res.get("items", []) if item.get("name")}
 
 
@@ -226,6 +176,7 @@ def build_trail_multipart_fields(
     cat_id: str,
     tag_map: dict[str, str],
     existing_record_id: str | None = None,
+    subcat_id: str = "",
 ) -> list[tuple[str, str]]:
     fields: list[tuple[str, str]] = [
         ("name", rec["name"]),
@@ -257,6 +208,8 @@ def build_trail_multipart_fields(
         fields.append(("author", actor_id))
     if cat_id:
         fields.append(("category", cat_id))
+    if subcat_id:
+        fields.append(("subcategory", subcat_id))
     for t in rec.get("tags", []):
         tid = tag_map.get(t)
         if tid:
@@ -298,6 +251,7 @@ def main() -> None:
     print(f"[Auth] Curator user={user_id} actor={actor_id}")
 
     categories = fetch_categories(args.pb_url, token)
+    subcategories = fetch_subcategories(args.pb_url, token)
     all_tag_names = {t for rec in records for t in rec.get("tags", [])}
     tag_map = ensure_tags(args.pb_url, token, all_tag_names)
     existing_rels = fetch_existing_osm_relations(args.pb_url, token)
@@ -322,12 +276,14 @@ def main() -> None:
             continue
 
         cat_id = categories.get(rec.get("category", "Hiking")) or categories.get("Hiking", "")
+        subcat_id = subcategories.get(rec.get("subcategory", ""), "") if rec.get("subcategory") else ""
         fields = build_trail_multipart_fields(
             rec,
             actor_id=actor_id,
             cat_id=cat_id,
             tag_map=tag_map,
             existing_record_id=existing_record_id,
+            subcat_id=subcat_id,
         )
 
         try:

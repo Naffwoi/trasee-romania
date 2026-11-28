@@ -262,3 +262,68 @@ export async function resolveRainViewerOverlaySpec(
 		return null;
 	}
 }
+
+/**
+ * Builds the Mapillary `mly1_public` vector tile overlay (`minzoom: 14`) showing
+ * sequence lines and image points in `#4A9183`. Returns an empty spec when `token` is blank.
+ */
+export function buildMapillaryFieldPhotosOverlaySpec(token: string): StyleSpecification {
+	const cleanToken = typeof token === "string" ? token.trim() : "";
+	if (!cleanToken) {
+		return {
+			version: 8,
+			name: "fieldPhotos",
+			sources: {},
+			layers: [],
+		};
+	}
+
+	return {
+		version: 8,
+		name: "fieldPhotos",
+		sources: {
+			mapillaryFieldPhotos: {
+				type: "vector",
+				tiles: [
+					`https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${encodeURIComponent(cleanToken)}`,
+				],
+				minzoom: 14,
+				maxzoom: 14,
+				attribution:
+					'&copy; <a href="https://www.mapillary.com" target="_blank" rel="noopener noreferrer">Mapillary</a> (CC BY-SA 4.0)',
+			},
+		},
+		layers: [
+			{
+				id: "mapillary-field-photos-sequence",
+				type: "line",
+				source: "mapillaryFieldPhotos",
+				"source-layer": "sequence",
+				minzoom: 14,
+				layout: {
+					"line-cap": "round",
+					"line-join": "round",
+				},
+				paint: {
+					"line-color": "#4A9183",
+					"line-opacity": 0.65,
+					"line-width": 2,
+				},
+			},
+			{
+				id: "mapillary-field-photos-image",
+				type: "circle",
+				source: "mapillaryFieldPhotos",
+				"source-layer": "image",
+				minzoom: 14,
+				paint: {
+					"circle-color": "#4A9183",
+					"circle-radius": 4,
+					"circle-stroke-color": "#FFFFFF",
+					"circle-stroke-width": 1.25,
+					"circle-opacity": 0.9,
+				},
+			},
+		],
+	};
+}

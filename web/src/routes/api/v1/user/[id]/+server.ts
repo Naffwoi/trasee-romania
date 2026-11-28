@@ -1,7 +1,7 @@
 import { RecordIdSchema } from '#lib/models/api/base_schema.ts';
 import { UserUpdateSchema } from '#lib/models/api/user_schema.ts';
 import type { User } from '#lib/models/user.ts';
-import { Collection, handleError, remove, show } from '#lib/util/api_util.ts';
+import { Collection, handleError, show } from '#lib/util/api_util.ts';
 import type { RequestEvent } from '@sveltejs/kit';
 
 /**
@@ -119,18 +119,12 @@ export async function POST(event: RequestEvent) {
  *         schema:
  *           type: string
  *     responses:
- *       200:
- *         description: User deleted
- *       404:
- *         description: Not Found
- *       500:
- *         description: Internal Server Error
+ *       410:
+ *         description: Gone — use POST /api/v1/account/delete
  */
-export async function DELETE(event: RequestEvent) {
-    try {
-        const r = await remove(event, Collection.users)
-        return Response.json(r);
-    } catch (e: any) {
-        return handleError(e);
-    }
+export async function DELETE(_event: RequestEvent) {
+    return Response.json(
+        { error: 'use /api/v1/account/delete' },
+        { status: 410 },
+    );
 }

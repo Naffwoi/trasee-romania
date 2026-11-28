@@ -85,7 +85,7 @@ function segmentXml(baseLat: number): string {
 
 function gpxXml(trksegElements: string[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     ${trksegElements.join("\n    ")}
   </trk>

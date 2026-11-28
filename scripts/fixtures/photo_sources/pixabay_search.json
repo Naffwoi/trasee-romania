@@ -1,0 +1,66 @@
+{
+  "total": 5,
+  "totalHits": 5,
+  "hits": [
+    {
+      "id": 7701,
+      "pageURL": "https://pixabay.com/photos/bucegi-omu-7701/",
+      "tags": "bucegi, omu, romania, mountain trail",
+      "previewURL": "https://cdn.pixabay.com/photo/2024/01/01/7701_150.jpg",
+      "webformatURL": "https://pixabay.com/get/7701_640.jpg",
+      "largeImageURL": "https://pixabay.com/get/7701_1280.jpg",
+      "imageWidth": 1920,
+      "imageHeight": 1280,
+      "user_id": 501,
+      "user": "bogdan_ro"
+    },
+    {
+      "id": 7702,
+      "pageURL": "https://pixabay.com/photos/carpathians-7702/",
+      "tags": "carpathians, romania, hiking, ridge",
+      "previewURL": "https://cdn.pixabay.com/photo/2024/01/01/7702_150.jpg",
+      "webformatURL": "https://pixabay.com/get/7702_640.jpg",
+      "largeImageURL": "https://pixabay.com/get/7702_1280.jpg",
+      "imageWidth": 1800,
+      "imageHeight": 1200,
+      "user_id": 502,
+      "user": "claudia_mt"
+    },
+    {
+      "id": 7703,
+      "pageURL": "https://pixabay.com/photos/ai-peak-7703/",
+      "tags": "ai generated, midjourney, bucegi, mountain",
+      "previewURL": "https://cdn.pixabay.com/photo/2024/01/01/7703_150.jpg",
+      "webformatURL": "https://pixabay.com/get/7703_640.jpg",
+      "largeImageURL": "https://pixabay.com/get/7703_1280.jpg",
+      "imageWidth": 1920,
+      "imageHeight": 1080,
+      "user_id": 503,
+      "user": "synth_bot"
+    },
+    {
+      "id": 7704,
+      "pageURL": "https://pixabay.com/photos/ai-art-7704/",
+      "tags": "ai, stable diffusion, generated, peak",
+      "previewURL": "https://cdn.pixabay.com/photo/2024/01/01/7704_150.jpg",
+      "webformatURL": "https://pixabay.com/get/7704_640.jpg",
+      "largeImageURL": "https://pixabay.com/get/7704_1280.jpg",
+      "imageWidth": 1920,
+      "imageHeight": 1080,
+      "user_id": 504,
+      "user": "art_gen"
+    },
+    {
+      "id": 7705,
+      "pageURL": "https://pixabay.com/photos/tatra-7705/",
+      "tags": "tatra mountains, slovakia, summit",
+      "previewURL": "https://cdn.pixabay.com/photo/2024/01/01/7705_150.jpg",
+      "webformatURL": "https://pixabay.com/get/7705_640.jpg",
+      "largeImageURL": "https://pixabay.com/get/7705_1280.jpg",
+      "imageWidth": 1920,
+      "imageHeight": 1280,
+      "user_id": 505,
+      "user": "marek_sk"
+    }
+  ]
+}

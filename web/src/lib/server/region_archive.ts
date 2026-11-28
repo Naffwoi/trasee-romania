@@ -36,7 +36,7 @@ export async function proxyRegionArchive(
   // PocketBase sees the visitor's address, as on every call through the SDK.
   const address = clientAddress(event);
   if (address) {
-    headers['X-Forwarded-For'] = address;
+    headers['X-Real-IP'] = address;
   }
 
   const controller = new AbortController();

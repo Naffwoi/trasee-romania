@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wanderer/components/trail/elevation_profile.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/planned_gpx_provider.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
+import 'package:hiiko/components/trail/elevation_profile.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/planned_gpx_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
 
 /// The Elevation tab of the route planner's tabbed sheet.
 ///

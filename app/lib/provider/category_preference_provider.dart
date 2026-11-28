@@ -1,7 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/category_preference.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/auth_provider.dart';
+import 'package:hiiko/models/category_preference.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/auth_provider.dart';
 
 part 'category_preference_provider.g.dart';
 

@@ -1,5 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:wanderer/models/record.dart';
+import 'package:hiiko/models/record.dart';
 
 part 'actor.freezed.dart';
 part 'actor.g.dart';
@@ -43,7 +43,7 @@ abstract class Actor with _$Actor, RecordFunctions implements IRecord {
     updated: DateTime(2024, 1, 1),
     username: 'Mock Username',
     preferredUsername: 'mock_username',
-    domain: 'wanderer.example',
+    domain: 'hiiko.example',
     iri: '',
     inbox: '',
     publicKey: '',

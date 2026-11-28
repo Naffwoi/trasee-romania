@@ -35,20 +35,30 @@ import type { RequestEvent } from '@sveltejs/kit';
  *       500:
  *         description: Internal Server Error
  */
+const DEFAULT_TRAIL_FILTER_VALUES = {
+    min_distance: 0,
+    max_distance: 20000,
+    min_elevation_gain: 0,
+    max_elevation_gain: 4000,
+    min_elevation_loss: 0,
+    max_elevation_loss: 4000,
+    min_duration: 0,
+    max_duration: 86400,
+};
+
 export async function GET(event: RequestEvent) {
     if (!event.locals.pb.authStore.record) {
-        return Response.json({
-            min_distance: 0,
-            max_distance: 20000,
-            min_elevation_gain: 0,
-            max_elevation_gain: 4000,
-            min_elevation_loss: 0,
-            max_elevation_loss: 4000
-        });
+        return Response.json({ ...DEFAULT_TRAIL_FILTER_VALUES });
     }
     try {
-        const r = await event.locals.pb.collection('trails_filter').getOne<TrailFilterValues>(event.locals.user.actor)
-        return Response.json(r)
+        const r = await event.locals.pb
+            .collection('trails_filter')
+            .getOne<TrailFilterValues>(event.locals.user.actor);
+        const result: Record<string, unknown> = { ...r };
+        for (const [key, fallback] of Object.entries(DEFAULT_TRAIL_FILTER_VALUES)) {
+            result[key] = result[key] ?? fallback;
+        }
+        return Response.json(result);
     } catch (e: any) {
         return handleError(e);
     }

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/services/tile_proxy_server.dart';
+import 'package:hiiko/services/tile_proxy_server.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for the pure redirect-target validation and template substitution

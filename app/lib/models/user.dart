@@ -1,12 +1,12 @@
 import 'dart:convert';
 
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:wanderer/entities/actor_entity.dart';
-import 'package:wanderer/entities/settings_entity.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/models/actor.dart';
-import 'package:wanderer/models/record.dart';
-import 'package:wanderer/models/settings.dart';
+import 'package:hiiko/entities/actor_entity.dart';
+import 'package:hiiko/entities/settings_entity.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/models/actor.dart';
+import 'package:hiiko/models/record.dart';
+import 'package:hiiko/models/settings.dart';
 
 part 'user.freezed.dart';
 part 'user.g.dart';

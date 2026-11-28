@@ -4,13 +4,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/map/map_marker_gestures.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
+import 'package:hiiko/components/map/map_marker_gestures.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
 
-/// Default GPX route line color (`#3549bb`). Overridable per call.
-const Color kTrailRouteColor = Color(0xff3549bb);
+/// Default GPX route line color ([HiikoTokens.forest]). Overridable per call.
+const Color kTrailRouteColor = HiikoTokens.forest;
+
+/// Default white casing width (logical px) under a trail route line.
+const double kTrailCasingWidth = 7;
+
+/// Default colored trail route line width (logical px).
+const double kTrailRouteWidth = 4;
 
 /// Zoom-interpolated `symbol-spacing` (screen pixels) for the directional
 /// arrows — denser (smaller spacing) at higher zoom. Static: there is no
@@ -20,11 +27,11 @@ const List<Object> _kArrowSpacing = <Object>[
   'interpolate',
   <Object>['linear'],
   <Object>['zoom'],
-  8,
-  250,
-  12,
-  160,
-  16,
+  10,
+  220,
+  14,
+  120,
+  17,
   90,
 ];
 
@@ -70,10 +77,32 @@ class TrailLayer {
     ml.StyleController style,
     Trail trail, {
     Color routeColor = kTrailRouteColor,
+    double casingWidth = kTrailCasingWidth,
+    double routeWidth = kTrailRouteWidth,
   }) async {
     final gpx = trail.expand?.gpx;
     if (gpx == null) return;
     final points = gpx.allPoints;
+    if (points.length < 2) return;
+    await addPoints(
+      style,
+      points,
+      routeColor: routeColor,
+      casingWidth: casingWidth,
+      routeWidth: routeWidth,
+    );
+  }
+
+  /// Adds [points] (white casing under a colored route line) and, if
+  /// [showArrows], the static directional arrows as native GL style layers via
+  /// [ml.StyleController].
+  Future<void> addPoints(
+    ml.StyleController style,
+    List<ml.Geographic> points, {
+    Color routeColor = kTrailRouteColor,
+    double casingWidth = kTrailCasingWidth,
+    double routeWidth = kTrailRouteWidth,
+  }) async {
     if (points.length < 2) return;
 
     // Serialize the track as a single GeoJSON LineString Feature. jsonEncode
@@ -92,8 +121,8 @@ class TrailLayer {
 
     await style.addSource(ml.GeoJsonSource(id: sourceId, data: data));
 
-    // Draw order = add order: casing (9px white) first, colored route (5px)
-    // on top, so 2px of white shows as an outline around the route.
+    // Draw order = add order: casing (white) first, colored route on top,
+    // so white shows as an outline around the route.
     await style.addLayer(
       ml.LineStyleLayer(
         id: casingLayerId,
@@ -102,7 +131,11 @@ class TrailLayer {
           'line-cap': 'round',
           'line-join': 'round',
         },
-        paint: const <String, Object>{'line-color': '#ffffff', 'line-width': 9},
+        paint: <String, Object>{
+          'line-color': '#ffffff',
+          'line-width': casingWidth,
+          'line-opacity': 0.9,
+        },
       ),
     );
     await style.addLayer(
@@ -115,45 +148,14 @@ class TrailLayer {
         },
         paint: <String, Object>{
           'line-color': _colorToHex(routeColor),
-          'line-width': 5,
+          'line-width': routeWidth,
         },
       ),
     );
 
     if (!showArrows) return;
 
-    // The directional-arrow icon is registered here via
-    // [ml.StyleController.addImageFromIconData] rather than relying on the
-    // Protomaps style sprite: `file://` sprite resolution is unreliable
-    // on device, so shipping our own image makes the arrows deterministic
-    // regardless of the sprite. Uses [_kTrailArrowImageId], NOT the bare
-    // `arrow` id the basemap's own sprite icon uses — see that constant's
-    // doc.
-    await style.addImageFromIconData(
-      id: _kTrailArrowImageId,
-      iconData: Icons.arrow_right,
-      size: 32,
-      color: Colors.white,
-    );
-
-    // Static directional arrows: native line placement + rotation, no
-    // animation loop. minZoom 8 gates visibility below `zoom > 8`.
-    await style.addLayer(
-      ml.SymbolStyleLayer(
-        id: arrowsLayerId,
-        sourceId: sourceId,
-        minZoom: 8,
-        layout: <String, Object>{
-          'symbol-placement': 'line',
-          'icon-image': _kTrailArrowImageId,
-          'icon-rotation-alignment': 'map',
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-          'icon-size': 0.5,
-          'symbol-spacing': _kArrowSpacing,
-        },
-      ),
-    );
+    await _addArrowSymbolLayer(style, layerId: arrowsLayerId, sourceId: sourceId);
   }
 
   /// Removes the layers/source added by [add], in reverse order (layers
@@ -197,15 +199,6 @@ class TrailLayer {
     final validLines = lines.where((line) => line.length >= 2).toList();
     if (validLines.isEmpty) return;
 
-    // Same arrow image id as [add] — see _kTrailArrowImageId's doc for why
-    // this must stay distinct from the basemap's own `arrow` icon.
-    await style.addImageFromIconData(
-      id: _kTrailArrowImageId,
-      iconData: Icons.arrow_right,
-      size: 32,
-      color: Colors.white,
-    );
-
     // jsonEncode (not string concatenation) keeps the geometry structurally
     // isolated from the style document.
     final data = jsonEncode(<String, Object?>{
@@ -227,18 +220,44 @@ class TrailLayer {
 
     await style.addSource(ml.GeoJsonSource(id: sourceId, data: data));
 
+    await _addArrowSymbolLayer(style, layerId: layerId, sourceId: sourceId);
+  }
+
+  /// Registers the white arrow sprite and adds a line-placed [ml.SymbolStyleLayer]
+  /// on [sourceId] starting at zoom 10.
+  Future<void> _addArrowSymbolLayer(
+    ml.StyleController style, {
+    required String layerId,
+    required String sourceId,
+  }) async {
+    // The directional-arrow icon is registered here via
+    // [ml.StyleController.addImageFromIconData] rather than relying on the
+    // Protomaps style sprite: `file://` sprite resolution is unreliable
+    // on device, so shipping our own image makes the arrows deterministic
+    // regardless of the sprite. Uses [_kTrailArrowImageId], NOT the bare
+    // `arrow` id the basemap's own sprite icon uses — see that constant's
+    // doc.
+    await style.addImageFromIconData(
+      id: _kTrailArrowImageId,
+      iconData: Icons.arrow_right,
+      size: 32,
+      color: Colors.white,
+    );
+
+    // Static directional arrows: native line placement + rotation, no
+    // animation loop. minZoom 10 gates visibility below `zoom >= 10`.
     await style.addLayer(
       ml.SymbolStyleLayer(
         id: layerId,
         sourceId: sourceId,
-        minZoom: 8,
-        layout: <String, Object>{
+        minZoom: 10,
+        layout: const <String, Object>{
           'symbol-placement': 'line',
           'icon-image': _kTrailArrowImageId,
           'icon-rotation-alignment': 'map',
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
-          'icon-size': 0.5,
+          'icon-size': 0.6,
           'symbol-spacing': _kArrowSpacing,
         },
       ),
@@ -248,15 +267,23 @@ class TrailLayer {
 
 /// Declarative counterpart of [TrailLayer.add]'s casing + route pair for
 /// screens that draw their lines via [ml.MapLibreMap.layers]. Layers are added
-/// in list order, so the 9px white casing lands under the 5px route and shows
-/// as the same 2px outline as the trail detail map.
+/// in list order, so the 7px white casing lands under the 4px route and shows
+/// as the same 1.5px outline as the trail detail map.
 List<ml.Layer> trailPolylineLayers(
   List<ml.Feature<ml.LineString>> polylines, {
   Color routeColor = kTrailRouteColor,
 }) {
   return [
-    ml.PolylineLayer(polylines: polylines, color: Colors.white, width: 9),
-    ml.PolylineLayer(polylines: polylines, color: routeColor, width: 5),
+    ml.PolylineLayer(
+      polylines: polylines,
+      color: Colors.white,
+      width: kTrailCasingWidth.round(),
+    ),
+    ml.PolylineLayer(
+      polylines: polylines,
+      color: routeColor,
+      width: kTrailRouteWidth.round(),
+    ),
   ];
 }
 
@@ -311,13 +338,47 @@ class _TrailMarkerLayerState extends State<TrailMarkerLayer> {
   Color? _cachedPrimary;
 
   /// Start/finish pin children never depend on theme or camera — built once.
-  late final Widget _startPin = _buildCircularMarker(
-    FontAwesomeIcons.bullseye,
-    color: Colors.greenAccent,
+  late final Widget _startPin = Container(
+    decoration: BoxDecoration(
+      color: Colors.white,
+      shape: BoxShape.circle,
+      border: Border.all(color: HiikoTokens.forest, width: 2.5),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.2),
+          blurRadius: 4,
+          offset: const Offset(0, 2),
+        ),
+      ],
+    ),
+    child: const Center(
+      child: Icon(
+        Icons.play_arrow_rounded,
+        size: 16,
+        color: HiikoTokens.forest,
+      ),
+    ),
   );
-  late final Widget _endPin = _buildCircularMarker(
-    FontAwesomeIcons.flagCheckered,
-    color: Colors.redAccent,
+  late final Widget _endPin = Container(
+    decoration: BoxDecoration(
+      color: HiikoTokens.forest,
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white, width: 2),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.22),
+          blurRadius: 4,
+          offset: const Offset(0, 2),
+        ),
+      ],
+    ),
+    child: const Center(
+      child: Icon(
+        Icons.flag_rounded,
+        size: 15,
+        color: Colors.white,
+      ),
+    ),
   );
 
   /// Endpoints + their great-circle separation, cached on gpx identity so the

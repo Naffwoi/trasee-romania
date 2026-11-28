@@ -58,7 +58,7 @@
     function generatePlanCode(): string {
         const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         let out = "";
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 8; i++) {
             out += alphabet[Math.floor(Math.random() * alphabet.length)];
         }
         return out;
@@ -111,7 +111,7 @@
 
     function safeAvatarBg(colorHex: string | undefined): string {
         const cleaned = (colorHex ?? "").trim();
-        return /^#[0-9a-fA-F]{3,8}$/.test(cleaned) ? cleaned : "#242734";
+        return /^#[0-9a-fA-F]{3,8}$/.test(cleaned) ? cleaned : "#142420";
     }
 
     function formatRelativeMemberDistance(m: GroupMemberDto): string {
@@ -267,7 +267,7 @@
             <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2">
                     <span
-                        class="w-7 h-7 rounded-xl bg-[#242734] text-white flex items-center justify-center text-xs shrink-0"
+                        class="w-7 h-7 rounded-xl bg-ink text-white flex items-center justify-center text-xs shrink-0"
                         aria-hidden="true"
                     >
                         <i class="fa-solid fa-user-group"></i>
@@ -285,7 +285,7 @@
                     type="button"
                     aria-label="Închide"
                     onclick={() => (open = false)}
-                    class="w-11 h-11 -mr-1.5 rounded-full hover:bg-content/10 text-content/75 flex items-center justify-center text-sm cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                    class="w-11 h-11 -mr-1.5 rounded-full hover:bg-content/10 text-content/75 flex items-center justify-center text-sm cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                 >
                     <span class="w-7 h-7 rounded-full bg-content/[0.08] flex items-center justify-center">
                         <i class="fa-solid fa-xmark" aria-hidden="true"></i>
@@ -303,7 +303,7 @@
                     role="tab"
                     aria-selected={activeTab === "live"}
                     onclick={() => (activeTab = "live")}
-                    class={`min-h-11 sm:min-h-9 rounded-lg text-xs font-bold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734] ${
+                    class={`min-h-11 sm:min-h-9 rounded-lg text-xs font-bold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
                         activeTab === "live"
                             ? "bg-menu-background text-content shadow-xs"
                             : "text-content/65 hover:text-content"
@@ -316,7 +316,7 @@
                     role="tab"
                     aria-selected={activeTab === "plan"}
                     onclick={() => (activeTab = "plan")}
-                    class={`min-h-11 sm:min-h-9 rounded-lg text-xs font-bold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734] ${
+                    class={`min-h-11 sm:min-h-9 rounded-lg text-xs font-bold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
                         activeTab === "plan"
                             ? "bg-menu-background text-content shadow-xs"
                             : "text-content/65 hover:text-content"
@@ -340,7 +340,7 @@
                             type="text"
                             bind:value={planTrailInput}
                             placeholder="ex. Masivul Piatra Mare"
-                            class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content placeholder:text-content/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                            class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content placeholder:text-content/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                         />
                     </div>
                     <div class="grid grid-cols-2 gap-2">
@@ -355,7 +355,7 @@
                                 id="group-plan-date"
                                 type="date"
                                 bind:value={planDateInput}
-                                class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                                class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                             />
                         </div>
                         <div>
@@ -369,7 +369,7 @@
                                 id="group-plan-time"
                                 type="time"
                                 bind:value={planTimeInput}
-                                class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                                class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                             />
                         </div>
                     </div>
@@ -385,7 +385,7 @@
                             type="text"
                             bind:value={planMeetingInput}
                             placeholder="ex. Gara Predeal · intrare traseu"
-                            class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content placeholder:text-content/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                            class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content placeholder:text-content/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                         />
                     </div>
                     <div
@@ -399,7 +399,7 @@
                     <button
                         type="button"
                         onclick={handlePlanShare}
-                        class="w-full rounded-2xl bg-[#242734] text-white hover:bg-[#242734]/90 min-h-11 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                        class="w-full rounded-2xl bg-ink text-white hover:bg-ink/90 min-h-11 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                     >
                         <i
                             class={`fa-solid ${planCopied ? "fa-check" : "fa-share-nodes"} text-[11px]`}
@@ -424,7 +424,7 @@
                             maxlength="24"
                             bind:value={nameInput}
                             placeholder="ex. Diana, Andrei..."
-                            class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content placeholder:text-content/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                            class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-xs font-medium text-content placeholder:text-content/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                         />
                     </div>
 
@@ -433,7 +433,7 @@
                         data-testid="group-create-btn"
                         disabled={busy}
                         onclick={handleCreate}
-                        class="w-full rounded-2xl bg-[#242734] text-white hover:bg-[#242734]/90 active:scale-[0.99] transition-all min-h-11 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                        class="w-full rounded-2xl bg-ink text-white hover:bg-ink/90 active:scale-[0.99] transition-all min-h-11 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                     >
                         <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
                         <span>Creează grup</span>
@@ -452,7 +452,7 @@
                             id="group-code-input"
                             data-testid="group-code-input"
                             type="text"
-                            maxlength="6"
+                            maxlength="8"
                             autocapitalize="characters"
                             autocomplete="off"
                             spellcheck="false"
@@ -461,7 +461,7 @@
                                 codeInput = (e.currentTarget as HTMLInputElement).value
                                     .toUpperCase()
                                     .replace(/[^A-Z0-9]/g, "")
-                                    .slice(0, 6);
+                                    .slice(0, 8);
                             }}
                             onkeydown={(e) => {
                                 if (e.key === "Enter" && normalizedJoinCode && !busy) {
@@ -469,16 +469,16 @@
                                     void handleJoin();
                                 }
                             }}
-                            placeholder="K7M9P2"
-                            aria-label="Cod grup (6 caractere)"
-                            class="flex-1 rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-sm font-mono font-extrabold tracking-[0.22em] uppercase text-center text-content placeholder:text-content/35 placeholder:tracking-[0.18em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                            placeholder="K7M9P2X4"
+                            aria-label="Cod grup (6 sau 8 caractere)"
+                            class="flex-1 rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2.5 text-sm font-mono font-extrabold tracking-[0.22em] uppercase text-center text-content placeholder:text-content/35 placeholder:tracking-[0.18em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                         />
                         <button
                             type="button"
                             data-testid="group-join-btn"
                             disabled={busy || normalizedJoinCode === null}
                             onclick={handleJoin}
-                            class="rounded-xl bg-[#242734] text-white hover:bg-[#242734]/90 px-4 min-h-11 text-xs font-bold cursor-pointer disabled:opacity-40 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                            class="rounded-xl bg-ink text-white hover:bg-ink/90 px-4 min-h-11 text-xs font-bold cursor-pointer disabled:opacity-40 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                         >
                             Intră
                         </button>
@@ -505,7 +505,7 @@
                             type="button"
                             data-testid="group-share-btn"
                             onclick={handleShare}
-                            class="rounded-xl bg-[#242734] text-white hover:bg-[#242734]/90 px-3 min-h-11 sm:min-h-9 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                            class="rounded-xl bg-ink text-white hover:bg-ink/90 px-3 min-h-11 sm:min-h-9 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                         >
                             <i
                                 class={`fa-solid ${copied ? "fa-check" : "fa-share-nodes"} text-[11px]`}
@@ -522,7 +522,7 @@
                                 data-testid="group-member-row"
                                 disabled={member.isSelf}
                                 onclick={() => handleMemberClick(member)}
-                                class={`w-full rounded-2xl border border-input-border/50 px-3 py-2 flex items-center gap-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734] ${
+                                class={`w-full rounded-2xl border border-input-border/50 px-3 py-2 flex items-center gap-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
                                     member.isSelf
                                         ? "bg-content/[0.03] cursor-default"
                                         : "bg-content/[0.04] hover:bg-content/[0.09] cursor-pointer"
@@ -572,7 +572,7 @@
                         data-testid="group-leave-btn"
                         disabled={busy}
                         onclick={handleLeave}
-                        class="w-full rounded-xl bg-content/[0.06] hover:bg-content/[0.12] text-content/80 border border-input-border/60 min-h-11 px-3 text-xs font-semibold cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                        class="w-full rounded-xl bg-content/[0.06] hover:bg-content/[0.12] text-content/80 border border-input-border/60 min-h-11 px-3 text-xs font-semibold cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                     >
                         Ieși din grup
                     </button>

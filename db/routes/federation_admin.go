@@ -62,7 +62,7 @@ type peerEntry struct {
 // ---------------------------------------------------------------------------
 
 // pickNodeInfo21Href returns the Href of the link whose Rel equals the
-// NodeInfo 2.1 schema URI. Returns an error containing "not a Wanderer
+// NodeInfo 2.1 schema URI. Returns an error containing "not a hiiko
 // instance" if no such link is present.
 func pickNodeInfo21Href(links []nodeInfoLink) (string, error) {
 	const rel21 = "http://nodeinfo.diaspora.software/ns/schema/2.1"
@@ -71,7 +71,7 @@ func pickNodeInfo21Href(links []nodeInfoLink) (string, error) {
 			return link.Href, nil
 		}
 	}
-	return "", fmt.Errorf("not a Wanderer instance: no NodeInfo 2.1 endpoint found")
+	return "", fmt.Errorf("not a hiiko instance: no NodeInfo 2.1 endpoint found")
 }
 
 // fetchNodeInfo21URL fetches /.well-known/nodeinfo from rawURL's host and returns
@@ -104,7 +104,7 @@ func fetchNodeInfo21URL(client util.HTTPDoer, rawURL string) (string, error) {
 		Links []nodeInfoLink `json:"links"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&jrd); err != nil {
-		return "", fmt.Errorf("not a Wanderer instance: invalid discovery document")
+		return "", fmt.Errorf("not a hiiko instance: invalid discovery document")
 	}
 
 	href, err := pickNodeInfo21Href(jrd.Links)
@@ -115,7 +115,7 @@ func fetchNodeInfo21URL(client util.HTTPDoer, rawURL string) (string, error) {
 	// The href must stay on the requested host.
 	hrefParsed, err := url.Parse(href)
 	if err != nil || !strings.EqualFold(hrefParsed.Host, u.Host) {
-		return "", fmt.Errorf("not a Wanderer instance: NodeInfo href host mismatch")
+		return "", fmt.Errorf("not a hiiko instance: NodeInfo href host mismatch")
 	}
 
 	return href, nil
@@ -646,7 +646,7 @@ func FederationReject(e *core.RequestEvent) error {
 // ---------------------------------------------------------------------------
 
 // FederationDiscover handles POST /federation/discover with { "url": "<remote>" }.
-// It verifies via NodeInfo that the URL is a Wanderer instance, refuses the local
+// It verifies via NodeInfo that the URL is a hiiko instance, refuses the local
 // instance and already connected peers, refreshes the remote instance actor and
 // returns { actor_id, domain, version, user_count, trail_count }.
 func FederationDiscover(e *core.RequestEvent) error {
@@ -686,13 +686,13 @@ func FederationDiscover(e *core.RequestEvent) error {
 		return e.JSON(http.StatusBadRequest, map[string]any{"error": "unreachable"})
 	}
 
-	// 4b. Decode and verify Wanderer identity.
+	// 4b. Decode and verify hiiko identity.
 	var ni nodeInfo21
 	if err := json.NewDecoder(io.LimitReader(niResp.Body, 64*1024)).Decode(&ni); err != nil {
-		return e.JSON(http.StatusBadRequest, map[string]any{"error": "not a Wanderer instance"})
+		return e.JSON(http.StatusBadRequest, map[string]any{"error": "not a hiiko instance"})
 	}
-	if ni.Software.Name != "wanderer" {
-		return e.JSON(http.StatusBadRequest, map[string]any{"error": "not a Wanderer instance"})
+	if ni.Software.Name != "hiiko" {
+		return e.JSON(http.StatusBadRequest, map[string]any{"error": "not a hiiko instance"})
 	}
 
 	// 5. Derive actor IRI and run self-follow guard.

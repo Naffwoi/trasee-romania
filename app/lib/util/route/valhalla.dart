@@ -1,12 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:collection/collection.dart';
 import 'package:maplibre/maplibre.dart' show Geographic, SphericalGreatCircle;
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/models/subcategory_preference.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/valhalla_profile.dart';
-import 'package:wanderer/util/category/preference_sort.dart';
-import 'package:wanderer/models/route_travel_bucket.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/models/subcategory_preference.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/valhalla_profile.dart';
+import 'package:hiiko/util/category/preference_sort.dart';
+import 'package:hiiko/models/route_travel_bucket.dart';
+import 'package:hiiko/util/navigation/smart_outdoor_prefs_store.dart'
+    show FitnessPaceLevel;
 
 /// Valhalla's own default `walking_speed`/`cycling_speed` (km/h, `Hybrid`
 /// bike type) — used when a segment has no Valhalla-resolved time and no
@@ -42,6 +46,34 @@ double estimateSegmentDurationSeconds({
 
   final speedMetersPerSecond = speedKmh * 1000 / 3600;
   return distanceMeters / speedMetersPerSecond;
+}
+
+/// Estimates mountain moving duration in seconds using a unified Naismith /
+/// Munter baseline:
+/// - Pedestrian: 4.5 km/h horizontal + 600 m/h ascent + 1800 m/h descent
+/// - Bicycle: 15.0 km/h horizontal + 900 m/h ascent
+///
+/// When [paceLevel] is provided, scales the result by
+/// [FitnessPaceLevel.durationMultiplier].
+double estimateMountainMovingDurationSeconds({
+  required double distanceMeters,
+  double elevationGainMeters = 0.0,
+  double elevationLossMeters = 0.0,
+  bool isCycling = false,
+  FitnessPaceLevel? paceLevel,
+}) {
+  final dist = distanceMeters > 0 ? distanceMeters : 0.0;
+  final gain = elevationGainMeters > 0 ? elevationGainMeters : 0.0;
+  final loss = elevationLossMeters > 0 ? elevationLossMeters : 0.0;
+  final flatSpeedMps = isCycling ? 15.0 * 1000 / 3600 : 4.5 * 1000 / 3600;
+  final horizSec = dist / flatSpeedMps;
+  final vertClimbSec = isCycling
+      ? (gain / 900.0) * 3600.0
+      : (gain / 600.0) * 3600.0;
+  final vertDescentSec = isCycling ? 0.0 : (loss / 1800.0) * 3600.0;
+  final baseSec = math.max(0.0, horizSec + vertClimbSec + vertDescentSec);
+  if (paceLevel == null) return baseSec;
+  return baseSec * paceLevel.durationMultiplier;
 }
 
 /// Resolves the Valhalla routing profile for a trail's category/subcategory

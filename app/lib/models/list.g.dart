@@ -18,8 +18,8 @@ _ListExpand _$ListExpandFromJson(Map<String, dynamic> json) => _ListExpand(
 Map<String, dynamic> _$ListExpandToJson(_ListExpand instance) =>
     <String, dynamic>{'trails': instance.trails, 'author': instance.author};
 
-_WandererList _$WandererListFromJson(Map<String, dynamic> json) =>
-    _WandererList(
+_HiikoList _$HiikoListFromJson(Map<String, dynamic> json) =>
+    _HiikoList(
       id: json['id'] as String,
       collectionId: json['collectionId'] as String? ?? 'lists',
       name: json['name'] as String,
@@ -44,7 +44,7 @@ _WandererList _$WandererListFromJson(Map<String, dynamic> json) =>
       author: json['author'] as String? ?? '000000000000000',
     );
 
-Map<String, dynamic> _$WandererListToJson(_WandererList instance) =>
+Map<String, dynamic> _$HiikoListToJson(_HiikoList instance) =>
     <String, dynamic>{
       'id': instance.id,
       'collectionId': instance.collectionId,

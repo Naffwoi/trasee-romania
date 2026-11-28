@@ -573,7 +573,7 @@
                 instanceId,
                 redirectUri,
             });
-            sessionStorage.setItem(`wanderer_plugin_oauth_${result.state}`, result.instanceId);
+            sessionStorage.setItem(`hiiko_plugin_oauth_${result.state}`, result.instanceId);
             window.location.href = result.url;
         } catch (e) {
             show_toast({

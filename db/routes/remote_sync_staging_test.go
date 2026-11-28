@@ -327,7 +327,7 @@ func TestRemoteSyncDocumentStagingCleansTemporaryFiles(t *testing.T) {
 					t.Fatal("invalid document was processed")
 				}
 			}()
-			files, err := filepath.Glob(filepath.Join(directory, "wanderer-sync-document-*"))
+			files, err := filepath.Glob(filepath.Join(directory, "hiiko-sync-document-*"))
 			if err != nil || len(files) != 0 {
 				t.Fatalf("temporary documents left behind: %v %v", files, err)
 			}

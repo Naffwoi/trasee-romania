@@ -44,6 +44,7 @@ export async function POST(event: RequestEvent) {
 				lon,
 				ele: typeof body.ele === "number" && Number.isFinite(body.ele) ? body.ele : undefined,
 				inNavigation: Boolean(body.inNavigation),
+				presence: typeof body.presence === "boolean" ? body.presence : undefined,
 			}),
 		},
 		identity.deviceHash,

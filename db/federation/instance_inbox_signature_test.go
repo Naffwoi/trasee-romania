@@ -137,7 +137,7 @@ func TestInstanceInboxRefusesTamperedOrStaleSignature(t *testing.T) {
 		}
 	})
 
-	// Every wanderer serves the instance inbox at the same path; a signature
+	// Every hiiko instance serves the instance inbox at the same path; a signature
 	// over the body and time alone could be replayed to another instance.
 	for _, tc := range []struct {
 		name    string

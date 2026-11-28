@@ -9,12 +9,32 @@
 /// it a real server id.
 library;
 
+import 'dart:math';
+
 /// Prefix for every minted local id.
 ///
 /// PocketBase mints record ids from `[a-z0-9]{15}` with no hyphen, so no
 /// server id can ever start with this prefix — the sentinel is unambiguous
 /// without needing to inspect id length or character class.
 const String kLocalIdPrefix = 'local-';
+
+const String _kPocketBaseIdAlphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+const int _kPocketBaseIdLength = 15;
+
+/// Mints a PocketBase-shaped client record id (`[a-z0-9]{15}`).
+///
+/// Uses [Random.secure] unless [random] is supplied for deterministic tests.
+String mintPocketBaseId({Random? random}) {
+  final rng = random ?? Random.secure();
+  final codeUnits = List<int>.generate(
+    _kPocketBaseIdLength,
+    (_) => _kPocketBaseIdAlphabet.codeUnitAt(
+      rng.nextInt(_kPocketBaseIdAlphabet.length),
+    ),
+    growable: false,
+  );
+  return String.fromCharCodes(codeUnits);
+}
 
 /// Monotonically incrementing counter used to disambiguate two [mintLocalId]
 /// calls that land in the same microsecond. Removes the same-microsecond

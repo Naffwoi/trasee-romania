@@ -6,10 +6,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/navigation/dem_tile_grid.dart';
-import 'package:wanderer/util/navigation/eta_calculator.dart';
-import 'package:wanderer/util/navigation/off_trail_router.dart';
-import 'package:wanderer/util/route/track_position_matcher.dart';
+import 'package:hiiko/util/navigation/dem_tile_grid.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/navigation/off_trail_router.dart';
+import 'package:hiiko/util/route/track_position_matcher.dart';
 
 class _UrlCaptureAdapter implements HttpClientAdapter {
   _UrlCaptureAdapter(this.pngBytes);

@@ -1,9 +1,9 @@
 // ignore_for_file: depend_on_referenced_packages
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/map/route_segment_layer.dart';
-import 'package:wanderer/models/route_anchor.dart';
-import 'package:wanderer/util/route/segment.dart';
+import 'package:hiiko/components/map/route_segment_layer.dart';
+import 'package:hiiko/models/route_anchor.dart';
+import 'package:hiiko/util/route/segment.dart';
 
 /// Records what the segment layer asks the native style to do. Every
 /// `updateGeoJsonSource` is a whole-route string handed to MapLibre over JNI
@@ -84,7 +84,7 @@ void main() {
       await layer.update(style, [_segment('a', 'b')]);
 
       expect(style.count('addSource'), 1);
-      expect(style.count('addLayer'), 5);
+      expect(style.count('addLayer'), 6);
       expect(style.count('upload'), 0);
     },
   );
@@ -171,7 +171,7 @@ void main() {
   });
 
   test(
-    'a different style is never skipped (it has none of our layers yet)',
+    'a different style is never skipped (it re-adds source and all 6 layers)',
     () async {
       final route = _segment('a', 'b');
       await layer.update(style, [route]);
@@ -179,7 +179,9 @@ void main() {
       final reloaded = _RecordingStyle();
       await layer.update(reloaded, [route]);
 
-      expect(reloaded.count('upload'), 1);
+      expect(reloaded.count('addSource'), 1);
+      expect(reloaded.count('addLayer'), 6);
+      expect(reloaded.count('upload'), 0);
     },
   );
 
@@ -193,7 +195,7 @@ void main() {
       await layer.update(style, [route]);
 
       expect(style.count('addSource'), 2);
-      expect(style.count('addLayer'), 10);
+      expect(style.count('addLayer'), 12);
     },
   );
 

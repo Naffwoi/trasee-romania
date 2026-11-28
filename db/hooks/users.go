@@ -3,8 +3,6 @@ package hooks
 import (
 	"database/sql"
 	"errors"
-	"fmt"
-	"os"
 	"pocketbase/util"
 	"strings"
 
@@ -42,11 +40,7 @@ func UpdateUserHandler(client meilisearch.ServiceManager) func(e *core.RecordEve
 			return e.Next()
 		}
 
-		icon := ""
-		origin := os.Getenv("ORIGIN")
-		if origin != "" && e.Record.GetString("avatar") != "" {
-			icon = fmt.Sprintf("%s/api/v1/files/_pb_users_auth_/%s/%s", origin, e.Record.Id, e.Record.GetString("avatar"))
-		}
+		icon := util.ActorIconURL(util.Origin(), e.Record)
 		if actor.GetString("icon") == icon {
 			return e.Next()
 		}

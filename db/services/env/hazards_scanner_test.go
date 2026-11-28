@@ -9,44 +9,20 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"slices"
-	"sort"
 	"testing"
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/twpayne/go-polyline"
 
+	"pocketbase/internal/realschema"
 	_ "pocketbase/migrations"
 	"pocketbase/services/env"
 )
 
 func newEnvMigratedTestApp(t *testing.T) *core.BaseApp {
 	t.Helper()
-	t.Setenv("ORIGIN", "https://local.example")
-	app := core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir()})
-	app.Settings().Logs.MaxDays = 0
-	if err := app.Bootstrap(); err != nil {
-		t.Fatalf("bootstrap test app: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := app.ResetBootstrapState(); err != nil {
-			t.Error(err)
-		}
-	})
-
-	migrations := slices.Clone(core.AppMigrations.Items())
-	sort.Slice(migrations, func(i, j int) bool { return migrations[i].File < migrations[j].File })
-	for _, m := range migrations {
-		switch m.File {
-		case "1742167033_init_meilisearch.go", "1744651602_add_polyline.go", "1749831369_update_sortable_attributes.go":
-			continue
-		}
-		if err := app.RunInTransaction(m.Up); err != nil {
-			t.Fatalf("apply %s: %v", m.File, err)
-		}
-	}
-	return app
+	return realschema.NewApp(t, core.AppMigrations.Items(), realschema.Options{Origin: "https://local.example"})
 }
 
 func seedTestTrail(t *testing.T, app core.App, coords [][]float64) *core.Record {
@@ -176,5 +152,56 @@ func TestGladDisturbancePixelDecodeAndTileScan(t *testing.T) {
 	_ = records[0].UnmarshalJSONField("affected_trail_ids", &ids)
 	if len(ids) != 1 || ids[0] != trail.Id {
 		t.Fatalf("expected trail %s affected, got %v", trail.Id, ids)
+	}
+}
+
+func TestFirmsGridDedupAcrossCellBoundaryAndLeanCorridorLoad(t *testing.T) {
+	app := newEnvMigratedTestApp(t)
+
+	// Seed one public trail with polyline and one private trail (must be excluded).
+	pubTrail := seedTestTrail(t, app, [][]float64{
+		{45.6000, 24.6100},
+		{45.6200, 24.6300},
+	})
+	trailsCol, _ := app.FindCollectionByNameOrId("trails")
+	privTrail := core.NewRecord(trailsCol)
+	privTrail.Set("name", "Private Trail")
+	privTrail.Set("author", pubTrail.GetString("author"))
+	privTrail.Set("public", false)
+	privTrail.Set("polyline", pubTrail.GetString("polyline"))
+	if err := app.Save(privTrail); err != nil {
+		t.Fatal(err)
+	}
+
+	corridors, err := env.LoadPublicTrailCorridors(app)
+	if err != nil {
+		t.Fatalf("LoadPublicTrailCorridors: %v", err)
+	}
+	if len(corridors) != 1 || corridors[0].ID != pubTrail.Id {
+		t.Fatalf("expected only public trail %s, got %+v", pubTrail.Id, corridors)
+	}
+
+	// Two detections ~110m apart straddling a 0.0045 deg (~500m) grid cell boundary must still dedup to 1,
+	// while a third detection ~1.5km away stays distinct -> total 2 hazards.
+	boundaryLat := 45.6000
+	csvPayload := "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight\n" +
+		"45.5996,24.6100,335.0,0.4,0.4,2026-11-18,1015,N20,high,2.0NRT,290.0,15.0,D\n" +
+		"45.6006,24.6100,334.0,0.4,0.4,2026-11-18,1016,N21,high,2.0NRT,289.0,12.0,D\n" +
+		"45.6150,24.6250,336.0,0.4,0.4,2026-11-18,1017,N20,high,2.0NRT,291.0,18.0,D\n"
+	_ = boundaryLat
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(csvPayload))
+	}))
+	defer srv.Close()
+
+	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
+	count, err := env.SyncFirmsActiveFires(context.Background(), app, srv.Client(), []string{srv.URL}, now)
+	if err != nil {
+		t.Fatalf("SyncFirmsActiveFires: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("expected 2 deduplicated hazards (cross-boundary pair merged + distant point kept), got %d", count)
 	}
 }

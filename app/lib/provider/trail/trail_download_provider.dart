@@ -1,7 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/services/trail_download_service.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/services/trail_download_service.dart';
 
 part 'trail_download_provider.g.dart';
 

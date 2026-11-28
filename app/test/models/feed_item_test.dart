@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/feed_item.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/list.dart';
+import 'package:hiiko/models/feed_item.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/list.dart';
 
 // Minimal valid JSON for Trail
 // Required fields from the Trail factory (non-default, non-nullable)
@@ -12,8 +12,8 @@ Map<String, dynamic> _minimalTrailJson() => {
       'updated': '2024-01-01T00:00:00.000Z',
     };
 
-// Minimal valid JSON for WandererList
-// Required fields from the WandererList factory (non-default, non-nullable)
+// Minimal valid JSON for HiikoList
+// Required fields from the HiikoList factory (non-default, non-nullable)
 Map<String, dynamic> _minimalListJson() => {
       'id': 'list-1',
       'name': 'Test List',
@@ -44,7 +44,7 @@ void main() {
       expect(trailItem.trail.id, 'trail-1');
     });
 
-    test('type "list" returns FeedItemList with WandererList', () {
+    test('type "list" returns FeedItemList with HiikoList', () {
       final json = {
         'id': 'feed-2',
         'actor': 'actor-1',
@@ -63,7 +63,7 @@ void main() {
       expect(listItem.actor, 'actor-1');
       expect(listItem.type, 'list');
       expect(listItem.created, '2024-01-01 00:00:00.000Z');
-      expect(listItem.list, isA<WandererList>());
+      expect(listItem.list, isA<HiikoList>());
       expect(listItem.list.id, 'list-1');
     });
 

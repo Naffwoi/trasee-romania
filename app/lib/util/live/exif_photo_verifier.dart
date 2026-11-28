@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:exif/exif.dart';
 import 'package:image/image.dart' as img;
+import 'package:hiiko/util/geo/geo_math.dart' show haversineMeters;
 
 const int _maxImageDimensionPx = 1280;
 const int _jpegQuality = 82;
@@ -63,18 +64,6 @@ DateTime? _parseExifDate(String? rawDate, String? rawOffset) {
   return DateTime.tryParse('$y-$mo-${d}T$hh:$mm:$ss$off');
 }
 
-double _haversineM(double lat1, double lon1, double lat2, double lon2) {
-  const r = 6371000.0;
-  final dLat = (lat2 - lat1) * math.pi / 180.0;
-  final dLon = (lon2 - lon1) * math.pi / 180.0;
-  final a =
-      math.pow(math.sin(dLat / 2), 2) +
-      math.cos(lat1 * math.pi / 180.0) *
-          math.cos(lat2 * math.pi / 180.0) *
-          math.pow(math.sin(dLon / 2), 2);
-  return 2 * r * math.atan2(math.sqrt(a), math.sqrt(math.max(0.0, 1.0 - a)));
-}
-
 Future<SanitizedReportPhoto> verifyAndStripReportPhotoBytes({
   required Uint8List rawBytes,
   required double pinLat,
@@ -104,7 +93,7 @@ Future<SanitizedReportPhoto> verifyAndStripReportPhotoBytes({
         pinLon.isFinite) {
       final refNow = (now ?? DateTime.now()).toUtc();
       final age = refNow.difference(capturedAt.toUtc());
-      final distM = _haversineM(exifLat, exifLon, pinLat, pinLon);
+      final distM = haversineMeters(exifLat, exifLon, pinLat, pinLon);
       if (age >= -_maxClockSkew &&
           age <= _maxVerifiedAge &&
           distM <= _maxVerifiedDistanceM) {

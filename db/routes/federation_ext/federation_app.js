@@ -93,7 +93,7 @@ document.addEventListener('alpine:init', function () {
 
       mapDiscoverError(raw) {
         if (raw === 'unreachable') return 'Could not reach this URL. Check the address and try again.';
-        if (raw === 'not a wanderer instance') return 'This URL does not appear to be a Wanderer instance.';
+        if (raw === 'not a hiiko instance') return 'This URL does not appear to be a hiiko instance.';
         if (raw === 'resolves to local instance') return 'This URL resolves to the local instance. You cannot connect to yourself.';
         if (raw === 'already connected') return 'This instance is already connected.';
         return raw;

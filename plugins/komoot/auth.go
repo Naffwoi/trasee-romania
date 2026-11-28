@@ -3,7 +3,7 @@ package main
 import (
 	"encoding/base64"
 
-	"github.com/open-wanderer/wanderer/plugins/sdk"
+	"hiiko.ro/plugins/sdk"
 )
 
 func (c *komootClient) requestHeaders(connector string) map[string]string {

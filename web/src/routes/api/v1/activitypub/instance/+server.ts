@@ -8,7 +8,7 @@ import { json, type RequestEvent } from '@sveltejs/kit';
  * /api/v1/activitypub/instance:
  *   get:
  *     summary: Get the instance-level ActivityPub actor
- *     description: Returns the Application-type ActivityPub actor representing this Wanderer instance. Used by peer instances to identify and federate with this server.
+ *     description: Returns the Application-type ActivityPub actor representing this hiiko instance. Used by peer instances to identify and federate with this server.
  *     tags:
  *       - ActivityPub
  *     responses:

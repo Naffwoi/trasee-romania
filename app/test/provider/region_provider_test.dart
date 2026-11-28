@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/models/region_hierarchy_row.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/provider/region/region_provider.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/models/region_hierarchy_row.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/provider/region/region_provider.dart';
 
 Map<String, dynamic> _fullReadyJson({String id = 'de-nrw', String? path}) => {
   'id': id,

@@ -1,23 +1,40 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/widgets.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/models/valhalla_profile.dart';
-import 'package:wanderer/components/category/category_icon.dart';
-import 'package:wanderer/util/route/valhalla.dart';
+import 'package:hiiko/components/category/category_icon.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/models/valhalla_profile.dart';
+import 'package:hiiko/util/navigation/smart_outdoor_prefs_store.dart';
+import 'package:hiiko/util/route/valhalla.dart';
 
-/// The route planner's 5 fixed travel buckets, each carrying a hardcoded
-/// Valhalla costing profile and a fixed, non-user-adjustable
-/// `costing_options` payload (mirrors `route_editor.svelte` on web).
+/// The route planner's 5 fixed travel buckets, each carrying a baseline
+/// Valhalla costing profile and `costing_options` payload (mirrors
+/// `route_editor.svelte` on web).
 ///
-/// There is no manual-override UI (no sliders); `shortest` is always `false`.
+/// Use [costingOptionsFor] / [buildCostingOptions] to derive options adjusted
+/// for [FitnessPaceLevel], optional [SacHikingGrade], and `avoidSteepHills`.
 enum RouteTravelBucket {
   hiking,
   bikingHybrid,
   bikingMountain,
   bikingCross,
-  bikingRoad,
+  bikingRoad;
+
+  /// Builds Valhalla `costing_options` for [bucket] adjusted by [paceLevel],
+  /// optional [maxSacGrade] cap (pedestrian only), and [avoidSteepHills].
+  static Map<String, dynamic> costingOptionsFor(
+    RouteTravelBucket bucket, {
+    FitnessPaceLevel paceLevel = FitnessPaceLevel.moderate,
+    SacHikingGrade? maxSacGrade,
+    bool avoidSteepHills = false,
+  }) => _computeCostingOptions(
+    bucket,
+    paceLevel: paceLevel,
+    maxSacGrade: maxSacGrade,
+    avoidSteepHills: avoidSteepHills,
+  );
 }
 
 /// Resolved display/behavior data for each [RouteTravelBucket].
@@ -51,6 +68,41 @@ extension RouteTravelBucketData on RouteTravelBucket {
         return 'Mixed-terrain cycling, gravel-ready.';
       case RouteTravelBucket.bikingRoad:
         return 'Fast cycling on paved roads.';
+    }
+  }
+
+  /// Localized display label for this travel bucket.
+  String localizedLabel(AppLocalizations l10n) {
+    final isRo = l10n.localeName.toLowerCase().startsWith('ro');
+    switch (this) {
+      case RouteTravelBucket.hiking:
+        return l10n.hiking;
+      case RouteTravelBucket.bikingHybrid:
+        return isRo ? 'Bicicletă / Hibrid' : label;
+      case RouteTravelBucket.bikingMountain:
+        return isRo ? 'Bicicletă / MTB' : label;
+      case RouteTravelBucket.bikingCross:
+        return isRo ? 'Bicicletă / Gravel' : label;
+      case RouteTravelBucket.bikingRoad:
+        return isRo ? 'Bicicletă / Șosea' : label;
+    }
+  }
+
+  /// Localized one-line description for this travel bucket.
+  String localizedDescription(AppLocalizations l10n) {
+    final isRo = l10n.localeName.toLowerCase().startsWith('ro');
+    if (!isRo) return description;
+    switch (this) {
+      case RouteTravelBucket.hiking:
+        return 'Rutare pe jos pe poteci și drumuri montane.';
+      case RouteTravelBucket.bikingHybrid:
+        return 'Ciclism echilibrat pe suprafețe mixte.';
+      case RouteTravelBucket.bikingMountain:
+        return 'Ciclism off-road pe poteci și trasee tehnice.';
+      case RouteTravelBucket.bikingCross:
+        return 'Ture pe teren mixt, potrivit pentru gravel.';
+      case RouteTravelBucket.bikingRoad:
+        return 'Ciclism rapid pe drumuri asfaltate.';
     }
   }
 
@@ -266,3 +318,59 @@ RouteTravelBucket? bucketForState(
       return RouteTravelBucket.bikingHybrid;
   }
 }
+
+Map<String, dynamic> _computeCostingOptions(
+  RouteTravelBucket bucket, {
+  FitnessPaceLevel paceLevel = FitnessPaceLevel.moderate,
+  SacHikingGrade? maxSacGrade,
+  bool avoidSteepHills = false,
+}) {
+  // Keep Valhalla walking_speed / cycling_speed at baseline so returned
+  // segment durations remain unscaled; client-side duration scaling via
+  // FitnessPaceLevel.durationMultiplier is applied once in
+  // RouteIntelligenceAnalyzer.scaleDurationSeconds (PLAN-01).
+  final base = Map<String, dynamic>.from(bucket.costingOptions);
+  if (bucket == RouteTravelBucket.hiking) {
+    if (maxSacGrade != null) {
+      base['max_hiking_difficulty'] = maxSacGrade.valhallaDifficulty;
+    }
+    if (avoidSteepHills) {
+      base['use_hills'] = 0.15;
+    }
+  } else {
+    if (avoidSteepHills) {
+      base['use_hills'] = 0.15;
+    }
+  }
+  return base;
+}
+
+/// Builds Valhalla `costing_options` for [bucket] with baseline speeds and
+/// optional [maxSacGrade] cap (pedestrian only) and [avoidSteepHills].
+///
+/// [paceLevel] is retained for call-site compatibility; pace scaling is
+/// applied once client-side rather than mutating Valhalla speeds.
+Map<String, dynamic> costingOptionsFor(
+  RouteTravelBucket bucket, {
+  FitnessPaceLevel paceLevel = FitnessPaceLevel.moderate,
+  SacHikingGrade? maxSacGrade,
+  bool avoidSteepHills = false,
+}) => _computeCostingOptions(
+  bucket,
+  paceLevel: paceLevel,
+  maxSacGrade: maxSacGrade,
+  avoidSteepHills: avoidSteepHills,
+);
+
+/// Delegates to [costingOptionsFor] with J1 plan parameter names.
+Map<String, dynamic> buildCostingOptions(
+  RouteTravelBucket bucket, {
+  FitnessPaceLevel pace = FitnessPaceLevel.moderate,
+  SacHikingGrade? maxSac,
+  bool avoidSteepHills = false,
+}) => _computeCostingOptions(
+  bucket,
+  paceLevel: pace,
+  maxSacGrade: maxSac,
+  avoidSteepHills: avoidSteepHills,
+);

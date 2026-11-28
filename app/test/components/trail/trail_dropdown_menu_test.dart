@@ -20,17 +20,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/trail/trail_dropdown.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/provider/trail/local_trail_provider.dart';
-import 'package:wanderer/provider/trail/trail_download_state_provider.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/components/trail/trail_dropdown.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/provider/trail/local_trail_provider.dart';
+import 'package:hiiko/provider/trail/trail_download_state_provider.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
 
 /// Copied from `test/routes/settings_account_screen_test.dart` -- a stub
 /// `Auth` notifier returning a fixture user synchronously so `_canEditTrail`

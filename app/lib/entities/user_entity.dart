@@ -1,7 +1,7 @@
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/entities/actor_entity.dart';
-import 'package:wanderer/entities/settings_entity.dart';
-import 'package:wanderer/models/record.dart';
+import 'package:hiiko/entities/actor_entity.dart';
+import 'package:hiiko/entities/settings_entity.dart';
+import 'package:hiiko/models/record.dart';
 
 @Entity()
 class UserEntity with RecordFunctions implements IRecord {

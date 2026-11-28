@@ -12,7 +12,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 )
 
-const wr10ChildEnv = "WANDERER_WR10_CHILD"
+const wr10ChildEnv = "HIIKO_WR10_CHILD"
 
 // TestDeleteActorHandlerSurvivesTaskWaitFailure checks that a failing
 // Meilisearch task wait during actor deletion is logged instead of exiting. It

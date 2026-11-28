@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/trail/tag_provider.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/trail/tag_provider.dart';
 
 /// How the fake backend answers the one `GET /tag?filter=…` this provider
 /// issues.

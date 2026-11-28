@@ -6,6 +6,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/spf13/cast"
+	"pocketbase/util"
 )
 
 func OnBootstrapHandler() func(se *core.BootstrapEvent) error {
@@ -15,9 +16,9 @@ func OnBootstrapHandler() func(se *core.BootstrapEvent) error {
 		}
 
 		if e.App.Settings().Meta.AppName == "Acme" {
-			e.App.Settings().Meta.AppName = "wanderer"
+			e.App.Settings().Meta.AppName = "hiiko"
 		}
-		if v := os.Getenv("ORIGIN"); v != "" {
+		if v := util.Origin(); v != "" {
 			e.App.Settings().Meta.AppURL = v
 		}
 		if v := cmp.Or(os.Getenv("POCKETBASE_SMTP_SENDER_ADDRESS"), os.Getenv("POCKETBASE_SMTP_SENDER_ADRESS")); v != "" {

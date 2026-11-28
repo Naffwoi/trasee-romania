@@ -1,5 +1,5 @@
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/models/region_status.dart';
+import 'package:hiiko/models/region_status.dart';
 
 /// ObjectBox entity for a single downloaded tile package (vector OR DEM) for
 /// a region. Standalone row, addressed only via its owning [RegionEntity]'s

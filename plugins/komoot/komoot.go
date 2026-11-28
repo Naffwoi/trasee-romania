@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/open-wanderer/wanderer/plugins/sdk"
+	"hiiko.ro/plugins/sdk"
 )
 
 const komootJSONMaxBytes int64 = 16 * 1024 * 1024

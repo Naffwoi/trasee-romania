@@ -1,13 +1,26 @@
-import 'package:duration/duration.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:go_router/go_router.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/route_anchor.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/util/format.dart';
+import 'package:hiiko/components/route_planner/settings_tab.dart'
+    show fitnessPaceProvider;
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/route_anchor.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/routes/multi_day_planner_screen.dart'
+    show MultiDayItinerarySeed;
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/util/format.dart';
+
+/// Minimum route distance (meters) above which [RouteAnchorListTab] offers the
+/// multi-day stage planner shortcut.
+const double kMultiDayMinDistanceMeters = 18000.0;
+
+/// Minimum cumulative elevation gain (meters) above which [RouteAnchorListTab]
+/// offers the multi-day stage planner shortcut.
+const double kMultiDayMinElevationGainMeters = 1400.0;
 
 /// The sheet's "Route Anchors" tab: a [ReorderableListView] listing every
 /// in-progress route anchor in order, each row showing a numbered badge,
@@ -75,18 +88,17 @@ class _RouteAnchorListTabState extends ConsumerState<RouteAnchorListTab> {
   /// Formats the cumulative distance/duration/elevation-gain "so far" line
   /// shown under each anchor after the first (whose stats are always zero).
   String _statsLabel(AnchorRouteStats stats, String unit) {
-    final duration = Duration(seconds: stats.durationSeconds.round());
     return '${formatDistance(stats.distanceMeters, unit: unit)} · '
-        '${duration.pretty(abbreviated: true, tersity: DurationTersity.minute)} · '
+        '${formatDurationSeconds(stats.durationSeconds)} · '
         '↑ ${formatElevation(stats.elevationGainMeters, unit: unit)}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final anchors = ref.watch(routeAnchorsProvider).anchors;
-    final cumulativeStats = ref.watch(
-      routeAnchorsProvider.select((s) => s.cumulativeStatsByAnchorId),
-    );
+    final routeState = ref.watch(routeAnchorsProvider);
+    final anchors = routeState.anchors;
+    final orderedSegments = routeState.orderedSegments;
+    final cumulativeStats = routeState.cumulativeStatsByAnchorId;
     final unit = ref.watch(unitProvider);
 
     if (!_reordering) {
@@ -99,13 +111,13 @@ class _RouteAnchorListTabState extends ConsumerState<RouteAnchorListTab> {
     final theme = Theme.of(context);
     final accent = theme.brightness == Brightness.dark
         ? const Color(0xff3E435B)
-        : const Color(0xff242734);
+        : HiikoTokens.ink;
 
     // The chip row is a fixed header; the ReorderableListView below is the
     // sole owner of widget.scrollController.
     return Column(
       children: [
-        _AnchorActionChips(anchors: anchors),
+        _AnchorActionChips(anchors: anchors, segments: orderedSegments),
         Expanded(
           child: ReorderableListView.builder(
             scrollController: widget.scrollController,
@@ -231,42 +243,109 @@ class _RouteAnchorListTabState extends ConsumerState<RouteAnchorListTab> {
   }
 }
 
-/// "Delete all" (immediate, no confirmation — Undo is the sole safety net)
-/// and "Reverse direction" chips, shown only on the Route Anchors tab. Both
-/// disable themselves rather than no-op silently when there's nothing to act on.
+/// Route quick-action chips ("Reverse direction", "Close loop", "Out & back",
+/// optional "Multi-day split" on long/steep routes, and immediate "Delete all"),
+/// shown at the top of the Route Anchors tab.
+/// Each chip disables cleanly rather than no-oping silently when its
+/// precondition isn't met.
 class _AnchorActionChips extends ConsumerWidget {
   final List<RouteAnchor> anchors;
+  final List<RouteSegment> segments;
 
-  const _AnchorActionChips({required this.anchors});
+  const _AnchorActionChips({required this.anchors, required this.segments});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final notifier = ref.read(routeAnchorsProvider.notifier);
     final l10n = AppLocalizations.of(context)!;
+    final fitnessPace = ref.watch(fitnessPaceProvider);
+    final hasTwoOrMore = anchors.length >= 2;
+    final canCloseLoop = isRouteLoopClosable(anchors);
+    var totalDistanceM = 0.0;
+    var elevationGainM = 0.0;
+    for (final segment in segments) {
+      totalDistanceM += segment.distanceMeters;
+      elevationGainM += segment.elevationGainMeters;
+    }
+    final showMultiDay =
+        totalDistanceM >= kMultiDayMinDistanceMeters ||
+        elevationGainM >= kMultiDayMinElevationGainMeters;
+    final enabledIconColor = theme.colorScheme.onSurface;
+    final disabledIconColor = theme.colorScheme.onSurface.withValues(
+      alpha: 0.38,
+    );
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      child: Wrap(
-        spacing: 8,
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Row(
         children: [
           ActionChip(
             visualDensity: VisualDensity.compact,
             avatar: FaIcon(
               FontAwesomeIcons.arrowRightArrowLeft,
               size: 12,
-              color: Theme.of(context).colorScheme.onSurface,
+              color: hasTwoOrMore ? enabledIconColor : disabledIconColor,
             ),
             label: Text(l10n.reverse_direction),
-            onPressed: anchors.length < 2 ? null : notifier.reverseRoute,
+            onPressed: hasTwoOrMore ? notifier.reverseRoute : null,
           ),
+          const SizedBox(width: 8),
+          ActionChip(
+            key: const ValueKey('planner-close-loop-chip'),
+            visualDensity: VisualDensity.compact,
+            avatar: FaIcon(
+              FontAwesomeIcons.arrowsRotate,
+              size: 12,
+              color: canCloseLoop ? enabledIconColor : disabledIconColor,
+            ),
+            label: Text(l10n.plannerCloseLoopAction),
+            onPressed: canCloseLoop ? notifier.closeLoop : null,
+          ),
+          const SizedBox(width: 8),
+          ActionChip(
+            key: const ValueKey('planner-out-and-back-chip'),
+            visualDensity: VisualDensity.compact,
+            avatar: FaIcon(
+              FontAwesomeIcons.repeat,
+              size: 12,
+              color: hasTwoOrMore ? enabledIconColor : disabledIconColor,
+            ),
+            label: Text(l10n.plannerOutAndBackAction),
+            onPressed: hasTwoOrMore ? notifier.makeOutAndBack : null,
+          ),
+          if (showMultiDay) ...[
+            const SizedBox(width: 8),
+            ActionChip(
+              key: const ValueKey('planner-multi-day-chip'),
+              visualDensity: VisualDensity.compact,
+              avatar: FaIcon(
+                FontAwesomeIcons.calendarDays,
+                size: 12,
+                color: enabledIconColor,
+              ),
+              label: Text(l10n.multiDayOpenPlannerButton),
+              onPressed: () {
+                context.push(
+                  '/planner/multi-day',
+                  extra: MultiDayItinerarySeed(
+                    title: l10n.multiDayTitle,
+                    segments: segments,
+                    fitnessPace: fitnessPace,
+                  ),
+                );
+              },
+            ),
+          ],
+          const SizedBox(width: 8),
           ActionChip(
             visualDensity: VisualDensity.compact,
             avatar: FaIcon(
               FontAwesomeIcons.trash,
               size: 12,
               color: anchors.isEmpty
-                  ? null
+                  ? disabledIconColor
                   : theme.colorScheme.onErrorContainer,
             ),
             label: Text(l10n.delete_all),

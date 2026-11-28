@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/settings.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/settings_provider.dart';
+import 'package:hiiko/models/settings.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/settings_provider.dart';
 
 void main() {
   group('unitProvider', () {

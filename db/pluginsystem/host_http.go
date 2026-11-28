@@ -60,7 +60,7 @@ func extismHostFunctions(manifest Manifest, policy RequestPolicyContext) []extis
 		[]extism.ValueType{extism.ValueTypePTR},
 		[]extism.ValueType{extism.ValueTypePTR},
 	)
-	httpFn.SetNamespace("wanderer")
+	httpFn.SetNamespace("hiiko")
 
 	logFn := extism.NewHostFunctionWithStack(
 		"log",
@@ -81,7 +81,7 @@ func extismHostFunctions(manifest Manifest, policy RequestPolicyContext) []extis
 		[]extism.ValueType{extism.ValueTypePTR},
 		nil,
 	)
-	logFn.SetNamespace("wanderer")
+	logFn.SetNamespace("hiiko")
 
 	return []extism.HostFunction{httpFn, logFn}
 }

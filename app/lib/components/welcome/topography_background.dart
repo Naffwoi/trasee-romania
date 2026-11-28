@@ -2,32 +2,33 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
 
 const kTopographyGradientDark = LinearGradient(
   begin: Alignment.topCenter,
   end: Alignment.bottomCenter,
   colors: [
-    Color(0xFF0B0D16),
-    Color(0xFF12141C),
-    Color(0xFF1B1E2C),
-    Color(0xFF242734),
+    HiikoTokens.darkBackground,
+    HiikoTokens.darkSurface,
+    HiikoTokens.darkSurfaceElevated,
+    HiikoTokens.darkBackground,
   ],
-  stops: [0.0, 0.30, 0.62, 1.0],
+  stops: [0.0, 0.32, 0.68, 1.0],
 );
 
 const kTopographyGradientLight = LinearGradient(
   begin: Alignment.topCenter,
   end: Alignment.bottomCenter,
   colors: [
-    Color(0xFFF8F9FC),
-    Color(0xFFEFF1F6),
-    Color(0xFFE2E5EE),
-    Color(0xFFD5D9E4),
+    HiikoTokens.surface,
+    HiikoTokens.sage,
+    HiikoTokens.mint,
+    HiikoTokens.sage,
   ],
-  stops: [0.0, 0.30, 0.62, 1.0],
+  stops: [0.0, 0.34, 0.70, 1.0],
 );
 
-/// Contour-field constants, matching the hero canvas in `docs/src/pages/index.astro`.
+/// Contour-field constants for the welcome screen topography canvas.
 const int _kLevels = 24;
 const double _kNoiseScale = 0.0028;
 const double _kAmplitude = 0.095;
@@ -70,7 +71,7 @@ class _TopographyBackgroundState extends State<TopographyBackground>
   final ValueNotifier<double> _time = ValueNotifier<double>(0);
   Duration _lastTimePush = Duration.zero;
 
-  bool _reducedMotion = false;
+  bool? _reducedMotion;
 
   @override
   void initState() {
@@ -79,6 +80,7 @@ class _TopographyBackgroundState extends State<TopographyBackground>
   }
 
   void _onTick() {
+    if (_reducedMotion == true) return;
     _easePointer();
     final elapsed = _controller.lastElapsedDuration ?? Duration.zero;
     if ((elapsed - _lastTimePush).inMilliseconds >= 33) {
@@ -91,12 +93,15 @@ class _TopographyBackgroundState extends State<TopographyBackground>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    if (reducedMotion == _reducedMotion && _controller.isAnimating) return;
+    if (reducedMotion == _reducedMotion) return;
     _reducedMotion = reducedMotion;
     if (reducedMotion) {
       _controller
         ..stop()
         ..value = 0;
+      _time.value = 0;
+      _pointerX.value = 0.5;
+      _targetPointerX = 0.5;
     } else {
       _controller.repeat();
     }
@@ -116,6 +121,7 @@ class _TopographyBackgroundState extends State<TopographyBackground>
   }
 
   void _onHover(PointerHoverEvent event) {
+    if (_reducedMotion == true) return;
     final width = context.size?.width ?? 0;
     if (width <= 0) return;
     _targetPointerX = (event.localPosition.dx / width).clamp(0.0, 1.0);
@@ -137,9 +143,9 @@ class _TopographyBackgroundState extends State<TopographyBackground>
               time: _time,
               durationMs: _controller.duration!.inMilliseconds,
               pointerX: _pointerX,
-              lineColor: isDark ? Colors.white : Colors.black,
-              // Dark strokes on a light field need more weight to read.
-              opacityScale: isDark ? 1.0 : 1.6,
+              lineColor: isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest,
+              // Subtle hiiko topographic strokes legible in both themes.
+              opacityScale: isDark ? 1.15 : 1.35,
             ),
             size: Size.infinite,
           ),

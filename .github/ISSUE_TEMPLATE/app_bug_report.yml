@@ -1,11 +1,11 @@
 name: "📱 App Bug Report (beta)"
-description: File a bug report for the wanderer mobile app.
+description: File a bug report for the hiiko mobile app.
 labels: ["bug", "app"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for testing the app! Before filing, check [what works where](https://wanderer.to/app/what-works-where/); some things are not in the beta yet on purpose.
+        Thanks for testing the hiiko app! Please include as much detail as possible.
   - type: textarea
     id: what-happened
     attributes:
@@ -62,5 +62,5 @@ body:
     id: instance-version
     attributes:
       label: Instance version
-      description: The wanderer version of the instance the app is connected to. Ask your instance administrator if you don't know it.
+      description: The hiiko server version the app is connected to.
       placeholder: ex. v0.21.0-app

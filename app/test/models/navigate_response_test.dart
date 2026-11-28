@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/navigate_response.dart';
+import 'package:hiiko/models/navigate_response.dart';
 
 void main() {
   group('NavigateResponse.fromJson', () {

@@ -6,7 +6,7 @@ import receive_sharing_intent
 // via the ShareMedia-<bundleId> URL scheme.
 //
 // Keep `shouldAutoRedirect` = true so a single shared file jumps straight into
-// Wanderer's import flow without an intermediate compose screen.
+// hiiko's import flow without an intermediate compose screen.
 class ShareViewController: RSIShareViewController {
     override func shouldAutoRedirect() -> Bool {
         return true

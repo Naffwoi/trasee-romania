@@ -1,7 +1,7 @@
 import 'package:exif/exif.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:wanderer/util/live/exif_photo_verifier.dart';
+import 'package:hiiko/util/live/exif_photo_verifier.dart';
 
 void main() {
   test(

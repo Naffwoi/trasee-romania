@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:maplibre/maplibre.dart' show Geographic, SphericalGreatCircle;
-import 'package:wanderer/util/geo/reverse_geocode.dart';
+import 'package:hiiko/util/geo/reverse_geocode.dart';
+import 'package:hiiko/util/route/route_surface_waytype_analyzer.dart';
 
 part 'route_anchor.freezed.dart';
 
@@ -33,6 +34,17 @@ enum SegmentState {
 
   /// Auto-routing was requested but Valhalla could not resolve a path.
   blocked,
+
+  /// Explicitly accepted direct/off-grid segment outside the mapped network.
+  offGrid,
+}
+
+/// Resolution actions offered to the user when a segment cannot be routed on
+/// mapped trails ([SegmentState.blocked]).
+enum OffGridResolutionChoice {
+  routeToNearest,
+  continueOffGrid,
+  moveAnchor,
 }
 
 /// The connecting geometry between two consecutive [RouteAnchor]s.
@@ -61,6 +73,11 @@ abstract class RouteSegment with _$RouteSegment {
     /// fire-and-forget so it never blocks the polyline from rendering.
     /// `null` until that fetch resolves.
     List<double>? elevations,
+
+    /// Surface, waytype, and SAC/MTB technical difficulty spans along this
+    /// segment, fetched via `/valhalla/trace-attributes` or inferred locally
+    /// from geometry + elevations when offline.
+    List<RouteTypedSpan>? typedSpans,
   }) = _RouteSegment;
 
   const RouteSegment._();

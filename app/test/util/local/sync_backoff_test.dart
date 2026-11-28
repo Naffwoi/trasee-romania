@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/local/sync_backoff.dart';
+import 'package:hiiko/util/local/sync_backoff.dart';
 
 void main() {
   group('kMaxSyncAttempts', () {

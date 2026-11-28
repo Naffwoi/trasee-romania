@@ -73,16 +73,164 @@ func (c *ActorIDCache) set(userID, actorID string, nowNs int64) {
 
 var defaultActorIDCache = NewActorIDCache(10 * time.Minute)
 
-// ExtractPocketBaseTokenFromRequest extracts the JWT or wanderer_key_* from Authorization header or pb_auth cookie.
+const deviceSessionAuthCacheTTL = 60 * time.Second
+
+type cachedDeviceSessionEntry struct {
+	dataDir   string
+	userID    string
+	sessionID string
+	userRec   *core.Record
+	expiresAt time.Time
+}
+
+type deviceSessionAuthCache struct {
+	mu      sync.RWMutex
+	ttl     time.Duration
+	entries map[string]cachedDeviceSessionEntry
+}
+
+func newDeviceSessionAuthCache(ttl time.Duration) *deviceSessionAuthCache {
+	if ttl <= 0 {
+		ttl = deviceSessionAuthCacheTTL
+	}
+	return &deviceSessionAuthCache{
+		ttl:     ttl,
+		entries: make(map[string]cachedDeviceSessionEntry, 256),
+	}
+}
+
+func appCacheScope(app core.App) string {
+	if app == nil {
+		return ""
+	}
+	return app.DataDir()
+}
+
+func (c *deviceSessionAuthCache) get(app core.App, tokenHash string, now time.Time) (*core.Record, bool) {
+	if c == nil || app == nil || tokenHash == "" {
+		return nil, false
+	}
+	key := appCacheScope(app) + "|" + tokenHash
+	c.mu.RLock()
+	entry, ok := c.entries[key]
+	c.mu.RUnlock()
+	if !ok || !entry.expiresAt.After(now) || entry.userRec == nil {
+		return nil, false
+	}
+	return entry.userRec.Clone(), true
+}
+
+func (c *deviceSessionAuthCache) set(app core.App, tokenHash, sessionID string, userRec *core.Record, now time.Time) {
+	if c == nil || app == nil || tokenHash == "" || userRec == nil {
+		return
+	}
+	scope := appCacheScope(app)
+	key := scope + "|" + tokenHash
+	cloned := userRec.Clone()
+
+	c.mu.Lock()
+	if len(c.entries) >= 4096 {
+		for k, v := range c.entries {
+			if !v.expiresAt.After(now) {
+				delete(c.entries, k)
+			}
+		}
+		if len(c.entries) >= 4096 {
+			clear(c.entries)
+		}
+	}
+	c.entries[key] = cachedDeviceSessionEntry{
+		dataDir:   scope,
+		userID:    userRec.Id,
+		sessionID: sessionID,
+		userRec:   cloned,
+		expiresAt: now.Add(c.ttl),
+	}
+	c.mu.Unlock()
+}
+
+func (c *deviceSessionAuthCache) invalidateByTokenHash(app core.App, tokenHash string) {
+	if c == nil || tokenHash == "" {
+		return
+	}
+	scope := appCacheScope(app)
+	c.mu.Lock()
+	if scope == "" {
+		suffix := "|" + tokenHash
+		for k := range c.entries {
+			if strings.HasSuffix(k, suffix) {
+				delete(c.entries, k)
+			}
+		}
+	} else {
+		delete(c.entries, scope+"|"+tokenHash)
+	}
+	c.mu.Unlock()
+}
+
+func (c *deviceSessionAuthCache) invalidateForUserExcept(app core.App, userID, exceptSessionID string) {
+	if c == nil || userID == "" {
+		return
+	}
+	scope := appCacheScope(app)
+	c.mu.Lock()
+	for k, v := range c.entries {
+		if (scope == "" || v.dataDir == scope) && v.userID == userID && (exceptSessionID == "" || v.sessionID != exceptSessionID) {
+			delete(c.entries, k)
+		}
+	}
+	c.mu.Unlock()
+}
+
+var defaultDeviceSessionAuthCache = newDeviceSessionAuthCache(deviceSessionAuthCacheTTL)
+
+func invalidateDeviceSessionCacheByTokenHash(app core.App, tokenHash string) {
+	defaultDeviceSessionAuthCache.invalidateByTokenHash(app, tokenHash)
+}
+
+func invalidateDeviceSessionCacheForUserExcept(app core.App, userID, exceptSessionID string) {
+	defaultDeviceSessionAuthCache.invalidateForUserExcept(app, userID, exceptSessionID)
+}
+
+func resolveDeviceSessionAuthUser(app core.App, tok string) *core.Record {
+	now := deviceSessionNow()
+	tokenHash := security.SHA256(tok)
+	if cached, ok := defaultDeviceSessionAuthCache.get(app, tokenHash, now); ok {
+		return cached
+	}
+
+	sess, err := app.FindFirstRecordByFilter(
+		"device_sessions",
+		"token_hash = {:hash}",
+		dbx.Params{"hash": tokenHash},
+	)
+	if err != nil || sess == nil {
+		return nil
+	}
+	if isDeviceSessionExpiredOrRevoked(sess, now) {
+		return nil
+	}
+
+	userRec, err := app.FindRecordById("users", sess.GetString("user"))
+	if err != nil || userRec == nil {
+		return nil
+	}
+	defaultDeviceSessionAuthCache.set(app, tokenHash, sess.Id, userRec, now)
+	return userRec.Clone()
+}
+
+// ExtractPocketBaseTokenFromRequest extracts the JWT or hiiko_key_* from Authorization header or pb_auth cookie.
 func ExtractPocketBaseTokenFromRequest(r *http.Request) string {
 	if r == nil {
 		return ""
 	}
 
+	// Mirrors PocketBase apis.getAuthTokenFromRequest: the "Bearer " prefix is
+	// optional and matched case-insensitively. The effective token MUST be the
+	// same one PocketBase authenticates with.
 	if authHdr := strings.TrimSpace(r.Header.Get("Authorization")); authHdr != "" {
-		if strings.HasPrefix(authHdr, "Bearer ") || strings.HasPrefix(authHdr, "bearer ") {
-			tok := strings.TrimSpace(authHdr[7:])
-			if tok != "" {
+		if len(authHdr) > 7 && strings.EqualFold(authHdr[:7], "Bearer ") {
+			if tok := strings.TrimSpace(authHdr[7:]); tok != "" {
 				return tok
 			}
 		} else {
@@ -114,7 +262,7 @@ func ExtractPocketBaseTokenFromRequest(r *http.Request) string {
 	return decoded
 }
 
-// ResolveAuthUserRecordFromRequest validates the extracted PocketBase JWT or wanderer_key_* without emitting Set-Cookie.
+// ResolveAuthUserRecordFromRequest validates the extracted PocketBase JWT, wds_* device token, or hiiko_key_* without emitting Set-Cookie.
 func ResolveAuthUserRecordFromRequest(app core.App, r *http.Request) *core.Record {
 	if app == nil || r == nil {
 		return nil
@@ -124,7 +272,14 @@ func ResolveAuthUserRecordFromRequest(app core.App, r *http.Request) *core.Recor
 		return nil
 	}
 
-	if strings.HasPrefix(tok, "wanderer_key") {
+	if strings.HasPrefix(tok, deviceSessionPrefix) {
+		if strings.TrimSpace(r.Header.Get("Authorization")) == "" {
+			return nil
+		}
+		return resolveDeviceSessionAuthUser(app, tok)
+	}
+
+	if strings.HasPrefix(tok, "hiiko_key") {
 		hashed := security.SHA256(tok)
 		tokenRec, err := app.FindFirstRecordByFilter(
 			"api_tokens",

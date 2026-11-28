@@ -159,7 +159,7 @@ return list(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String id,  String actor,  String type,  String created,  Trail trail)?  trail,TResult Function( String id,  String actor,  String type,  String created,  WandererList list)?  list,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String id,  String actor,  String type,  String created,  Trail trail)?  trail,TResult Function( String id,  String actor,  String type,  String created,  HiikoList list)?  list,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case FeedItemTrail() when trail != null:
 return trail(_that.id,_that.actor,_that.type,_that.created,_that.trail);case FeedItemList() when list != null:
@@ -181,7 +181,7 @@ return list(_that.id,_that.actor,_that.type,_that.created,_that.list);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String id,  String actor,  String type,  String created,  Trail trail)  trail,required TResult Function( String id,  String actor,  String type,  String created,  WandererList list)  list,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String id,  String actor,  String type,  String created,  Trail trail)  trail,required TResult Function( String id,  String actor,  String type,  String created,  HiikoList list)  list,}) {final _that = this;
 switch (_that) {
 case FeedItemTrail():
 return trail(_that.id,_that.actor,_that.type,_that.created,_that.trail);case FeedItemList():
@@ -199,7 +199,7 @@ return list(_that.id,_that.actor,_that.type,_that.created,_that.list);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String id,  String actor,  String type,  String created,  Trail trail)?  trail,TResult? Function( String id,  String actor,  String type,  String created,  WandererList list)?  list,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String id,  String actor,  String type,  String created,  Trail trail)?  trail,TResult? Function( String id,  String actor,  String type,  String created,  HiikoList list)?  list,}) {final _that = this;
 switch (_that) {
 case FeedItemTrail() when trail != null:
 return trail(_that.id,_that.actor,_that.type,_that.created,_that.trail);case FeedItemList() when list != null:
@@ -307,7 +307,7 @@ class FeedItemList implements FeedItem {
 @override final  String actor;
 @override final  String type;
 @override final  String created;
- final  WandererList list;
+ final  HiikoList list;
 
 /// Create a copy of FeedItem
 /// with the given fields replaced by the non-null parameter values.
@@ -341,11 +341,11 @@ abstract mixin class $FeedItemListCopyWith<$Res> implements $FeedItemCopyWith<$R
   factory $FeedItemListCopyWith(FeedItemList value, $Res Function(FeedItemList) _then) = _$FeedItemListCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String actor, String type, String created, WandererList list
+ String id, String actor, String type, String created, HiikoList list
 });
 
 
-$WandererListCopyWith<$Res> get list;
+$HiikoListCopyWith<$Res> get list;
 
 }
 /// @nodoc
@@ -365,7 +365,7 @@ as String,actor: null == actor ? _self.actor : actor // ignore: cast_nullable_to
 as String,type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as String,created: null == created ? _self.created : created // ignore: cast_nullable_to_non_nullable
 as String,list: null == list ? _self.list : list // ignore: cast_nullable_to_non_nullable
-as WandererList,
+as HiikoList,
   ));
 }
 
@@ -373,9 +373,9 @@ as WandererList,
 /// with the given fields replaced by the non-null parameter values.
 @override
 @pragma('vm:prefer-inline')
-$WandererListCopyWith<$Res> get list {
+$HiikoListCopyWith<$Res> get list {
   
-  return $WandererListCopyWith<$Res>(_self.list, (value) {
+  return $HiikoListCopyWith<$Res>(_self.list, (value) {
     return _then(_self.copyWith(list: value));
   });
 }

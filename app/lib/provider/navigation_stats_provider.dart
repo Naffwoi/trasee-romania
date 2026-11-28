@@ -1,12 +1,18 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart' show Provider;
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:maplibre/maplibre.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/navigate_response.dart';
-import 'package:wanderer/services/tracelet_position_source.dart'
+import 'package:hiiko/models/navigate_response.dart';
+import 'package:hiiko/services/power/mountain_motion_channel.dart';
+import 'package:hiiko/services/tracelet_position_source.dart'
     show hasUsableAltitude;
+import 'package:hiiko/util/navigation/baro_altitude_filter.dart';
+import 'package:hiiko/util/navigation/nav_fix.dart' show FilteredFix;
+import 'package:hiiko/util/navigation/weighted_gps_altitude_filter.dart';
 
 part 'navigation_stats_provider.freezed.dart';
 part 'navigation_stats_provider.g.dart';
@@ -75,6 +81,48 @@ abstract class NavigationStatsSeed with _$NavigationStatsSeed {
   }) = _NavigationStatsSeed;
 }
 
+/// One barometer sample (contract C-3 `baro`): metres relative to when the
+/// barometer started.
+class BaroSample {
+  const BaroSample({required this.relM, required this.at});
+
+  final double relM;
+  final DateTime at;
+}
+
+/// Adapts the motion channel's `baro` events; starts the barometer on listen
+/// and stops it on cancel. Empty on platforms without the plugin (tests).
+Stream<BaroSample> baroSamplesFromChannel(MountainMotionChannel channel) {
+  if (!channel.isSupported) return const Stream<BaroSample>.empty();
+  StreamSubscription<MountainMotionEvent>? sub;
+  late final StreamController<BaroSample> controller;
+  controller = StreamController<BaroSample>(
+    onListen: () {
+      sub = channel.events
+          .where((e) => e.kind == MountainMotionEventKind.baro)
+          .listen((e) {
+            final rel = e.baroRelM;
+            if (rel == null || !rel.isFinite) return;
+            controller.add(BaroSample(relM: rel, at: e.at ?? DateTime.now()));
+          });
+      unawaited(channel.startBarometer());
+    },
+    onCancel: () async {
+      await sub?.cancel();
+      sub = null;
+      await channel.stopBarometer();
+      await channel.detach();
+    },
+  );
+  return controller.stream;
+}
+
+/// Injectable barometer source (tests override it).
+final baroSampleStreamFactoryProvider =
+    Provider<Stream<BaroSample> Function()>((ref) {
+      return () => baroSamplesFromChannel(MountainMotionChannel());
+    });
+
 // ---------------------------------------------------------------------------
 // Notifier
 // ---------------------------------------------------------------------------
@@ -121,8 +169,8 @@ class NavigationStatsNotifier extends _$NavigationStatsNotifier {
   /// pause button.
   bool _manualPaused = false;
 
-  /// Backs [NavigationStats.isStationary] — true while tracelet's native
-  /// speed-motion engine reports the user as stationary.
+  /// Backs [NavigationStats.isStationary] — true while the power engine
+  /// reports the user as stationary.
   bool _stationary = false;
 
   /// Last accumulated altitude reference (metres); null until first fix.
@@ -132,6 +180,27 @@ class NavigationStatsNotifier extends _$NavigationStatsNotifier {
   /// after a resume re-anchor.
   Geographic? _lastPoint;
 
+  /// Barometric altitude gain/loss hysteresis (metres). Larger than the GPS
+  /// floor's 2 m would suggest? No: the barometer is smooth, so 3 m is a
+  /// real 3 m — it filters door slams, wind gusts and the 5-sample lag.
+  static const kBaroHysteresisMeters = 3.0;
+
+  /// Relative barometer + DEM-learned offset (A8).
+  final BaroAltitudeFilter _baro = BaroAltitudeFilter();
+
+  /// Accuracy- and recency-weighted GPS altitude EWMA fallback (CI-3), active
+  /// on [onFilteredFix] whenever the barometer is absent or stale (>10 s).
+  final WeightedGpsAltitudeFilter _gpsAltFilter = WeightedGpsAltitudeFilter();
+
+  /// Reference for barometric gain/loss; null = re-anchor on next sample.
+  double? _lastBaroAltitude;
+
+  /// [BaroAltitudeFilter.generation] the reference belongs to.
+  int _baroGeneration = 0;
+
+  /// Newest fix / baro / anchor time — judges barometer freshness.
+  DateTime? _lastEventAt;
+
   @override
   NavigationStats build(
     NavigateResponse response, {
@@ -139,6 +208,10 @@ class NavigationStatsNotifier extends _$NavigationStatsNotifier {
   }) {
     // Cancel the timer when the family entry is disposed.
     ref.onDispose(() => _ticker?.cancel());
+    final baroSub = ref
+        .read(baroSampleStreamFactoryProvider)()
+        .listen(onBaroSample, onError: (Object _) {});
+    ref.onDispose(baroSub.cancel);
 
     if (resume == null) {
       return const NavigationStats();
@@ -180,13 +253,100 @@ class NavigationStatsNotifier extends _$NavigationStatsNotifier {
   /// but needed by the screen to persist the accumulator.
   Duration get pausedAccum => _pausedAccum;
 
-  /// Feeds a GPS [Position] into the accumulator.
+  /// Absolute barometric altitude (m), or null without a fresh barometer or
+  /// before the first terrain anchor. Used for the breadcrumb `ele`, SOS and
+  /// the peak finder's observer height (A8/A10).
+  double? get baroAltitudeM {
+    final at = _lastEventAt;
+    return at == null ? null : _baro.altitudeM(at);
+  }
+
+  /// Terrain-model elevation under a fix (A8 anchor). Never pass GPS altitude.
+  void onTerrainElevation(
+    double demEleM, {
+    required double accuracyM,
+    required DateTime at,
+  }) {
+    _noteEvent(at);
+    _baro.addAnchor(demEleM, accuracyM: accuracyM, at: at);
+  }
+
+  /// One barometer sample: updates the filter and, when not frozen and the
+  /// session has started, accumulates gain/loss with [kBaroHysteresisMeters].
+  void onBaroSample(BaroSample sample) {
+    _baro.addBaro(sample.relM, sample.at);
+    _noteEvent(sample.at);
+    if (state.isPaused || state.isStationary || _start == null) return;
+    final alt = _baro.continuousAltitudeM;
+    if (alt == null) return;
+    if (_lastBaroAltitude == null || _baroGeneration != _baro.generation) {
+      _baroGeneration = _baro.generation;
+      _lastBaroAltitude = alt;
+      return;
+    }
+    final delta = alt - _lastBaroAltitude!;
+    if (delta.abs() < kBaroHysteresisMeters) return;
+    state = delta > 0
+        ? state.copyWith(elevationGainMeters: state.elevationGainMeters + delta)
+        : state.copyWith(
+            elevationLossMeters: state.elevationLossMeters - delta,
+          );
+    _lastBaroAltitude = alt;
+  }
+
+  void _noteEvent(DateTime at) {
+    final last = _lastEventAt;
+    if (last == null || at.isAfter(last)) _lastEventAt = at;
+  }
+
+  /// A distance step counts only when the fix is at least this far from the
+  /// last counted point (and at least accuracy / 2). 5 m, not 3 m: the
+  /// filtered output still has ≈ 2 m of 1 Hz jitter, and 3 m over-counted a
+  /// replay of the 2026-11-21 hike by 9–12 % (5 m: 4 %).
+  static const double minDistanceStepM = 5.0;
+
+  /// Feeds a raw GPS [Position] (legacy path; navigation uses
+  /// [onFilteredFix]). Same rules as [onFilteredFix].
+  void onPosition(geo.Position pos) => _accumulate(
+    lat: pos.latitude,
+    lon: pos.longitude,
+    accuracyM: pos.accuracy,
+    speedMps: pos.speed,
+    altitudeM: hasUsableAltitude(pos) ? pos.altitude : null,
+    at: pos.timestamp,
+    reanchor: false,
+  );
+
+  /// Feeds the filtered position (Wave F A2). [reanchor] = the plausibility
+  /// gate re-anchored on this fix: move the reference, add no distance.
   ///
   /// While frozen (manually paused and/or stationary), accumulation is
   /// frozen and current speed is forced to 0. The first fix only sets the
-  /// distance/altitude references (no distance is added). Invalid speed
-  /// values (NaN/negative) are clamped to 0.
-  void onPosition(geo.Position pos) {
+  /// distance/altitude references. Invalid speeds (NaN/negative) are 0.
+  void onFilteredFix(FilteredFix fix, {bool reanchor = false}) => _accumulate(
+    lat: fix.lat,
+    lon: fix.lon,
+    accuracyM: fix.accuracyM,
+    speedMps: fix.speedMps,
+    altitudeM: fix.altitudeM,
+    verticalAccuracyM: fix.verticalAccuracyM,
+    useGpsEwma: true,
+    at: fix.time,
+    reanchor: reanchor,
+  );
+
+  void _accumulate({
+    required double lat,
+    required double lon,
+    required double accuracyM,
+    required double speedMps,
+    required double? altitudeM,
+    double? verticalAccuracyM,
+    bool useGpsEwma = false,
+    required DateTime at,
+    required bool reanchor,
+  }) {
+    _noteEvent(at);
     // While frozen, do not accumulate distance/elevation; force speed to 0.
     if (state.isPaused || state.isStationary) {
       if (state.currentSpeedKmh != 0) {
@@ -194,55 +354,73 @@ class NavigationStatsNotifier extends _$NavigationStatsNotifier {
       }
       return;
     }
+    if (!lat.isFinite || !lon.isFinite) return;
 
     // Start the stopwatch + ticker on the first fix.
     _start ??= DateTime.now();
     _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
 
-    final here = Geographic(lat: pos.latitude, lon: pos.longitude);
+    final here = Geographic(lat: lat, lon: lon);
 
-    // Distance accumulation (Haversine). First fix only anchors the reference.
+    // Distance (Haversine) with a minimum step; the first fix and a
+    // re-anchor only move the reference.
     var dist = state.distanceMeters;
-    if (_lastPoint != null) {
-      final calculator = SphericalGreatCircle(_lastPoint!);
-      dist += calculator.distanceTo(here);
+    final last = _lastPoint;
+    if (last == null || reanchor) {
+      _lastPoint = here;
+    } else {
+      final step = SphericalGreatCircle(last).distanceTo(here);
+      final acc = accuracyM.isFinite && accuracyM > 0 ? accuracyM : 0.0;
+      if (step >= math.max(minDistanceStepM, acc / 2)) {
+        dist += step;
+        _lastPoint = here;
+      }
     }
-    _lastPoint = here;
 
-    // Elevation gain/loss with a noise-floor threshold. The
-    // reference altitude is only updated when the threshold is crossed, so
-    // small drifts never accumulate.
-    //
-    // A fix with no real altitude reading must never anchor the reference or
-    // be diffed against it — see [hasUsableAltitude], which owns that
-    // judgement (and explains why it is not simply an accuracy check).
-    // Anchoring on the fabricated 0 that TraceletPositionSource's seed fix
-    // carries would make the next genuine reading register as a single-step
-    // "gain" of the device's full absolute altitude. Skip such fixes for
-    // elevation purposes; the reference anchors on the first subsequent fix
-    // that does carry a real reading — the same rule computeTrailMetrics
-    // already applies to waypoints with no usable `ele`.
+    // Elevation gain/loss with a noise-floor threshold (A8 owns this block).
+    // A fix with no real altitude reading (altitudeM == null) never anchors
+    // the reference or is diffed against it — see [hasUsableAltitude].
     var gain = state.elevationGainMeters;
     var loss = state.elevationLossMeters;
-    if (hasUsableAltitude(pos)) {
-      if (_lastAltitude != null) {
-        final delta = pos.altitude - _lastAltitude!;
-        if (delta.abs() >= kAltitudeNoiseFloorMeters) {
-          if (delta > 0) {
-            gain += delta;
-          } else {
-            loss += -delta;
+    if (_baro.hasBaro(at)) {
+      // The barometer owns gain/loss while it is fresh (A8, onBaroSample).
+      // Drop the GPS reference and reset the EWMA filter so GPS re-anchors
+      // cleanly if the barometer later drops out (>10 s).
+      _lastAltitude = null;
+      _gpsAltFilter.reset();
+    } else if (altitudeM != null && altitudeM.isFinite) {
+      double? effectiveAlt = altitudeM;
+      if (useGpsEwma) {
+        final smoothed = _gpsAltFilter.push(
+          altitudeM: altitudeM,
+          verticalAccuracyM: verticalAccuracyM,
+          horizontalAccuracyM: accuracyM,
+          cumulativeDistanceM: dist,
+          time: at,
+        );
+        effectiveAlt = smoothed != null
+            ? _gpsAltFilter.committedAltitudeM
+            : null;
+      }
+      if (effectiveAlt != null && effectiveAlt.isFinite) {
+        if (_lastAltitude != null) {
+          final delta = effectiveAlt - _lastAltitude!;
+          if (delta.abs() >= kAltitudeNoiseFloorMeters) {
+            if (delta > 0) {
+              gain += delta;
+            } else {
+              loss += -delta;
+            }
+            _lastAltitude = effectiveAlt;
           }
-          _lastAltitude = pos.altitude;
+        } else {
+          _lastAltitude = effectiveAlt;
         }
-      } else {
-        _lastAltitude = pos.altitude;
       }
     }
 
     // Current speed: m/s → km/h, guarding NaN/negative.
-    final rawSpeed = pos.speed;
-    final speedKmh = (rawSpeed.isNaN || rawSpeed < 0) ? 0.0 : rawSpeed * 3.6;
+    final speedKmh = (speedMps.isNaN || speedMps < 0) ? 0.0 : speedMps * 3.6;
 
     state = state.copyWith(
       distanceMeters: dist,
@@ -275,10 +453,8 @@ class NavigationStatsNotifier extends _$NavigationStatsNotifier {
     _applyFrozen(_manualPaused || _stationary);
   }
 
-  /// Called externally (from the screen) whenever tracelet's native
-  /// speed-motion engine transitions between moving and stationary. This
-  /// notifier does not compute motion itself — [stationary] is purely a
-  /// reaction to [TraceletPositionSource.isMovingStream].
+  /// Called externally (from the screen) whenever
+  /// `MountainPowerEngine.isStatsFrozen` flips (`onStatsFrozenChanged`).
   ///
   /// Idempotent against duplicate stream events: a no-op if [stationary]
   /// matches the current state.
@@ -329,6 +505,8 @@ class NavigationStatsNotifier extends _$NavigationStatsNotifier {
       // Re-anchor so the frozen interval contributes no distance/elevation.
       _lastPoint = null;
       _lastAltitude = null;
+      _lastBaroAltitude = null;
+      _gpsAltFilter.reset();
       // Restart the clock only for a session that has actually started —
       // before the first fix, [onPosition] owns ticker creation.
       if (_start != null) {

@@ -61,4 +61,27 @@ describe("Phase 4 bundle code-splitting guards", () => {
 		expect(homeSrc).not.toMatch(/^import\s+Scene\s+from/m);
 		expect(fs.existsSync(path.join(SRC_ROOT, "lib/components/mountain.svelte"))).toBe(false);
 	});
+
+	it("keeps maplibre-gl out of value imports in non-map modules (WEB-10)", () => {
+		const nonMapFiles = [
+			"lib/components/summit_log/summit_log_table.svelte",
+			"lib/components/trail/trail_info_panel.svelte",
+			"lib/models/valhalla.ts",
+			"lib/models/waypoint.ts",
+			"lib/stores/trail_store.ts",
+			"routes/lists/[[handle]]/[[id]]/+page.svelte",
+			"routes/map/+page.svelte",
+		];
+		const valueImportRe = /^\s*import\s+(?!type\b)[^;\n]*from\s+["']maplibre-gl["']/m;
+		for (const rel of nonMapFiles) {
+			const content = readSrc(rel);
+			expect(content, `${rel} should not value-import maplibre-gl`).not.toMatch(valueImportRe);
+		}
+	});
+
+	it("decouples waypoint_schema.ts from the 1,390-entry icon_util tuple (WEB-11)", () => {
+		const schemaSrc = readSrc("lib/models/api/waypoint_schema.ts");
+		expect(schemaSrc).not.toMatch(/\/icon_util\b/);
+		expect(schemaSrc).toMatch(/isSafeFontAwesomeSlug/);
+	});
 });

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "count": 5,
+  "ids": [1008, 1011, 1014, 1039, 9001],
+  "names": [
+    "Vârful Omu",
+    "Vârful Caraiman",
+    "Vârful Babele",
+    "Șaua Caprei",
+    "Șaua Strunga"
+  ],
+  "lats": [45.44572, 45.41614, 45.40669, 45.60080, 45.71000],
+  "lons": [25.45628, 25.48789, 25.47169, 24.62850, 24.71000],
+  "eles": [2505, 2384, 2292, 2315, 1950],
+  "kinds": ["peak", "peak", "peak", "pass", "saddle"]
+}

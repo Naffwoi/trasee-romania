@@ -3,12 +3,12 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/util/navigation/dem_tile_grid.dart';
-import 'package:wanderer/util/navigation/eta_calculator.dart';
-import 'package:wanderer/util/navigation/off_trail_router.dart';
-import 'package:wanderer/util/navigation/trail_maneuver_synthesizer.dart';
-import 'package:wanderer/util/route/track_position_matcher.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/util/navigation/dem_tile_grid.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/navigation/off_trail_router.dart';
+import 'package:hiiko/util/navigation/trail_maneuver_synthesizer.dart';
+import 'package:hiiko/util/route/track_position_matcher.dart';
 
 Gpx _buildRidgeTrailGpx() {
   // Runs north ~1.0 km, then turns sharply east ~1.0 km, climbing over a
@@ -142,6 +142,109 @@ void main() {
       expect(enNav.maneuvers.first.instruction, contains('Start'));
       expect(enNav.maneuvers.last.instruction, contains('arrived'));
     });
+
+    test(
+      'XDUP-17: places switchback turn at local +-25m turning apex and honors 20m endpoint margin',
+      () {
+        // Build a smooth switchback: 80 m North (step 5 m), then a 90° right
+        // bend centered at index 16 (80 m) turning smoothly East over 4 steps,
+        // then 80 m East.
+        // Without +-25 m apex selection, Dart prematurely emits a turn at the
+        // first point where |delta| >= 32° (~65 m) instead of the peak apex (~80-85 m).
+        const mPerDegLat = 111320.0;
+        final mPerDegLon = 111320.0 * 0.70710678; // cos(45°)
+        final pts = <NavTrackPoint>[];
+        var lat = 45.0;
+        var lon = 25.0;
+        var dist = 0.0;
+        void addStep(double dEastM, double dNorthM) {
+          if (pts.isNotEmpty) {
+            lat += dNorthM / mPerDegLat;
+            lon += dEastM / mPerDegLon;
+            dist += 5.0;
+          }
+          pts.add(
+            NavTrackPoint(
+              lat: lat,
+              lon: lon,
+              ele: 1000.0,
+              distanceM: dist,
+              gradePct: 0.0,
+            ),
+          );
+        }
+
+        addStep(0, 0); // index 0 (0 m)
+        for (var i = 0; i < 16; i++) {
+          addStep(0, 5.0); // indices 1..16 (5..80 m) straight North
+        }
+        // Gradual 90° right curve over 4 steps: 22.5°, 45°, 67.5°, 90°
+        // At index 18 (90 m) the 25 m chords span pure North -> pure East (90° apex!).
+        addStep(1.9134, 4.6194); // 17 (85 m)
+        addStep(3.5355, 3.5355); // 18 (90 m) -> true apex!
+        addStep(4.6194, 1.9134); // 19 (95 m)
+        for (var i = 0; i < 16; i++) {
+          addStep(5.0, 0); // indices 20..35 (100..175 m) straight East
+        }
+
+        final nav = TrailManeuverSynthesizer.fromNavPoints(
+          pts,
+          localeCode: 'en',
+          hasElevation: false,
+        );
+        final turns = nav.maneuvers
+            .where((m) =>
+                m.type == TrailManeuverSynthesizer.typeRight ||
+                m.type == TrailManeuverSynthesizer.typeSlightRight ||
+                m.type == TrailManeuverSynthesizer.typeSharpRight)
+            .toList();
+        expect(turns, hasLength(1));
+        expect(turns.single.type, TrailManeuverSynthesizer.typeRight);
+        // True apex is at index 18 (90 m), NOT prematurely at index 13-15 (65-75 m)!
+        expect(turns.single.beginShapeIndex, inInclusiveRange(17, 19));
+
+        // 20 m endpoint margin (matching TS): a sharp 90° right turn at 24 m from start IS detected.
+        final nearStartPts = <NavTrackPoint>[];
+        lat = 45.0;
+        lon = 25.0;
+        dist = 0.0;
+        void addNear(double dEastM, double dNorthM) {
+          if (nearStartPts.isNotEmpty) {
+            lat += dNorthM / mPerDegLat;
+            lon += dEastM / mPerDegLon;
+            dist += 6.0;
+          }
+          nearStartPts.add(
+            NavTrackPoint(
+              lat: lat,
+              lon: lon,
+              ele: 1000.0,
+              distanceM: dist,
+              gradePct: 0.0,
+            ),
+          );
+        }
+
+        addNear(0, 0);
+        for (var i = 0; i < 4; i++) {
+          addNear(0, 6.0); // index 4 is at 24 m
+        }
+        for (var i = 0; i < 12; i++) {
+          addNear(6.0, 0); // 72 m East
+        }
+        final nearNav = TrailManeuverSynthesizer.fromNavPoints(
+          nearStartPts,
+          localeCode: 'en',
+          hasElevation: false,
+        );
+        expect(
+          nearNav.maneuvers.any(
+            (m) => m.type == TrailManeuverSynthesizer.typeRight,
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 
   group('DemTileGrid', () {
@@ -258,6 +361,214 @@ void main() {
       expect(res!.distanceM, greaterThan(80.0));
       expect(res.instruction, contains('to trail'));
     });
+
+    test(
+      'rejects/penalizes knight move across 1-cell vertical step just before e1',
+      () {
+        // cellSize = 15 m: knight dist = sqrt(5)*15 ~= 33.54 m, halfDist ~= 16.77 m.
+        // Step height H = 18 m:
+        //   - cardinal (1,0): 18 / 15 = 1.20 > 0.75 (cliff)
+        //   - diagonal (1,1): 18 / 21.21 = 0.849 > 0.75 (cliff)
+        //   - knight (2,1)/(1,2): overall 18 / 33.54 = 0.537 <= 0.75,
+        //     but second half (mid -> e1) 18 / 16.77 = 1.073 > 0.75 (cliff!).
+        const lat0 = 45.5000;
+        const lon0 = 25.5000;
+        const mPerDegLat = 111320.0;
+        final mPerDegLon = 111320.0 * 0.7009092643; // cos(45.5 deg)
+        Geographic geo(double x, double y) =>
+            Geographic(lat: lat0 + y / mPerDegLat, lon: lon0 + x / mPerDegLon);
+        ({double x, double y}) xy(Geographic g) => (
+          x: (g.lon - lon0) * mPerDegLon,
+          y: (g.lat - lat0) * mPerDegLat,
+        );
+
+        const stepH = 18.0;
+
+        // 1) OffTrailRouter.compute: cell centers in X are -250 + (c+0.5)*15
+        //    => ..., 42.5, 57.5, 72.5. Midpoint of 57.5..72.5 is 65.0.
+        //    Place sheer step at x >= 68.0 (strictly between midpoint and e1).
+        double computeStepSampler(double lat, double lon) {
+          final x = (lon - lon0) * mPerDegLon;
+          final y = (lat - lat0) * mPerDegLat;
+          if (y <= 70.0) {
+            return x >= 68.0 ? 1000.0 + stepH : 1000.0;
+          }
+          final t = ((x - 10.0) / 100.0).clamp(0.0, 1.0);
+          return 1000.0 + stepH * t;
+        }
+
+        final trail = [
+          NavTrackPoint(
+            lat: geo(120.0, -15.0).lat,
+            lon: geo(120.0, -15.0).lon,
+            ele: 1000.0 + stepH,
+            distanceM: 0.0,
+            gradePct: 0.0,
+          ),
+          NavTrackPoint(
+            lat: geo(120.0, 15.0).lat,
+            lon: geo(120.0, 15.0).lon,
+            ele: 1000.0 + stepH,
+            distanceM: 30.0,
+            gradePct: 0.0,
+          ),
+        ];
+
+        final resCompute = OffTrailRouter.compute(
+          userPos: geo(0.0, 0.0),
+          userEleM: 1000.0,
+          trailPoints: trail,
+          lastAlongTrackM: 0.0,
+          sampler: computeStepSampler,
+          mode: OffTrailMode.shortestSafe,
+          localeCode: 'en',
+        );
+        expect(resCompute, isNotNull);
+        final computeMaxY = resCompute!.points
+            .map((p) => xy(p.geographic).y)
+            .reduce((a, b) => a > b ? a : b);
+        expect(
+          computeMaxY,
+          greaterThan(65.0),
+          reason:
+              'compute must steer around the cliff via the north ramp instead of tunneling with a knight move',
+        );
+
+        // 2) OffTrailRouter.computeDirectRescueRoute: cell centers in X are
+        //    -180 + (c+0.5)*15 => ..., 37.5, 52.5, 67.5. Midpoint is 60.0.
+        //    Place sheer step at x >= 63.0 (strictly between midpoint and e1).
+        double rescueStepSampler(double lat, double lon) {
+          final x = (lon - lon0) * mPerDegLon;
+          final y = (lat - lat0) * mPerDegLat;
+          if (y <= 70.0) {
+            return x >= 63.0 ? 1000.0 + stepH : 1000.0;
+          }
+          final t = ((x - 10.0) / 100.0).clamp(0.0, 1.0);
+          return 1000.0 + stepH * t;
+        }
+
+        final resRescue = OffTrailRouter.computeDirectRescueRoute(
+          userPos: geo(0.0, 0.0),
+          userEleM: 1000.0,
+          targetPos: geo(120.0, 0.0),
+          targetEleM: 1000.0 + stepH,
+          sampler: rescueStepSampler,
+          mode: OffTrailMode.shortestSafe,
+          localeCode: 'en',
+        );
+        expect(resRescue, isNotNull);
+        final rescueMaxY = resRescue!.points
+            .map((p) => xy(p.geographic).y)
+            .reduce((a, b) => a > b ? a : b);
+        expect(
+          rescueMaxY,
+          greaterThan(65.0),
+          reason:
+              'computeDirectRescueRoute must steer around the cliff instead of tunneling with a knight move',
+        );
+      },
+    );
+
+    test(
+      'rejects/penalizes (1,1) diagonal move across 1-cell vertical step just before e1',
+      () {
+        // cellSize = 15 m: diagonal dist = sqrt(2)*15 ~= 21.21 m, halfDist ~= 10.61 m.
+        // Step height H = 13.5 m:
+        //   - cardinal (1,0): 13.5 / 15 = 0.90 > 0.75 (cliff)
+        //   - diagonal (1,1): overall 13.5 / 21.21 = 0.636 <= 0.75,
+        //     but second half (mid -> e1) 13.5 / 10.61 = 1.273 > 0.75 (cliff!)
+        //   - knight (2,1)/(1,2): second half 13.5 / 16.77 = 0.805 > 0.75 (cliff!)
+        const lat0 = 45.5000;
+        const lon0 = 25.5000;
+        const mPerDegLat = 111320.0;
+        final mPerDegLon = 111320.0 * 0.7009092643; // cos(45.5 deg)
+        Geographic geo(double x, double y) =>
+            Geographic(lat: lat0 + y / mPerDegLat, lon: lon0 + x / mPerDegLon);
+        ({double x, double y}) xy(Geographic g) => (
+          x: (g.lon - lon0) * mPerDegLon,
+          y: (g.lat - lat0) * mPerDegLat,
+        );
+
+        const stepH = 13.5;
+
+        double computeStepSampler(double lat, double lon) {
+          final x = (lon - lon0) * mPerDegLon;
+          final y = (lat - lat0) * mPerDegLat;
+          if (y <= 70.0) {
+            return x >= 68.0 ? 1000.0 + stepH : 1000.0;
+          }
+          final t = ((x - 10.0) / 100.0).clamp(0.0, 1.0);
+          return 1000.0 + stepH * t;
+        }
+
+        final trail = [
+          NavTrackPoint(
+            lat: geo(120.0, -15.0).lat,
+            lon: geo(120.0, -15.0).lon,
+            ele: 1000.0 + stepH,
+            distanceM: 0.0,
+            gradePct: 0.0,
+          ),
+          NavTrackPoint(
+            lat: geo(120.0, 15.0).lat,
+            lon: geo(120.0, 15.0).lon,
+            ele: 1000.0 + stepH,
+            distanceM: 30.0,
+            gradePct: 0.0,
+          ),
+        ];
+
+        final resCompute = OffTrailRouter.compute(
+          userPos: geo(0.0, 0.0),
+          userEleM: 1000.0,
+          trailPoints: trail,
+          lastAlongTrackM: 0.0,
+          sampler: computeStepSampler,
+          mode: OffTrailMode.shortestSafe,
+          localeCode: 'en',
+        );
+        expect(resCompute, isNotNull);
+        final computeMaxY = resCompute!.points
+            .map((p) => xy(p.geographic).y)
+            .reduce((a, b) => a > b ? a : b);
+        expect(
+          computeMaxY,
+          greaterThan(65.0),
+          reason:
+              'compute must steer around the cliff via the north ramp instead of stepping diagonally across it',
+        );
+
+        double rescueStepSampler(double lat, double lon) {
+          final x = (lon - lon0) * mPerDegLon;
+          final y = (lat - lat0) * mPerDegLat;
+          if (y <= 70.0) {
+            return x >= 63.0 ? 1000.0 + stepH : 1000.0;
+          }
+          final t = ((x - 10.0) / 100.0).clamp(0.0, 1.0);
+          return 1000.0 + stepH * t;
+        }
+
+        final resRescue = OffTrailRouter.computeDirectRescueRoute(
+          userPos: geo(0.0, 0.0),
+          userEleM: 1000.0,
+          targetPos: geo(120.0, 0.0),
+          targetEleM: 1000.0 + stepH,
+          sampler: rescueStepSampler,
+          mode: OffTrailMode.shortestSafe,
+          localeCode: 'en',
+        );
+        expect(resRescue, isNotNull);
+        final rescueMaxY = resRescue!.points
+            .map((p) => xy(p.geographic).y)
+            .reduce((a, b) => a > b ? a : b);
+        expect(
+          rescueMaxY,
+          greaterThan(65.0),
+          reason:
+              'computeDirectRescueRoute must steer around the cliff instead of stepping diagonally across it',
+        );
+      },
+    );
   });
 
   group('TrackPositionMatcher.matchDetailed', () {

@@ -2,7 +2,7 @@
 @reference "./app.css";
 
 :root {
-    --tooltip-background: rgba(36, 39, 52, 0.75);
+    --tooltip-background: rgba(15, 26, 23, 0.75);
     --tooltip-border-radius: 4px;
     --tooltip-color: #fff;
     --tooltip-font-size: 12px;
@@ -11,7 +11,7 @@
 }
 
 .btn-primary {
-    @apply min-h-10 text-white rounded-lg px-4 py-2 bg-primary font-semibold transition-all hover:bg-primary-hover focus:ring-4 ring-input-ring
+    @apply min-h-10 text-content-inverse rounded-xl px-4 py-2 bg-primary font-semibold transition-all hover:bg-primary-hover focus:ring-4 ring-input-ring
 }
 
 .btn-large {
@@ -19,11 +19,11 @@
 }
 
 .btn-secondary {
-    @apply rounded-lg px-4 py-2 border border-input-border-focus font-medium transition-all hover:bg-secondary-hover focus:ring-4 ring-input-ring
+    @apply rounded-xl px-4 py-2 border border-input-border bg-menu-background text-content font-medium transition-all hover:bg-secondary-hover focus:ring-4 ring-input-ring
 }
 
 .btn-danger {
-    @apply h-10 text-white rounded-lg px-4 py-2 bg-red-500 font-semibold transition-all hover:bg-red-600 focus:ring-4 ring-red-100
+    @apply h-10 text-white rounded-xl px-4 py-2 bg-sos font-semibold transition-all hover:bg-sos/90 focus:ring-4 ring-red-100
 }
 
 .btn-disabled {

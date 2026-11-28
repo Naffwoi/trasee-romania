@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/open-wanderer/wanderer/plugins/sdk/manifestcheck"
+	"hiiko.ro/plugins/sdk/manifestcheck"
 )
 
 func main() {

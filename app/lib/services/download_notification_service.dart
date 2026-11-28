@@ -1,8 +1,11 @@
-import 'dart:io';
+import 'dart:ui' show Locale;
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:hiiko/services/local_notifications_bootstrap.dart';
 
 class DownloadNotificationService {
+  DownloadNotificationService({this._chosenLocale});
+
   static const _notificationId = 42;
   static const _channelId = 'trail_download';
   static const _channelName = 'Trail Downloads';
@@ -17,36 +20,21 @@ class DownloadNotificationService {
       'Offline map region download progress';
 
   final _plugin = FlutterLocalNotificationsPlugin();
+  final Locale? _chosenLocale;
   bool _initialized = false;
 
-  Future<void> _ensureInitialized() async {
-    if (_initialized) return;
-
-    const androidSettings = AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
-    );
-    const iosSettings = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: false,
+  Future<bool> _ensureInitialized() async {
+    if (_initialized) return true;
+    _initialized = await ensureLocalNotificationsInitialized(
+      _plugin,
       requestSoundPermission: false,
+      chosenLocale: _chosenLocale,
     );
-    await _plugin.initialize(
-      const InitializationSettings(android: androidSettings, iOS: iosSettings),
-    );
-
-    if (Platform.isAndroid) {
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >()
-          ?.requestNotificationsPermission();
-    }
-
-    _initialized = true;
+    return _initialized;
   }
 
   Future<void> showProgress(String trailName, int done, int total) async {
-    await _ensureInitialized();
+    if (!await _ensureInitialized()) return;
 
     final androidDetails = AndroidNotificationDetails(
       _channelId,
@@ -89,7 +77,7 @@ class DownloadNotificationService {
   // dart format off
   Future<void> showAggregateProgress(String title, String body, int done, int total) async {
     // dart format on
-    await _ensureInitialized();
+    if (!await _ensureInitialized()) return;
 
     final androidDetails = AndroidNotificationDetails(
       _channelId,
@@ -120,7 +108,7 @@ class DownloadNotificationService {
   }
 
   Future<void> showSuccess(String trailName) async {
-    await _ensureInitialized();
+    if (!await _ensureInitialized()) return;
     const androidDetails = AndroidNotificationDetails(
       _channelId,
       _channelName,
@@ -144,7 +132,7 @@ class DownloadNotificationService {
   }
 
   Future<void> showError(String trailName) async {
-    await _ensureInitialized();
+    if (!await _ensureInitialized()) return;
     const androidDetails = AndroidNotificationDetails(
       _channelId,
       _channelName,
@@ -187,7 +175,7 @@ class DownloadNotificationService {
     String body,
     int percent,
   ) async {
-    await _ensureInitialized();
+    if (!await _ensureInitialized()) return;
 
     final androidDetails = AndroidNotificationDetails(
       _regionChannelId,
@@ -221,7 +209,7 @@ class DownloadNotificationService {
   /// can swipe it away — an `ongoing: true` notification is not dismissable
   /// and would strand a finished download in the shade forever.
   Future<void> showRegionResult(int id, String title, String body) async {
-    await _ensureInitialized();
+    if (!await _ensureInitialized()) return;
 
     const androidDetails = AndroidNotificationDetails(
       _regionChannelId,

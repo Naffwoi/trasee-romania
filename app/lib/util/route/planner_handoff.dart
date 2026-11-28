@@ -1,3 +1,4 @@
+import 'dart:async' show Future, TimeoutException;
 import 'dart:math' show sqrt;
 
 import 'package:flutter/foundation.dart' show compute;
@@ -6,22 +7,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/planned_gpx_provider.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/subcategory_preference_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/util/gpx/conversion.dart'
-    show serializeAndBuildTrailIsolate;
-import 'package:wanderer/util/gpx/route_anchor_marks.dart'
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/planned_gpx_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/subcategory_preference_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/util/gpx/conversion.dart'
+    show haversineMeters, serializeAndBuildTrailIsolate;
+import 'package:hiiko/util/gpx/route_anchor_marks.dart'
     show serializePlannedRoute;
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/models/route_travel_bucket.dart';
-import 'package:wanderer/actions/import_trail_file.dart';
-import 'package:wanderer/util/route/valhalla.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/models/route_travel_bucket.dart';
+import 'package:hiiko/actions/import_trail_file.dart';
+import 'package:hiiko/util/navigation/peak_finder_engine.dart';
+import 'package:hiiko/util/route/valhalla.dart';
+import 'package:hiiko/util/trail/auto_trail_name.dart';
 
 /// Builds a fresh, ele-merged [Gpx] by zipping [heights] onto [shape]
 /// index-for-index (a public copy of `ElevationTab._buildEleMergedGpx`).
@@ -229,31 +234,13 @@ bool snapResultAcceptable(
 /// On any error/timeout, or when [snapResultAcceptable] rejects the result
 /// as a partial map-match truncation, returns the fallback unchanged —
 /// mirrors [buildFinalPlannedGpx]'s silent-fallback precedent (no toast, no
-/// rethrow). Use [snapShapeToRoadsResult] instead when the caller must be
-/// able to tell a real snap from a silent fallback.
-Future<List<Map<String, double>>> snapShapeToRoads(
-  WidgetRef ref,
-  List<Map<String, double>> shape,
-  String costing, {
-  List<Map<String, double>>? fallbackShape,
-}) async {
-  final result = await snapShapeToRoadsResult(
-    ref,
-    shape,
-    costing,
-    fallbackShape: fallbackShape,
-  );
-  return result.shape;
-}
-
-/// [snapShapeToRoads]'s underlying implementation, additionally reporting
-/// whether a real snap actually happened.
+/// rethrow), additionally reporting whether a real snap actually happened.
 ///
 /// `snapped: false` means the returned shape is the untouched fallback — the
 /// request threw, timed out, or [snapResultAcceptable] rejected the result.
 /// Callers that invalidate derived per-point data (elevation indices, for
 /// instance) MUST gate that invalidation on this flag: doing it
-/// unconditionally destroys good data whenever the network merely hiccuped
+/// unconditionally destroys good data whenever the network merely hiccuped.
 Future<({List<Map<String, double>> shape, bool snapped})>
 snapShapeToRoadsResult(
   WidgetRef ref,
@@ -299,7 +286,7 @@ snapShapeToRoadsResult(
 /// response whose height count doesn't match the chunk it answered) drops
 /// the whole result to an empty list, so [mergeHeightsIntoGpx] falls back to
 /// no elevation rather than a partially-heighted track — mirrors
-/// [snapShapeToRoads]'s silent-fallback precedent.
+/// [snapShapeToRoadsResult]'s silent-fallback precedent.
 Future<List<num>> fetchHeightsForShape(
   WidgetRef ref,
   List<Map<String, double>> shape,
@@ -381,7 +368,92 @@ Future<Trail> buildDraftTrail(
     trail = trail.copyWith(duration: durationSeconds);
   }
 
+  if (isPlaceholderTrailName(trail.name)) {
+    trail = await _assignAutoTrailNameBestEffort(ref, trail, finalGpx);
+  }
+
   return trail;
+}
+
+AppLocalizations _lookupAppLocalizationsSafe(String languageCode) {
+  try {
+    return lookupAppLocalizations(Locale(languageCode));
+  } catch (_) {
+    return lookupAppLocalizations(const Locale('ro'));
+  }
+}
+
+Future<Trail> _assignAutoTrailNameBestEffort(
+  WidgetRef ref,
+  Trail trail,
+  Gpx finalGpx,
+) async {
+  // Explicit app locale wins; otherwise follow the device, not a hard 'ro'.
+  var lang = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+  try {
+    lang = ref.read(localeProvider)?.languageCode ?? lang;
+  } catch (_) {
+    // ProviderScope in tests may not override ObjectBox/settingsProvider.
+  }
+  final l10n = _lookupAppLocalizationsSafe(lang);
+
+  String? startPlace = placeFromLocationLabel(trail.location);
+  String? summit;
+  String? endPlace;
+
+  final trackPts = finalGpx.trks
+      .expand((t) => t.trksegs)
+      .expand((s) => s.trkpts)
+      .where((p) => p.lat != null && p.lon != null)
+      .toList();
+
+  try {
+    await (() async {
+      if (trackPts.isNotEmpty) {
+        summit = await summitNameNear(trackPts, OfflinePeakFinder());
+      }
+
+      var isOnline = false;
+      try {
+        isOnline = ref.read(onlineStatusProvider);
+      } catch (_) {}
+
+      if (isOnline) {
+        final api = ref.read(apiProvider);
+        if (startPlace == null && trail.lat != null && trail.lon != null) {
+          startPlace = await fetchReverseGeocodePlace(
+            api,
+            trail.lat!,
+            trail.lon!,
+          );
+        }
+        if (trackPts.length >= 2) {
+          final firstPt = trackPts.first;
+          final lastPt = trackPts.last;
+          if (haversineMeters(firstPt, lastPt) > 1000) {
+            endPlace = await fetchReverseGeocodePlace(
+              api,
+              lastPt.lat!,
+              lastPt.lon!,
+            );
+          }
+        }
+      }
+    })().timeout(const Duration(seconds: 4));
+  } on TimeoutException {
+    // Best-effort only — fall back to whatever components resolved before timeout.
+  } catch (_) {
+    // Best-effort only — never blocks the save.
+  }
+
+  final generatedName = buildAutoTrailName(
+    start: startPlace,
+    summit: summit,
+    end: endPlace,
+    date: trail.date ?? DateTime.now(),
+    l10n: l10n,
+  );
+  return trail.copyWith(name: generatedName);
 }
 
 /// Builds the final, ele-merged [Gpx] for the current planner session

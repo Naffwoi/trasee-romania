@@ -4,14 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/components/base/wanderer_icon_picker.dart';
-import 'package:wanderer/components/base/wanderer_photo_picker.dart';
-import 'package:wanderer/components/base/wanderer_text_area.dart';
-import 'package:wanderer/components/base/wanderer_text_field.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/util/exif.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_icon_picker.dart';
+import 'package:hiiko/components/base/hiiko_photo_picker.dart';
+import 'package:hiiko/components/base/hiiko_text_area.dart';
+import 'package:hiiko/components/base/hiiko_text_field.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/util/exif.dart';
 
 class WaypointCreateScreen extends ConsumerStatefulWidget {
   final Waypoint waypoint;
@@ -73,15 +74,12 @@ class _WaypointCreateScreenState extends ConsumerState<WaypointCreateScreen> {
     final isEdit = waypoint.name?.isNotEmpty == true;
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(isEdit ? l10n.edit_waypoint : l10n.add_waypoint),
+      appBar: HiikoPageHeader(
+        onBack: () => context.pop(),
+        titleText: isEdit ? l10n.edit_waypoint : l10n.add_waypoint,
         actions: [
-          IconButton(
-            icon: const FaIcon(FontAwesomeIcons.floppyDisk, size: 18),
+          HiikoHeaderIconButton(
+            icon: Icons.save_outlined,
             onPressed: _onSave,
           ),
         ],
@@ -95,25 +93,25 @@ class _WaypointCreateScreenState extends ConsumerState<WaypointCreateScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                WandererTextField(
+                HiikoTextField(
                   name: 'name',
                   initialValue: waypoint.name,
                   label: l10n.name,
                 ),
                 const SizedBox(height: 12),
-                WandererIconPicker(
+                HiikoIconPicker(
                   name: 'icon',
                   initialValue: waypoint.icon,
                   label: l10n.icon,
                 ),
                 const SizedBox(height: 12),
-                WandererTextArea(
+                HiikoTextArea(
                   name: 'description',
                   initialValue: waypoint.description,
                   label: l10n.description,
                 ),
                 const SizedBox(height: 12),
-                WandererTextField(
+                HiikoTextField(
                   name: 'lat',
                   initialValue: waypoint.lat.toString(),
                   label: l10n.latitude,
@@ -123,7 +121,7 @@ class _WaypointCreateScreenState extends ConsumerState<WaypointCreateScreen> {
                   ]),
                 ),
                 const SizedBox(height: 12),
-                WandererTextField(
+                HiikoTextField(
                   name: 'lon',
                   initialValue: waypoint.lon.toString(),
                   label: l10n.longitude,
@@ -136,7 +134,7 @@ class _WaypointCreateScreenState extends ConsumerState<WaypointCreateScreen> {
                 Text(l10n.photos, style: theme.textTheme.titleMedium),
                 const Divider(),
                 const SizedBox(height: 8),
-                WandererPhotoPicker(
+                HiikoPhotoPicker(
                   initialLocalPhotos: waypoint.localPhotos,
                   onChanged: (photos) => _localPhotos = photos,
                   onExifRequested: _fillCoordinatesFromExif,

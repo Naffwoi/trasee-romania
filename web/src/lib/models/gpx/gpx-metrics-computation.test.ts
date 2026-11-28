@@ -328,7 +328,7 @@ function trkptXml(lat: number, lon: number, ele?: string): string {
 
 function gpxXml(trkptElements: string[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     <trkseg>
       ${trkptElements.join("\n      ")}

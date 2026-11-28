@@ -1,0 +1,116 @@
+{
+  "trails": {
+    "omu_caraiman": {
+      "id": "trail_omu_caraiman",
+      "name": "Babele - Caraiman - Vârful Omu",
+      "lat": 45.40669,
+      "lon": 25.47169,
+      "polyline": "ynctGa}mzCaz@gdB{wDpdE"
+    },
+    "precision6_omu": {
+      "id": "trail_p6_omu",
+      "name": "P6 Approach to Omu",
+      "lat": 45.44500,
+      "lon": 25.45550,
+      "polyline": "owvtuAwwtpo@_l@wo@"
+    },
+    "saua_caprei_pass": {
+      "id": "trail_saua_caprei",
+      "name": "Bâlea - Șaua Caprei",
+      "lat": 45.59500,
+      "lon": 24.62000,
+      "polyline": "wghuG_rguCgc@ct@oFkH"
+    },
+    "loop_trail": {
+      "id": "trail_loop_1",
+      "name": "Circuit Poiana",
+      "lat": 46.00000,
+      "lon": 25.00000,
+      "polyline": "_kwwG_yqwC_|B_|BzxBzxB"
+    },
+    "linear_end_trail": {
+      "id": "trail_linear_1",
+      "name": "Valea Lină",
+      "lat": 46.10000,
+      "lon": 25.10000,
+      "polyline": "_|jxG_jexCo}@o}@o}@o}@"
+    },
+    "empty_polyline_trail": {
+      "id": "trail_empty_1",
+      "name": "Cabana Start",
+      "lat": 45.50000,
+      "lon": 25.50000,
+      "polyline": ""
+    }
+  },
+  "candidates": {
+    "valid_omu_photo": {
+      "title": "File:Varful_Omu_Bucegi.jpg",
+      "lat": 45.44600,
+      "lon": 25.45650,
+      "license": "CC BY-SA 4.0",
+      "description": "Summit of Omu peak in Bucegi"
+    },
+    "excluded_svg_map": {
+      "title": "File:Romania_location_map.svg",
+      "lat": 45.44572,
+      "lon": 25.45628,
+      "license": "CC0"
+    },
+    "excluded_harta": {
+      "title": "File:Bucegi_harta_trasee.jpg",
+      "lat": 45.44572,
+      "lon": 25.45628,
+      "license": "CC BY 4.0"
+    },
+    "ai_midjourney": {
+      "title": "File:Omu_mountain_sunrise.jpg",
+      "description": "Created with Midjourney AI",
+      "lat": 45.44572,
+      "lon": 25.45628,
+      "license": "CC0"
+    },
+    "ai_pd_algorithm": {
+      "title": "File:Peak_view.jpg",
+      "lat": 45.44572,
+      "lon": 25.45628,
+      "license": "PD-algorithm"
+    },
+    "disallowed_nc": {
+      "title": "File:Omu_winter.jpg",
+      "lat": 45.44572,
+      "lon": 25.45628,
+      "license": "CC BY-NC 4.0"
+    },
+    "outside_romania_swiss": {
+      "title": "File:Tamina_Gorge_Pfafers.jpg",
+      "lat": 46.991,
+      "lon": 9.501,
+      "license": "CC BY-SA 4.0"
+    },
+    "no_coords_omu": {
+      "title": "Sunrise at Vârful Omu",
+      "lat": null,
+      "lon": null,
+      "license": "CC BY 4.0"
+    },
+    "no_coords_lacul_rosu": {
+      "title": "Lacul Roșu dimineața",
+      "lat": null,
+      "lon": null,
+      "license": "CC0"
+    },
+    "no_coords_valea_alba": {
+      "title": "Valea Albă Bucegi",
+      "lat": null,
+      "lon": null,
+      "license": "CC BY 4.0"
+    },
+    "no_coords_partial_om": {
+      "title": "Om în pădure",
+      "lat": null,
+      "lon": null,
+      "license": "CC BY 4.0"
+    }
+  }
+}

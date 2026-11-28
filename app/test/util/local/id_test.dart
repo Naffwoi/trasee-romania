@@ -1,8 +1,9 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:wanderer/util/local/id.dart';
+import 'package:hiiko/util/local/id.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for the collision-free local identity helpers shared by trails and
@@ -10,6 +11,34 @@ import 'package:wanderer/util/local/id.dart';
 // ---------------------------------------------------------------------------
 
 void main() {
+  group('mintPocketBaseId', () {
+    test('mints 15 lowercase alphanumeric [a-z0-9] characters', () {
+      final id = mintPocketBaseId();
+      expect(id, hasLength(15));
+      expect(RegExp(r'^[a-z0-9]{15}$').hasMatch(id), isTrue);
+    });
+
+    test('is never classified as a local id and passes recordIdDirSegment', () {
+      final id = mintPocketBaseId();
+      expect(isLocalId(id), isFalse);
+      expect(recordIdDirSegment(id), id);
+    });
+
+    test('uses injected Random when provided', () {
+      final a = mintPocketBaseId(random: Random(42));
+      final b = mintPocketBaseId(random: Random(42));
+      expect(a, equals(b));
+      expect(RegExp(r'^[a-z0-9]{15}$').hasMatch(a), isTrue);
+    });
+
+    test('generates 10,000 unique ids without collision', () {
+      final ids = <String>{
+        for (var i = 0; i < 10000; i++) mintPocketBaseId(),
+      };
+      expect(ids, hasLength(10000));
+    });
+  });
+
   group('mintLocalId', () {
     test('two consecutive calls return different values', () {
       final first = mintLocalId();

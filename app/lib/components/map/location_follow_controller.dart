@@ -5,11 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/provider/compass_heading_stream_provider.dart';
-import 'package:wanderer/provider/foreground_position_stream_provider.dart';
-import 'package:wanderer/provider/location_tracking_mode_provider.dart';
-import 'package:wanderer/provider/nav_session_hibernation_provider.dart';
-import 'package:wanderer/util/map/heading_math.dart';
+import 'package:hiiko/provider/compass_heading_stream_provider.dart';
+import 'package:hiiko/provider/foreground_position_stream_provider.dart';
+import 'package:hiiko/provider/location_tracking_mode_provider.dart';
+import 'package:hiiko/provider/nav_session_hibernation_provider.dart';
+import 'package:hiiko/util/map/heading_math.dart';
+import 'package:hiiko/util/map/safe_camera.dart';
 
 /// Invisible map-child coordinator that drives the camera in `followNorthUp`
 /// and `followHeadingUp` modes, and drops back to `freeTracking` when the user
@@ -123,22 +124,28 @@ class _LocationFollowControllerState
       _pendingSmartZoom = false;
       _currentBearing = 0.0;
       _beginModeTransition();
-      controller.animateCamera(
-        center: center,
-        zoom: targetZoom,
-        bearing: 0.0,
-        nativeDuration: _kModeTransitionDuration,
+      unawaited(
+        controller.safeAnimateCamera(
+          center: center,
+          zoom: targetZoom,
+          bearing: 0.0,
+          nativeDuration: _kModeTransitionDuration,
+          tag: 'map_follow',
+        ),
       );
     } else if (mode == LocationTrackingMode.followHeadingUp) {
       _pendingSmartZoom = false;
       final heading = _effectiveTargetHeading ?? _currentBearing;
       _currentBearing = heading;
       _beginModeTransition();
-      controller.animateCamera(
-        center: center,
-        zoom: targetZoom,
-        bearing: heading,
-        nativeDuration: _kModeTransitionDuration,
+      unawaited(
+        controller.safeAnimateCamera(
+          center: center,
+          zoom: targetZoom,
+          bearing: heading,
+          nativeDuration: _kModeTransitionDuration,
+          tag: 'map_follow',
+        ),
       );
     }
   }
@@ -191,9 +198,12 @@ class _LocationFollowControllerState
         ? ml.Geographic(lat: _latestPos!.latitude, lon: _latestPos!.longitude)
         : ml.MapCamera.maybeOf(context)?.center;
 
-    controller.moveCamera(
-      center: center,
-      bearing: _currentBearing,
+    unawaited(
+      controller.safeMoveCamera(
+        center: center,
+        bearing: _currentBearing,
+        tag: 'map_follow',
+      ),
     );
   }
 
@@ -240,18 +250,24 @@ class _LocationFollowControllerState
             final currentZoom = ml.MapCamera.maybeOf(context)?.zoom ?? 14.0;
             final targetZoom = currentZoom < 14.0 ? 15.5 : currentZoom;
             _beginModeTransition();
-            controller.animateCamera(
-              center: center,
-              zoom: targetZoom,
-              bearing: bearing,
-              nativeDuration: _kModeTransitionDuration,
+            unawaited(
+              controller.safeAnimateCamera(
+                center: center,
+                zoom: targetZoom,
+                bearing: bearing,
+                nativeDuration: _kModeTransitionDuration,
+                tag: 'map_follow',
+              ),
             );
             return;
           }
 
-          controller.moveCamera(
-            center: center,
-            bearing: bearing,
+          unawaited(
+            controller.safeMoveCamera(
+              center: center,
+              bearing: bearing,
+              tag: 'map_follow',
+            ),
           );
         },
         onError: (_) {},

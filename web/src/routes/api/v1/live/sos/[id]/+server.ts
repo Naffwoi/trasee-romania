@@ -7,6 +7,30 @@ import {
 } from "#lib/server/live/device_identity.ts";
 import type { RequestEvent } from "@sveltejs/kit";
 
+export async function GET(event: RequestEvent) {
+	const id = event.params.id?.trim();
+	if (!id) {
+		return Response.json({ message: "invalid_sos_id" }, { status: 400 });
+	}
+
+	const identity = resolveDeviceIdentity(event);
+	if (!identity.ok) {
+		return identity.response;
+	}
+
+	const rateLimited = liveRateLimiters.sosStatus.enforce(identity.deviceHash);
+	if (rateLimited) {
+		return rateLimited;
+	}
+
+	return forwardAndProxyLiveJson(
+		`/sos/${encodeURIComponent(id)}`,
+		{ method: "GET" },
+		identity.deviceHash,
+		resolveActorId(event),
+	);
+}
+
 export async function PATCH(event: RequestEvent) {
 	const id = event.params.id?.trim();
 	if (!id) {

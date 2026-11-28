@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/models/subcategory_preference.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/valhalla_profile.dart';
-import 'package:wanderer/models/route_travel_bucket.dart';
-import 'package:wanderer/util/route/valhalla.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/models/subcategory_preference.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/valhalla_profile.dart';
+import 'package:hiiko/models/route_travel_bucket.dart';
+import 'package:hiiko/util/route/valhalla.dart';
 
 Category _category(String id, String name, {String? profile}) => Category(
   id: id,

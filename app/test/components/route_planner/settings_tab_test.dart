@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/route_planner/settings_tab.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/components/route_planner/settings_tab.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
 
 /// Empty seeded state — no anchors means resolveAllSegments never touches
 /// apiProvider, so no Dio override is needed for this widget test.

@@ -98,7 +98,7 @@ test('keeps separate trail and map navigation entries without redirecting the li
     await expectActiveNavigation(page, '/trails');
     await mapLink.click();
     await expect(page.locator('.maplibregl-canvas')).toBeVisible();
-    await expect(page).toHaveTitle('Map | wanderer');
+    await expect(page).toHaveTitle('Map | hiiko');
     await expect.poll(async () => {
         const indicator = (await nav.locator(':scope > div').boundingBox())!;
         const active = (await mapLink.boundingBox())!;

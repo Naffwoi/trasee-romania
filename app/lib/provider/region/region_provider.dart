@@ -1,11 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/models/region_catalog_entry.dart';
-import 'package:wanderer/models/region_hierarchy_row.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/models/region_catalog_entry.dart';
+import 'package:hiiko/models/region_hierarchy_row.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
 
 part 'region_provider.g.dart';
 

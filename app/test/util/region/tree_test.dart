@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/region_hierarchy_row.dart';
-import 'package:wanderer/util/region/tree.dart';
+import 'package:hiiko/models/region_hierarchy_row.dart';
+import 'package:hiiko/util/region/tree.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for region_tree_util's buildRegionTree/computeDefaultExpanded/

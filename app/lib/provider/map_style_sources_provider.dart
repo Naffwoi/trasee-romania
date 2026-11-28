@@ -1,8 +1,8 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/map_style_sources.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/services/map_source_persistence.dart';
+import 'package:hiiko/models/map_style_sources.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/services/map_source_persistence.dart';
 
 part 'map_style_sources_provider.g.dart';
 

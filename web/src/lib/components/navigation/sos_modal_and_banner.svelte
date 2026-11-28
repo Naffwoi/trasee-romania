@@ -14,7 +14,10 @@
     import { haversineMeters } from "#lib/navigation/index.ts";
     import type { DirectRescueRouteResult } from "#lib/navigation/off_trail_router.ts";
     import { formatDistance } from "#lib/util/format_util.ts";
+    import { formatSosLastSeen } from "#lib/live/sos_last_seen.ts";
+    import { attemptResolveSos, runSosSend } from "#lib/emergency/sos_actions.ts";
     import RescueCoordinatesAndSignalCard from "./rescue_coordinates_and_signal_card.svelte";
+    import SosInlineError from "./sos_inline_error.svelte";
 
     interface Props {
         modalOpen?: boolean;
@@ -35,8 +38,8 @@
             reason: SosReason;
             message: string;
             requesterName: string;
-        }) => Promise<void> | void;
-        onResolveMySos?: () => Promise<void> | void;
+        }) => Promise<boolean> | boolean;
+        onResolveMySos?: () => Promise<boolean> | boolean;
         onRespondSos?: (sos: SosAlertDto) => Promise<void> | void;
         onCancelRespondSos?: (sos: SosAlertDto) => Promise<void> | void;
         onRouteToSalvamont?: (point: SalvamontPoint) => void;
@@ -72,6 +75,15 @@
 
     let selectedReason = $state<SosReason>("lost");
     let message = $state("");
+    let sendError = $state(false);
+    let resolveError = $state(false);
+
+    $effect(() => {
+        if (!modalOpen) sendError = false;
+    });
+    $effect(() => {
+        if (!myActiveSos) resolveError = false;
+    });
 
     const reasons: SosReason[] = ["lost", "injury", "exhaustion", "other"];
     const SHORT_REASON_RO: Record<SosReason, string> = {
@@ -104,6 +116,15 @@
         }
         return `SOS Activ · ${peopleLabel}`;
     });
+
+    let nowMs = $state(Date.now());
+    $effect(() => {
+        const timer = setInterval(() => (nowMs = Date.now()), 30_000);
+        return () => clearInterval(timer);
+    });
+    const nearbyLastSeen = $derived(
+        nearbySos ? formatSosLastSeen(nearbySos.lastSeenAt, nowMs) : null,
+    );
 
     const nearbyMetrics = $derived.by(() => {
         if (!nearbySos) {
@@ -139,20 +160,31 @@
 
     async function handleSendSos() {
         if (submitting) return;
-        await onTriggerSos?.({
+        sendError = false;
+        const { ok } = await runSosSend(onTriggerSos, {
             reason: selectedReason,
             message: message.trim().slice(0, 200),
             requesterName: "",
         });
-        message = "";
-        modalOpen = false;
+        if (ok) {
+            message = "";
+            modalOpen = false;
+        } else {
+            sendError = true;
+        }
+    }
+
+    async function handleResolveSos() {
+        resolveError = false;
+        const ok = await attemptResolveSos(onResolveMySos);
+        if (!ok) resolveError = true;
     }
 </script>
 
 {#if myActiveSos}
     <div
         data-testid="my-active-sos-bar"
-        class="bg-red-700 text-white rounded-2xl shadow-xl p-3 border border-red-400/50 pointer-events-auto"
+        class="bg-sos text-white rounded-2xl shadow-xl p-3 border border-white/25 pointer-events-auto"
         role="status"
     >
         <div class="flex items-center justify-between gap-2.5 flex-wrap">
@@ -160,7 +192,7 @@
                 <p class="text-xs font-extrabold leading-snug">
                     {mySosStatusText}
                 </p>
-                <div class="mt-0.5 flex items-center gap-2 text-[11px] text-red-100 flex-wrap">
+                <div class="mt-0.5 flex items-center gap-2 text-[11px] text-white/90 flex-wrap">
                     <a href="tel:112" class="underline font-bold text-white">112</a>
                     <span>·</span>
                     <a href="tel:+40725826668" class="underline font-bold text-white">0-SALVAMONT</a>
@@ -179,12 +211,17 @@
                 type="button"
                 data-testid="sos-resolve-btn"
                 disabled={submitting}
-                onclick={() => onResolveMySos?.()}
-                class="px-3 py-1.5 rounded-full bg-white text-red-700 hover:bg-red-50 font-extrabold text-xs cursor-pointer shadow-sm shrink-0"
+                onclick={handleResolveSos}
+                class="px-3 py-1.5 rounded-full bg-white text-danger-text hover:bg-danger-bg font-extrabold text-xs cursor-pointer shadow-sm shrink-0"
             >
                 Oprește SOS
             </button>
         </div>
+        {#if resolveError}
+            <div class="mt-2">
+                <SosInlineError kind="resolve" testid="sos-resolve-error" />
+            </div>
+        {/if}
     </div>
 {/if}
 
@@ -193,12 +230,12 @@
     <div
         data-testid="sos-rescue-banner"
         data-sos-id={nearbySos.id}
-        class="bg-red-600 text-white rounded-2xl shadow-2xl p-3 border-2 border-white/40 pointer-events-auto"
+        class="bg-sos text-white rounded-2xl shadow-2xl p-3 border-2 border-white/40 pointer-events-auto"
         role="alert"
     >
         <div class="flex flex-wrap items-center gap-1.5">
             <span class="px-2 py-0.5 rounded-full bg-black/25 text-[11px] font-extrabold uppercase">
-                🆘 SOS în apropiere
+                SOS în apropiere
             </span>
             <span class="text-xs font-extrabold">
                 {rMeta.emoji} {rMeta.labelRo}
@@ -207,16 +244,28 @@
 
         <div class="mt-1 flex flex-wrap items-center gap-2 text-xs font-bold tabular-nums text-white/95">
             {#if nearbyMetrics.distM !== null}
-                <span>📍 {formatDistance(Math.round(nearbyMetrics.distM), { compact: true })}</span>
+                <span>{formatDistance(Math.round(nearbyMetrics.distM), { compact: true })}</span>
             {/if}
-            <span>⛰️ +{nearbyMetrics.climbM}m</span>
+            <span>+{nearbyMetrics.climbM}m</span>
             {#if nearbyMetrics.etaMin !== null}
-                <span>⏱️ ~{nearbyMetrics.etaMin} min</span>
+                <span>~{nearbyMetrics.etaMin} min</span>
             {/if}
         </div>
 
+        {#if nearbyLastSeen}
+            <p
+                data-testid="sos-last-seen"
+                data-stale={nearbyLastSeen.stale}
+                class="mt-1 inline-block text-xs rounded-lg px-2 py-0.5 {nearbyLastSeen.stale
+                    ? 'bg-danger-bg text-danger-text font-extrabold'
+                    : 'text-white/90 font-semibold'}"
+            >
+                {nearbyLastSeen.text}
+            </p>
+        {/if}
+
         {#if nearbySos.message}
-            <p class="mt-1 text-xs text-red-50 bg-black/15 rounded-lg px-2.5 py-1 line-clamp-2">
+            <p class="mt-1 text-xs text-white/95 bg-black/15 rounded-lg px-2.5 py-1 line-clamp-2">
                 „{nearbySos.message}”
             </p>
         {/if}
@@ -228,13 +277,12 @@
                     data-testid="sos-respond-btn"
                     disabled={submitting}
                     onclick={() => onRespondSos?.(nearbySos)}
-                    class="flex-1 py-2 px-4 rounded-full bg-white text-red-700 hover:bg-red-50 font-extrabold text-xs shadow-md cursor-pointer text-center"
+                    class="flex-1 py-2 px-4 rounded-full bg-white text-danger-text hover:bg-danger-bg font-extrabold text-xs shadow-md cursor-pointer text-center"
                 >
                     Pot să vin să ajut
                 </button>
             {:else}
-                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500 text-white text-xs font-extrabold shadow-sm">
-                    <i class="fa-solid fa-route" aria-hidden="true"></i>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-forest text-white text-xs font-extrabold shadow-sm">
                     <span>Rută DEM activă spre victimă</span>
                 </span>
                 <button
@@ -268,12 +316,12 @@
 
         <div
             style="padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));"
-            class="relative z-10 w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-menu-background text-content rounded-t-3xl sm:rounded-3xl shadow-2xl border border-red-500/40 px-4 pt-3"
+            class="relative z-10 w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-menu-background text-content rounded-t-3xl sm:rounded-3xl shadow-2xl border border-sos/40 px-4 pt-3"
         >
             <div class="w-10 h-1 rounded-full bg-content/20 mx-auto mb-2.5"></div>
 
             <div class="flex items-center justify-between gap-2 mb-3">
-                <h2 class="text-sm font-extrabold text-red-600 dark:text-red-400">
+                <h2 class="text-sm font-extrabold text-sos dark:text-record">
                     SOS Urgență
                 </h2>
                 <button
@@ -282,7 +330,10 @@
                     onclick={() => (modalOpen = false)}
                     class="w-7 h-7 rounded-full bg-content/[0.08] hover:bg-secondary-hover flex items-center justify-center text-xs cursor-pointer"
                 >
-                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
                 </button>
             </div>
 
@@ -290,17 +341,21 @@
                 <a
                     href="tel:112"
                     data-testid="sos-call-112"
-                    class="py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm"
+                    class="py-2.5 px-3 rounded-full bg-sos hover:bg-sos/90 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm"
                 >
-                    <i class="fa-solid fa-phone" aria-hidden="true"></i>
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                    </svg>
                     <span>112</span>
                 </a>
                 <a
                     href="tel:+40725826668"
                     data-testid="sos-call-salvamont"
-                    class="py-2.5 px-3 rounded-xl bg-[#242734] hover:opacity-90 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm"
+                    class="py-2.5 px-3 rounded-full bg-ink hover:opacity-90 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm"
                 >
-                    <i class="fa-solid fa-mountain" aria-hidden="true"></i>
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
+                    </svg>
                     <span>0-SALVAMONT</span>
                 </a>
             </div>
@@ -309,16 +364,16 @@
                 {@const primaryBase = salvamontRes.nearestBases[0]}
                 <div
                     data-testid="sos-salvamont-nearest-card"
-                    class="mb-3 rounded-2xl bg-content/[0.04] border border-input-border/60 p-2.5 text-xs space-y-2"
+                    class="mb-3 rounded-2xl bg-sage dark:bg-content/[0.04] border border-border dark:border-input-border/60 p-2.5 text-xs space-y-2"
                 >
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <span class="font-extrabold text-content">
-                            📍 {primaryBase.point.name} ({formatDistance(Math.round(primaryBase.distanceM), { compact: true })} {primaryBase.cardinal})
+                            {primaryBase.point.name} ({formatDistance(Math.round(primaryBase.distanceM), { compact: true })} {primaryBase.cardinal})
                         </span>
                         {#if salvamontRes.isRidgeBorderZone}
                             <span
                                 data-testid="sos-ridge-border-badge"
-                                class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold"
+                                class="px-2 py-0.5 rounded-full bg-mint text-forest dark:bg-secondary-hover dark:text-primary text-[10px] font-bold"
                             >
                                 Graniță ({salvamontRes.borderCountyCodes.join(" / ")})
                             </span>
@@ -327,7 +382,7 @@
 
                     {#if salvamontRes.nearestRefuge && salvamontRes.nearestRefuge.distanceM < primaryBase.distanceM}
                         <p class="text-[11px] text-content/75">
-                            🛖 Refugiu mai apropiat: <strong>{salvamontRes.nearestRefuge.point.name}</strong> ({formatDistance(Math.round(salvamontRes.nearestRefuge.distanceM), { compact: true })} {salvamontRes.nearestRefuge.cardinal})
+                            Refugiu mai apropiat: <strong>{salvamontRes.nearestRefuge.point.name}</strong> ({formatDistance(Math.round(salvamontRes.nearestRefuge.distanceM), { compact: true })} {salvamontRes.nearestRefuge.cardinal})
                         </p>
                     {/if}
 
@@ -336,9 +391,8 @@
                             <a
                                 href={`tel:${svcEntry.service.primaryPhone}`}
                                 data-testid={`sos-call-local-${svcEntry.service.id}`}
-                                class="px-2.5 py-1.5 rounded-xl bg-menu-background border border-input-border/70 text-content font-bold text-[11px] inline-flex items-center gap-1 shadow-2xs"
+                                class="px-2.5 py-1.5 rounded-full bg-menu-background border border-input-border/70 text-content font-bold text-[11px] inline-flex items-center gap-1 shadow-2xs"
                             >
-                                <i class="fa-solid fa-phone text-[10px]" aria-hidden="true"></i>
                                 <span>{svcEntry.service.shortName}: {formatRoPhoneDisplay(svcEntry.service.primaryPhone)}</span>
                             </a>
                         {/each}
@@ -352,14 +406,14 @@
                                 modalOpen = false;
                                 onRouteToSalvamont(primaryBase.point);
                             }}
-                            class="w-full py-1.5 px-3 rounded-xl bg-[#242734] text-white font-bold text-[11px] cursor-pointer"
+                            class="w-full py-2 px-3 rounded-full bg-ink text-white font-bold text-[11px] cursor-pointer"
                         >
-                            🧭 Rută pe teren spre {primaryBase.point.name}
+                            Rută pe teren spre {primaryBase.point.name}
                         </button>
                     {/if}
                 </div>
             {/if}
-            <!-- Phase 2 mounts Multi-Format Rescue Coordinates & GSM Viewshed Finder right below this block -->
+
             <RescueCoordinatesAndSignalCard
                 lat={userLat ?? null}
                 lon={userLon ?? null}
@@ -383,7 +437,7 @@
                         onclick={() => (selectedReason = r)}
                         class={`rounded-xl py-2 px-1 border flex flex-col items-center gap-1 cursor-pointer transition-all ${
                             active
-                                ? "border-red-600 bg-red-600/15 ring-2 ring-red-500/40"
+                                ? "border-sos bg-danger-bg dark:bg-sos/20 ring-2 ring-sos/35"
                                 : "border-input-border/60 bg-content/[0.03] hover:bg-content/[0.07]"
                         }`}
                     >
@@ -403,15 +457,21 @@
                 data-testid="sos-message-input"
                 bind:value={message}
                 placeholder="Detalii scurte (opțional)..."
-                class="w-full rounded-xl bg-content/[0.05] border border-input-border/60 px-3 py-2 text-xs text-content placeholder:text-content/45 focus:outline-none focus:ring-2 focus:ring-red-500/40 mb-3"
+                class="w-full rounded-full bg-content/[0.05] border border-input-border/60 px-4 py-2.5 text-xs text-content placeholder:text-content/45 focus:outline-none focus:ring-2 focus:ring-sos/35 mb-3"
             />
+
+            {#if sendError}
+                <div class="mb-2">
+                    <SosInlineError kind="send" testid="sos-send-error" />
+                </div>
+            {/if}
 
             <button
                 type="button"
                 data-testid="sos-submit-btn"
                 disabled={submitting}
                 onclick={handleSendSos}
-                class="w-full py-2.5 px-4 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-extrabold text-xs shadow-lg cursor-pointer transition-colors"
+                class="w-full py-3 px-4 rounded-full bg-sos hover:bg-sos/90 disabled:opacity-60 text-white font-extrabold text-xs shadow-lg cursor-pointer transition-colors"
             >
                 {submitting ? "Se trimite..." : "Trimite SOS în zonă"}
             </button>

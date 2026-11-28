@@ -6,11 +6,11 @@ const params = new URLSearchParams({ code: "abc", state: "s" });
 describe("appCallbackUrl", () => {
     it("names the app's package on Android", () => {
         expect(appCallbackUrl(params, "Mozilla/5.0 (Linux; Android 14) Chrome/120"))
-            .toBe("intent://oauth-callback?code=abc&state=s#Intent;scheme=wanderer;package=com.openwanderer.wanderer;end");
+            .toBe("intent://oauth-callback?code=abc&state=s#Intent;scheme=hiiko;package=ro.hiiko.app;end");
     });
 
     it("uses the scheme elsewhere", () => {
-        expect(appCallbackUrl(params, "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)")).toBe("wanderer://oauth-callback?code=abc&state=s");
+        expect(appCallbackUrl(params, "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)")).toBe("hiiko://oauth-callback?code=abc&state=s");
     });
 });
 

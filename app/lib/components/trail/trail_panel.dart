@@ -1,47 +1,63 @@
-import 'package:duration/duration.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_html/flutter_html.dart' as html;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:go_router/go_router.dart';
-import 'package:gpx/gpx.dart' show Gpx;
-import 'package:intl/intl.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import 'package:wanderer/components/base/actor_avatar.dart';
-import 'package:wanderer/components/base/trail_map.dart';
-import 'package:wanderer/components/trail/active_hikers_badge.dart';
-import 'package:wanderer/components/trail/comment_list.dart';
-import 'package:wanderer/components/trail/elevation_profile.dart';
-import 'package:wanderer/components/trail/photo_collage.dart';
-import 'package:wanderer/components/trail/stat_chip.dart';
-import 'package:wanderer/components/trail/sync_status_section.dart';
-import 'package:wanderer/components/trail/summit_log_list.dart';
-import 'package:wanderer/components/trail/trail_environment_section.dart';
-import 'package:wanderer/components/trail/trail_salvamont_card.dart';
-import 'package:wanderer/components/trail/trail_timeline.dart';
-import 'package:wanderer/components/trail/trailhead_street_preview_strip.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/components/trail/trail_category_label.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/trail/curated_carpathian_photos.dart';
-import 'package:wanderer/util/trail/route_location.dart';
+import 'package:hiiko/components/me/massif_catalog.dart'
+    show massifCatalogProvider;
+import 'package:hiiko/components/route_planner/settings_tab.dart'
+    show fitnessPaceProvider;
+import 'package:hiiko/components/trail/avalanche_exposure_summary_banner.dart';
+import 'package:hiiko/components/trail/google_place_photos_strip.dart';
+import 'package:hiiko/components/trail/page/crowd_conditions_card.dart';
+import 'package:hiiko/components/trail/page/now_on_trail_section.dart';
+import 'package:hiiko/components/trail/page/review_summary_card.dart';
+import 'package:hiiko/components/trail/page/trail_ascents_section.dart';
+import 'package:hiiko/components/trail/page/trail_cabins_card.dart';
+import 'package:hiiko/components/trail/page/trail_conditions_section.dart';
+import 'package:hiiko/components/trail/page/trail_connections_card.dart';
+import 'package:hiiko/components/trail/page/trail_fact_rows.dart';
+import 'package:hiiko/components/trail/page/trail_getting_there_card.dart';
+import 'package:hiiko/components/trail/page/trail_hero.dart';
+import 'package:hiiko/components/trail/page/trail_panel_data.dart';
+import 'package:hiiko/components/trail/page/trail_panel_header.dart';
+import 'package:hiiko/components/trail/page/trail_panel_sections.dart';
+import 'package:hiiko/components/trail/page/trail_photo_strip.dart';
+import 'package:hiiko/components/trail/page/trail_reviews_section.dart';
+import 'package:hiiko/components/trail/page/trail_route_preview_card.dart';
+import 'package:hiiko/components/trail/page/trail_seasonality_card.dart';
+import 'package:hiiko/components/trail/page/trail_stats_row.dart';
+import 'package:hiiko/components/trail/page/trail_tag_chips.dart';
+import 'package:hiiko/components/trail/page/trail_time_card.dart';
+import 'package:hiiko/components/trail/page/trail_weather_light_card.dart';
+import 'package:hiiko/components/trail/sync_status_section.dart';
+import 'package:hiiko/components/trail/trail_highlights_section.dart';
+import 'package:hiiko/components/trail/trail_photo_placeholder.dart';
+import 'package:hiiko/components/trail/trail_salvamont_card.dart';
+import 'package:hiiko/components/trail/trail_view_viewer_sheet.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/comment.dart';
+import 'package:hiiko/models/summit_log.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_highlight.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/region/tile_proxy_provider.dart';
+import 'package:hiiko/provider/trail/comment_provider.dart';
+import 'package:hiiko/provider/trail/summit_log_provider.dart';
+import 'package:hiiko/provider/trail/trail_live_summary_provider.dart';
+import 'package:hiiko/provider/trail/trail_nearby_places_provider.dart';
+import 'package:hiiko/services/route_weather_timeline_service.dart'
+    show WeatherPoint;
+import 'package:hiiko/services/trail_highlights_repository.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/theme/outdoor_tokens.dart';
+import 'package:hiiko/util/app_config.dart';
+import 'package:hiiko/util/format.dart' show trailDisplayDuration;
+import 'package:hiiko/util/trail/trail_seasonality_calculator.dart';
+import 'package:hiiko/util/trail/trail_time_check.dart';
+import 'package:hiiko/util/weather/day_period_weather_aggregator.dart';
 
-/// Identity-keyed memo for [computeTrailMetrics] — a full pass over every
-/// trackpoint that used to re-run on each `TrailPanel` rebuild (the parent
-/// screen rebuilds on provider changes; before the AppBar-fade fix it
-/// rebuilt per scrolled pixel). [Expando] keys weakly on the parsed [Gpx]
-/// object, so entries vanish with the trail model — no manual invalidation,
-/// no leak.
-final Expando<GpxTrailMetrics> _metricsMemo = Expando<GpxTrailMetrics>();
-
-GpxTrailMetrics _memoizedTrailMetrics(Gpx gpx) =>
-    _metricsMemo[gpx] ??= computeTrailMetrics(gpx);
+export 'package:hiiko/components/trail/page/trail_panel_data.dart'
+    show parseOpenMeteoDayPeriodSlots, trailDayPeriodsProvider;
 
 class TrailPanel extends ConsumerWidget {
   const TrailPanel({
@@ -49,615 +65,511 @@ class TrailPanel extends ConsumerWidget {
     required this.trail,
     required this.scrollController,
     this.availableOffline = false,
+    this.ascentsSectionKey,
+    this.reviewsSectionKey,
+    this.embedNativeMap = true,
+    this.clock,
+    this.timeCheckFn,
+    this.onGroupTap,
   });
 
   final Trail trail;
   final bool availableOffline;
   final ScrollController scrollController;
+  final GlobalKey? ascentsSectionKey;
+  final GlobalKey? reviewsSectionKey;
+  final bool embedNativeMap;
+  final DateTime Function()? clock;
+  final TrailTimeCheckFn? timeCheckFn;
+  final VoidCallback? onGroupTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Tolerates a null. `Auth.logout()` drops this provider to a value-less
-    // AsyncLoading, and a rejected session can now trigger that with this
-    // widget mounted (see `Auth._validateInBackground`) rather than only
-    // during the splash, where nothing was built yet. `requireValue!` throws
-    // in that window; degrading is a frame or two of wrong pixels before the
-    // router redirect lands.
     final user = ref.watch(authProvider).value;
-    final unit = ref.watch(unitProvider);
-    final isOnline = ref.watch(onlineStatusProvider);
-
-    // True only while `AsyncLoader` skeletonizes this panel over `Trail.mock()`
-    // (`trail_detail_screen.dart`). The `Skeleton.*` annotations below are
-    // inert without it, so the local-trail path renders identically.
-    final isSkeleton = Skeletonizer.maybeOf(context)?.enabled ?? false;
+    // E4: the outgoing Trail.mock() panel of the Skeletonizer cross-fade is
+    // rebuilt with enabled: false; it must still never query the server.
+    final isSkeleton =
+        (Skeletonizer.maybeOf(context)?.enabled ?? false) ||
+        trail.id == kMockTrailId;
+    final serverUrl = user?.serverUrl ?? kDefaultServerUrl;
 
     final webPhotos = trail.photos
         .where((p) => !isPlaceholderPhotoName(p))
-        .map(
-          (p) => trail.getFileUrl(user?.serverUrl ?? '', p, thumb: '1200x0') ?? '',
-        )
+        .map((p) => trail.getFileUrl(serverUrl, p, thumb: '1200x0') ?? '')
         .where((u) => u.isNotEmpty)
         .toList();
 
-    final curatedPhoto =
-        (trail.localPhotos.isEmpty && webPhotos.isEmpty && !isSkeleton)
-        ? resolveCuratedCarpathianPhoto(
-            name: trail.name,
-            location: trail.location,
-            lat: trail.lat,
-            lon: trail.lon,
+    final metrics = trail.expand?.gpx == null
+        ? null
+        : memoizedTrailMetrics(trail.expand!.gpx!);
+
+    final displayDuration = trailDisplayDuration(trail);
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+
+    final showsServerSections = !isUnsyncedState(trail.syncState);
+
+    final List<SummitLog> summitLogs =
+        (showsServerSections && !isSkeleton && trail.id.isNotEmpty)
+        ? (ref.watch(summitLogListProvider(trail.id)).value ??
+              trail.expand?.summitLogsViaTrail ??
+              const [])
+        : (trail.expand?.summitLogsViaTrail ?? const []);
+
+    final List<Comment> recentComments =
+        (showsServerSections && !isSkeleton && trail.id.isNotEmpty)
+        ? (ref.watch(commentProvider(trail.id)).value ??
+              trail.expand?.commentsViaTrail ??
+              const [])
+        : (trail.expand?.commentsViaTrail ?? const []);
+
+    final summitPhotoUrls = <String>[
+      for (final log in summitLogs)
+        for (final p in log.photos)
+          if (!isPlaceholderPhotoName(p))
+            if ((log.getFileUrl(serverUrl, p, thumb: '800x0') ?? '')
+                case final url when url.isNotEmpty)
+              url,
+    ];
+    final allHikerPhotoUrls = <String>{
+      ...webPhotos,
+      ...summitPhotoUrls,
+    }.toList(growable: false);
+
+    final nearbyPlaces =
+        (showsServerSections && !isSkeleton && trail.id.isNotEmpty)
+        ? ref
+              .watch(
+                trailNearbyPlacesProvider(
+                  TrailNearbyPlacesRequest(
+                    trailId: trail.id,
+                    startLat: trail.lat,
+                    startLon: trail.lon,
+                    track: extractTrailTrackCoords(trail.expand?.gpx),
+                  ),
+                ),
+              )
+              .value
+        : null;
+
+    final paceLevel = ref.watch(fitnessPaceProvider);
+    final now = (clock ?? DateTime.now)();
+    final timeCheck = !isSkeleton
+        ? TrailTimeCard.safeEvaluate(
+            gpx: trail.expand?.gpx,
+            now: now,
+            displayDurationSec: displayDuration,
+            timeCheckFn: timeCheckFn,
+            paceLevel: paceLevel,
+          )
+        : null;
+    final dualDifficulty = !isSkeleton
+        ? TrailStatsRow.computeDualDifficulty(trail, gpx: trail.expand?.gpx)
+        : null;
+    final topPoint = (!isSkeleton && timeCheck == null)
+        ? computeTrailTopPoint(trail.expand?.gpx)
+        : null;
+
+    final canLoadLiveHighlights =
+        showsServerSections && !isSkeleton && isLiveSummaryTrailId(trail.id);
+    final trailViewPhotos = canLoadLiveHighlights
+        ? (ref
+                  .watch(
+                    trailViewPhotosProvider((
+                      trailId: trail.id,
+                      season: TrailSeasonFilter.all,
+                    )),
+                  )
+                  .value ??
+              const <TrailViewPhoto>[])
+        : const <TrailViewPhoto>[];
+    final seasonalityProfile = canLoadLiveHighlights
+        ? TrailSeasonalityCalculator.compute(
+            summitLogs: summitLogs,
+            trailViewPhotos: trailViewPhotos,
+            maxElevationM: memoizedMaxElevation(trail),
           )
         : null;
 
-    final metrics = trail.expand?.gpx == null
-        ? null
-        : _memoizedTrailMetrics(trail.expand!.gpx!);
+    final tokens = OutdoorTokens.of(context);
+    final sheetBg = theme.scaffoldBackgroundColor;
 
-    final displayDuration = trailDisplayDuration(trail);
+    final weatherPoints = trail.expand?.gpx == null
+        ? const <WeatherPoint>[]
+        : memoizedWeatherPoints(trail.expand!.gpx!);
+    final canFetchServerWeather =
+        showsServerSections && !isSkeleton && isLiveSummaryTrailId(trail.id);
+    final double forecastLat =
+        (trail.lat != null &&
+            trail.lon != null &&
+            (trail.lat != 0.0 || trail.lon != 0.0))
+        ? trail.lat!
+        : (weatherPoints.isNotEmpty ? weatherPoints.first.lat : 0.0);
+    final double forecastLon =
+        (trail.lat != null &&
+            trail.lon != null &&
+            (trail.lat != 0.0 || trail.lon != 0.0))
+        ? trail.lon!
+        : (weatherPoints.isNotEmpty ? weatherPoints.first.lon : 0.0);
+    final double effectiveTopLat =
+        timeCheck?.topLat ?? topPoint?.lat ?? forecastLat;
+    final double effectiveTopLon =
+        timeCheck?.topLon ?? topPoint?.lon ?? forecastLon;
+    final double? effectiveTopEle =
+        timeCheck?.topEle ?? topPoint?.ele ?? memoizedMaxElevation(trail);
+    final dayPeriods = canFetchServerWeather
+        ? (ref
+                  .watch(
+                    trailDayPeriodsProvider((
+                      lat: effectiveTopLat,
+                      lon: effectiveTopLon,
+                      elevationM: effectiveTopEle,
+                    )),
+                  )
+                  .value ??
+              const <DayPeriodWeatherSummary>[])
+        : const <DayPeriodWeatherSummary>[];
+    final showWeatherCard =
+        !isSkeleton &&
+        (showsServerSections ||
+            (trail.expand?.gpx != null && timeCheck != null));
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final hasDerivedTags = !isSkeleton && deriveTrailTagChips(trail).isNotEmpty;
+    final massifs = ref.watch(massifCatalogProvider).value;
+    final descriptionSplit = splitTrailDescription(trail.description);
+    final avalancheReport =
+        (!isSkeleton &&
+            trail.expand?.gpx != null &&
+            weatherPoints.length >= 2)
+        ? memoizedAvalancheReport(
+            trail.expand!.gpx!,
+            ref.watch(tileProxyServerProvider)?.terrainDemGrid,
+          )
+        : null;
 
-    final l18n = AppLocalizations.of(context)!;
-
-    // A local-sentinel id is blanked, so '/trail/${trail.id}/map' is
-    // '/trail//map' for a not-yet-uploaded trail -- go_router canonicalizes
-    // that to '/trail/map', which matches no route. `trailMapLocation`
-    // returns '/trail/local/<localId>/map' instead, and null when the trail
-    // is not addressable at all.
-    final String? mapLocation = trailMapLocation(trail);
-
-    // The trail model's cache-provenance flag is hardcoded `true` by
-    // `TrailEntity.toModel()` for every cached row, downloaded trails
-    // included, and `TrailNotifier.build()` falls back to the cache on any
-    // fetch exception. Gating the server-backed tabs on that flag hid summit
-    // logs and comments on any trail read off the device. `isUnsyncedState`
-    // is the signal that actually means "has never reached the server, so
-    // there is nothing server-side to show" -- same reasoning as
-    // `trail_dropdown.dart`.
-    final showsServerTabs = !isUnsyncedState(trail.syncState);
-
-    final aboutTab = Padding(
-      padding: const EdgeInsets.all(20),
+    return SingleChildScrollView(
+      controller: scrollController,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l18n.description,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          // Replaced rather than boned in place: Skeletonizer merges Html's
-          // multi-line rich text into one notched, pill-shaped blob that
-          // dominates the loading screen. A plain block reads as a paragraph.
-          //
-          // The dimensions are handed over only while skeletonizing:
-          // `Skeleton.replace` wraps its child in a `SizedBox(width, height)`
-          // whether or not it is replacing anything, so a constant 60 would go
-          // on clipping the real description — an expanded one especially —
-          // long after the load finished.
-          if (trail.description.isNotEmpty)
-            Skeleton.replace(
-              width: isSkeleton ? double.infinity : null,
-              height: isSkeleton ? 60 : null,
-              child: _TrailDescription(description: trail.description),
-            ),
-          if (trail.description.isEmpty)
-            Text(
-              l18n.no_description_for_now,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          if (trail.trainAccessible && trail.railStationName.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Chip(
-                avatar: const FaIcon(FontAwesomeIcons.train, size: 13),
-                label: Text(
-                  'Gara ${trail.railStationName} (${trail.railStationDistanceM.round()} m)',
+          Stack(
+            children: [
+              KeyedSubtree(
+                key: const ValueKey('trail-hero'),
+                child: TrailHero(
+                  trail: trail,
+                  webPhotos: allHikerPhotoUrls,
+                  photoCredits: trail.photoCredits,
                 ),
               ),
-            ),
-          if (showsServerTabs && trail.id.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            TrailEnvironmentSection(trailId: trail.id),
-          ],
-          if (showsServerTabs)
-            TrailheadStreetPreviewStrip(lat: trail.lat, lon: trail.lon),
-          SizedBox(height: 16),
-          Text(
-            l18n.route(1),
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          if (trail.expand?.gpx != null) ...{
-            SizedBox(height: 16),
-            Stack(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.all(Radius.circular(16)),
-                  child: SizedBox(
-                    height: 200,
-                    child: Material(
-                      child: TrailMap(
-                        trail: trail,
-                        disabled: true,
-                        initialCameraFitPadding: const EdgeInsets.fromLTRB(
-                          48,
-                          52,
-                          48,
-                          36,
-                        ),
-                        // Inside a SingleChildScrollView — picks the
-                        // texture-layer composition mode so the native
-                        // surface scrolls in sync with the rest of the
-                        // panel. See TrailMap's build site.
-                        embedded: true,
-                        onTap: mapLocation == null
-                            ? null
-                            : (_) => context.push(mapLocation),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 24,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: sheetBg,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(24),
                       ),
                     ),
                   ),
                 ),
-                Align(
-                  alignment: Alignment.topRight,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: IconButton(
-                      style: IconButton.styleFrom(
-                        backgroundColor: Theme.of(context).canvasColor,
+              ),
+            ],
+          ),
+          DecoratedBox(
+            decoration: BoxDecoration(color: sheetBg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TrailPanelHeader(
+                  trail: trail,
+                  availableOffline: availableOffline,
+                  isSkeleton: isSkeleton,
+                  showsServerSections: showsServerSections,
+                  massifs: massifs,
+                ),
+                const SizedBox(height: 14),
+                // Full-bleed upload status band for unsynced local captures.
+                if (isUnsyncedState(trail.syncState))
+                  SyncStatusSection(trail: trail),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 4. Fact rows (train, marking, water) directly below stats
+                      if (!isSkeleton) TrailFactRows(trail: trail),
+                      // 5. Elevation profile BEFORE mini map + Timeline
+                      TrailRoutePreviewCard(
+                        trail: trail,
+                        totalDistance: metrics?.distance,
+                        isSkeleton: isSkeleton,
+                        embedNativeMap: embedNativeMap,
                       ),
-                      icon: FaIcon(
-                        FontAwesomeIcons.upRightAndDownLeftFromCenter,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.onSurface,
+                      // 6a. Description ('Despre traseu')
+                      if (isSkeleton)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 16),
+                          child: Skeleton.replace(
+                            width: double.infinity,
+                            height: 60,
+                            child: SizedBox(width: double.infinity, height: 60),
+                          ),
+                        )
+                      else if (descriptionSplit.narrative.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: TrailDescriptionBlock(
+                            description: trail.description,
+                          ),
+                        )
+                      else if (trail.description.trim().isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Text(
+                            l10n.no_description_for_now,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: tokens.inkSecondary,
+                            ),
+                          ),
+                        ),
+                      // 6b. Tag chips below 'Despre traseu'
+                      if (hasDerivedTags)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: TrailTagChips(trail: trail),
+                        ),
+                      // 6c. 'Ce zic drumeții' mint summary card (>= 3 reviews)
+                      if (showsServerSections && !isSkeleton)
+                        HikersSaySummaryCard(
+                          trail: trail,
+                          comments: recentComments,
+                        ),
+                      // 6d. Weather & light
+                      if (showWeatherCard)
+                        KeyedSubtree(
+                          key: const ValueKey('trail-weather'),
+                          child: TrailWeatherLightCard(
+                            trailId: trail.id,
+                            gpx: trail.expand?.gpx,
+                            displayDurationSec: displayDuration,
+                            showsServerSections: showsServerSections,
+                            isLiveSummaryEligible: isLiveSummaryTrailId(
+                              trail.id,
+                            ),
+                            recentComments: recentComments,
+                            dayPeriods: dayPeriods,
+                            weatherPoints: weatherPoints,
+                            arriveAt: timeCheck?.arriveTop,
+                            topEle: timeCheck?.topEle ?? topPoint?.ele,
+                            topLat: timeCheck?.topLat ?? topPoint?.lat,
+                            topLon: timeCheck?.topLon ?? topPoint?.lon,
+                            demGrid: ref
+                                .watch(tileProxyServerProvider)
+                                ?.terrainDemGrid,
+                            clock: clock,
+                            timeCheckFn: timeCheckFn,
+                            onTapReviews: reviewsSectionKey == null
+                                ? null
+                                : () {
+                                    final ctx =
+                                        reviewsSectionKey!.currentContext;
+                                    if (ctx != null) {
+                                      Scrollable.ensureVisible(
+                                        ctx,
+                                        duration: disableAnimations
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 300),
+                                        curve: Curves.easeOutCubic,
+                                      );
+                                    }
+                                  },
+                          ),
+                        ),
+                      // 6e. Conditions & Crowd ('Când e aglomerat')
+                      if (showsServerSections)
+                        KeyedSubtree(
+                          key: const ValueKey('trail-conditions'),
+                          child: !isSkeleton
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (isLiveSummaryTrailId(trail.id))
+                                      NowOnTrailSection(trail: trail),
+                                    TrailConditionsSection(trail: trail),
+                                    CrowdConditionsCard(
+                                      comments: recentComments,
+                                      now: now,
+                                    ),
+                                  ],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      if (seasonalityProfile != null)
+                        KeyedSubtree(
+                          key: const ValueKey('trail-seasonality'),
+                          child: TrailSeasonalityCard(
+                            profile: seasonalityProfile,
+                          ),
+                        ),
+                      // 7. Facts (Getting there, Cabins, Connections)
+                      if (showsServerSections) ...[
+                        KeyedSubtree(
+                          key: const ValueKey('trail-getting-there'),
+                          child: !isSkeleton
+                              ? TrailGettingThereCard(
+                                  trail: trail,
+                                  parking: nearbyPlaces?.parking,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        if ((nearbyPlaces?.cabins ?? const []).isNotEmpty)
+                          KeyedSubtree(
+                            key: const ValueKey('trail-cabins'),
+                            child: TrailCabinsCard(
+                              cabins: nearbyPlaces!.cabins,
+                            ),
+                          ),
+                        KeyedSubtree(
+                          key: const ValueKey('trail-connections'),
+                          child: !isSkeleton
+                              ? TrailConnectionsCard(trail: trail)
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                      // 8. Reviews
+                      if (showsServerSections)
+                        KeyedSubtree(
+                          key: isSkeleton ? null : reviewsSectionKey,
+                          child: KeyedSubtree(
+                            key: const ValueKey('trail-reviews'),
+                            child: !isSkeleton
+                                ? TrailReviewsSection(trail: trail)
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+                      // 9. Photos, Highlights, Ascents, Avalanche, Help, Ride Verdict, Technical Details
+                      if (showsServerSections) ...[
+                        KeyedSubtree(
+                          key: const ValueKey('trail-photos'),
+                          child: !isSkeleton
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    TrailPhotoStrip(
+                                      trail: trail,
+                                      photoUrls: allHikerPhotoUrls,
+                                      credits: trail.photoCredits,
+                                    ),
+                                    if (trail.googlePlaceId.trim().isNotEmpty)
+                                      GooglePlacePhotosStrip(
+                                        trailId: trail.id,
+                                        googlePlaceId: trail.googlePlaceId,
+                                      ),
+                                  ],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        if (canLoadLiveHighlights)
+                          KeyedSubtree(
+                            key: const ValueKey('trail-highlights'),
+                            child: TrailHighlightsSection(
+                              trailId: trail.id,
+                              onOpenTrailView: trailViewPhotos.isNotEmpty
+                                  ? () => showTrailViewViewerSheet(
+                                      context,
+                                      photos: trailViewPhotos,
+                                      onUpvote: (photo) => ref
+                                          .read(
+                                            trailHighlightsRepositoryProvider,
+                                          )
+                                          .vote(
+                                            targetType: 'photo',
+                                            targetId: photo.id,
+                                            vote: 'up',
+                                            trailId: trail.id,
+                                          ),
+                                      onReport: (photo, reason) => ref
+                                          .read(
+                                            trailHighlightsRepositoryProvider,
+                                          )
+                                          .vote(
+                                            targetType: 'photo',
+                                            targetId: photo.id,
+                                            vote: 'report',
+                                            reason: reason.wireValue,
+                                            trailId: trail.id,
+                                          ),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        KeyedSubtree(
+                          key: isSkeleton ? null : ascentsSectionKey,
+                          child: KeyedSubtree(
+                            key: const ValueKey('trail-ascents'),
+                            child: !isSkeleton
+                                ? TrailAscentsSection(trail: trail)
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+                      ],
+                      if (avalancheReport != null &&
+                          avalancheReport.hasDemCoverage &&
+                          avalancheReport.metersIn30PlusDeg > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: AvalancheExposureSummaryBanner(
+                            report: avalancheReport,
+                          ),
+                        ),
+                      KeyedSubtree(
+                        key: const ValueKey('trail-help'),
+                        child: !isSkeleton
+                            ? TrailSalvamontCard(
+                                trail: trail,
+                                gpx: trail.expand?.gpx,
+                                demGrid: ref
+                                    .watch(tileProxyServerProvider)
+                                    ?.terrainDemGrid,
+                              )
+                            : const SizedBox.shrink(),
                       ),
-                      onPressed: mapLocation == null
-                          ? null
-                          : () => context.push(mapLocation),
-                    ),
+                      if (showsServerSections &&
+                          !isSkeleton &&
+                          isLiveSummaryTrailId(trail.id))
+                        TrailRideVerdictSlot(trailId: trail.id),
+                      TrailTechnicalDetailsSection(
+                        trail: trail,
+                        dualDifficulty: dualDifficulty,
+                        isSkeleton: isSkeleton,
+                      ),
+                      if (!isSkeleton &&
+                          (descriptionSplit.sourceAttribution ?? '')
+                              .isNotEmpty)
+                        Padding(
+                          key: const ValueKey('trail-source-attribution'),
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            '${l10n.photo_credit_source_label}: ${descriptionSplit.sourceAttribution}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontFamily: HiikoTokens.fontFamily,
+                              color: tokens.inkSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
             ),
-            SizedBox(height: 16),
-            InkWell(
-              onTap: mapLocation == null
-                  ? null
-                  : () => context.push(mapLocation),
-              child: ElevationProfile(
-                trail: trail,
-                gpx: trail.expand!.gpx!,
-                enableLineTouch: false,
-              ),
-            ),
-            SizedBox(height: 16),
-          },
-          // The mock trail carries no gpx (loading one would mean fetching map
-          // tiles for a trail that does not exist), so without this the
-          // skeleton stops dead after the "Route" heading and leaves the lower
-          // half of the screen empty. Stands in for the map block above at the
-          // same geometry, since nearly every real trail has a route.
-          if (isSkeleton && trail.expand?.gpx == null)
-            // A single padded element rather than SizedBox/child/SizedBox:
-            // the enclosing collection is a set literal, so two identical
-            // spacer boxes would collapse into one.
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Skeleton.leaf(
-                child: Container(
-                  height: 200,
-                  decoration: BoxDecoration(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
-                    borderRadius: const BorderRadius.all(Radius.circular(16)),
-                  ),
-                ),
-              ),
-            ),
-          if (!isSkeleton)
-            TrailSalvamontCard(
-              trail: trail,
-              gpx: trail.expand?.gpx,
-            ),
-          TrailTimeline(
-            waypoints: trail.expand?.waypointsViaTrail ?? [],
-            totalDistance: metrics?.distance,
           ),
         ],
       ),
     );
-
-    return DefaultTabController(
-      length: showsServerTabs ? 3 : 1,
-      child: SingleChildScrollView(
-        controller: scrollController,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (trail.localPhotos.isEmpty && webPhotos.isEmpty) ...[
-              if (curatedPhoto != null)
-                Stack(
-                  children: [
-                    Image.asset(
-                      curatedPhoto.assetPath,
-                      width: double.infinity,
-                      height: 220,
-                      fit: BoxFit.cover,
-                    ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: kToolbarHeight + 24,
-                      child: const IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0x59000000), Colors.transparent],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: 12,
-                      bottom: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0x99242734),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          curatedPhoto.caption,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                const SizedBox(height: kToolbarHeight + 16),
-            ],
-            if (trail.localPhotos.isNotEmpty || webPhotos.isNotEmpty)
-              PhotoCollage(
-                webPhotos: webPhotos,
-                localPhotos: trail.localPhotos,
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      if (trail.summaryDate != null)
-                        Text(
-                          DateFormat.yMMMMd(
-                            Localizations.localeOf(context).toString(),
-                          ).format(trail.summaryDate!),
-                          style: TextStyle(color: Colors.grey[600]),
-                        ),
-                      // This badge's axis is "is it stored on
-                      // this device", which is library membership
-                      // (`trailLibraryProvider`) and nothing else -- never
-                      // the cache-provenance flag the trail model carries.
-                      // That flag is hardcoded `true` by
-                      // `TrailEntity.toModel()` for every cached row, and
-                      // `TrailNotifier.build()` falls back to the cache on
-                      // any fetch exception, so gating on it flips with
-                      // network conditions: it used to appear when a fetch
-                      // failed and vanish when one succeeded. Unsynced-ness
-                      // and library membership are independent axes and a
-                      // row can be both -- which is exactly why this badge
-                      // is derived from
-                      // membership alone: membership is a fact about this
-                      // account, so the badge stays correct on an overlap
-                      // row instead of depending on a premise that does not
-                      // hold.
-                      if (availableOffline) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.greenAccent.withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.green.shade400,
-                              width: 1,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.cloud_done,
-                                size: 9,
-                                color: Colors.green.shade500,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                l18n.available_offline,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  Text(
-                    trail.name,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  if (trail.expand?.author != null)
-                    InkWell(
-                      // The profile screen is server-only -- it has no cached
-                      // fallback -- so offline the tap can only land on an
-                      // error state. Null onTap also drops the ripple, which
-                      // is the feedback that the row is inert right now.
-                      onTap: !isOnline
-                          ? null
-                          : () => context.push(
-                              '/profile/@${trail.expand!.author!.preferredUsername}@${trail.expand!.author!.domain}',
-                            ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4.0),
-                        child: Row(
-                          children: [
-                            ActorAvatar.fromActor(
-                              actor: trail.expand!.author,
-                              radius: 16,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              "@${trail.expand!.author!.preferredUsername}@${trail.expand!.author!.domain}",
-                              style: Theme.of(context).textTheme.labelLarge,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children:
-                        [
-                              if (trail.categoryId?.isNotEmpty == true)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.grey.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: TrailCategoryLabel(
-                                    categoryId: trail.categoryId!,
-                                    subcategoryId: trail.subcategoryId,
-                                  ),
-                                ),
-                              StatChip(
-                                icon: FontAwesomeIcons.ruler,
-                                label: formatDistance(
-                                  trail.distance,
-                                  unit: unit,
-                                ),
-                              ),
-                              if (displayDuration != null &&
-                                  displayDuration > 0)
-                                StatChip(
-                                  icon: FontAwesomeIcons.clock,
-                                  label:
-                                      Duration(
-                                        seconds: displayDuration.toInt(),
-                                      ).pretty(
-                                        abbreviated: true,
-                                        tersity: DurationTersity.minute,
-                                      ),
-                                ),
-                              StatChip(
-                                icon: FontAwesomeIcons.arrowTrendUp,
-                                label: formatElevation(
-                                  trail.elevationGain,
-                                  unit: unit,
-                                ),
-                              ),
-                              StatChip(
-                                icon: FontAwesomeIcons.arrowTrendDown,
-                                label: formatElevation(
-                                  trail.elevationLoss,
-                                  unit: unit,
-                                ),
-                              ),
-                            ]
-                            // Each chip is a tinted pill wrapping an icon and a label,
-                            // which skeletonizes into a pill with two bones rattling
-                            // around inside it -- four of those was the busiest band
-                            // on the loading screen. United, a chip is one clean pill.
-                            // Inert when the skeleton is off.
-                            .map(
-                              (chip) => Skeleton.unite(
-                                borderRadius: BorderRadius.circular(32),
-                                child: chip,
-                              ),
-                            )
-                            .toList(),
-                  ),
-                  if (!isUnsyncedState(trail.syncState) &&
-                      trail.id.isNotEmpty &&
-                      !isSkeleton)
-                    ActiveHikersBadge(
-                      trailId: trail.id,
-                      lat: trail.lat,
-                      lon: trail.lon,
-                      topPadding: 12,
-                    ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Outside the 20px content padding on purpose: the section is a
-            // full-bleed band. Gated on isUnsyncedState (rather than relying
-            // on the section's own synced self-suppression) so a downloaded or
-            // synced trail's widget tree is provably unchanged -- nothing
-            // constructed at all. On the detail screen this replaces the title
-            // chip; trail_card.dart and trail_list_item.dart keep
-            // SyncStatusChip.
-            if (isUnsyncedState(trail.syncState)) SyncStatusSection(trail: trail),
-
-            const Divider(height: 1, thickness: 1),
-            if (showsServerTabs)
-              // Replaced while loading: the selected-tab indicator keeps its
-              // real colour under Skeletonizer, so it was the one dark stroke
-              // on an otherwise grey screen. One block of the same height
-              // holds the space without drawing attention.
-              Skeleton.replace(
-                width: double.infinity,
-                height: 46,
-                child: TabBar(
-                  labelStyle: Theme.of(
-                    context,
-                  ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
-                  unselectedLabelStyle: Theme.of(context).textTheme.labelLarge,
-                  dividerHeight: 0,
-                  tabs: [
-                    Tab(text: l18n.about),
-                    Tab(text: l18n.summit_book),
-                    Tab(text: l18n.comment(2)),
-                  ],
-                ),
-              ),
-
-            // dart format off
-            _TabContent(
-              children: showsServerTabs ? [aboutTab, SummitLogList(trail: trail), CommentList(trail: trail)] : [aboutTab],
-            ),
-            // dart format on
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Trail description with a show more / show less toggle.
-///
-/// Stateful purely to own `_expanded`, which keeps [TrailPanel] a
-/// `ConsumerWidget`. Mirrors `_BioSection` in `routes/profile_screen.dart`.
-class _TrailDescription extends StatefulWidget {
-  const _TrailDescription({required this.description});
-
-  final String description;
-
-  @override
-  State<_TrailDescription> createState() => _TrailDescriptionState();
-}
-
-class _TrailDescriptionState extends State<_TrailDescription> {
-  static const _maxLength = 150;
-
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final description = widget.description;
-    // Preview off the plain text, never off the HTML: cutting the markup at a
-    // fixed offset tears tags in half and spends the budget on `<strong>`
-    // rather than on words (web #1128).
-    final preview = formatHtmlAsTextPreview(description, _maxLength);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (preview.truncated && !_expanded)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              '${preview.text}…',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          )
-        else
-          html.Html(data: description),
-        if (preview.truncated)
-          TextButton(
-            onPressed: () => setState(() => _expanded = !_expanded),
-            child: Text(
-              _expanded
-                  ? AppLocalizations.of(context)!.show_less
-                  : AppLocalizations.of(context)!.show_more,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _TabContent extends StatefulWidget {
-  const _TabContent({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  State<_TabContent> createState() => _TabContentState();
-}
-
-class _TabContentState extends State<_TabContent> {
-  int _index = 0;
-  TabController? _controller;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final controller = DefaultTabController.of(context);
-    if (_controller != controller) {
-      _controller?.removeListener(_onTabChanged);
-      _controller = controller;
-      _controller!.addListener(_onTabChanged);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.removeListener(_onTabChanged);
-    super.dispose();
-  }
-
-  void _onTabChanged() {
-    final controller = DefaultTabController.of(context);
-    if (!controller.indexIsChanging) {
-      setState(() => _index = controller.index);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return widget.children[_index];
   }
 }

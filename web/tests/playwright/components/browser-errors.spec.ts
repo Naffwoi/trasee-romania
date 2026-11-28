@@ -29,7 +29,7 @@ test('guard scopes an exception to its source, message and URL', async ({ browse
     const context = await browser.newContext();
     const guard = watchBrowserErrors(context, [{
         source: 'console.error', message: /^expected sentinel$/, url: /^about:blank$/,
-        issue: 'https://github.com/open-wanderer/wanderer/issues/948',
+        issue: 'upstream#948',
     }]);
     try {
         const page = await context.newPage();

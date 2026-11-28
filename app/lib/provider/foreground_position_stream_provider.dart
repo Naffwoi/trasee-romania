@@ -1,13 +1,19 @@
 import 'dart:async';
+import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, ValueListenable, defaultTargetPlatform, visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:wanderer/provider/nav_session_hibernation_provider.dart';
-import 'package:wanderer/services/trail_live_service.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/nav_session_hibernation_provider.dart';
+import 'package:hiiko/services/local_notifications_bootstrap.dart';
+import 'package:hiiko/services/navigation/nav_track_progress_controller.dart'
+    show DisplayPosition;
+import 'package:hiiko/services/trail_live_service.dart';
+import 'package:hiiko/util/app_locale.dart';
 
 /// Plain data class carrying a foreground GPS fix for map location markers.
 class LocationMarkerPosition {
@@ -76,8 +82,13 @@ final liveLocationProvider =
       return notifier.replaying;
     });
 
+/// Privacy: outside navigation/recording only a ~1 km position is sent, never counted as presence.
 class ForegroundPositionStream extends Notifier<Stream<LocationMarkerPosition?>>
     with WidgetsBindingObserver {
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+  @visibleForTesting
+  static Locale Function() deviceLocale = currentDeviceLocale;
   StreamSubscription<Position>? _positionSub;
   StreamSubscription<ServiceStatus>? _statusSub;
   late StreamController<LocationMarkerPosition?> _controller;
@@ -86,6 +97,18 @@ class ForegroundPositionStream extends Notifier<Stream<LocationMarkerPosition?>>
   /// [replaying] listeners. Cleared whenever the receiver stops or reports
   /// a reset/error, so it never outlives the session that produced it.
   LocationMarkerPosition? _latest;
+
+  /// Latest known foreground GPS fix without acquiring or prompting for GPS.
+  LocationMarkerPosition? get latestFix => _latest;
+
+  /// While a hike runs (G6), the hike's filtered position replaces this
+  /// provider's own Geolocator stream: one GPS for the whole app.
+  ValueListenable<DisplayPosition?>? _navFeed;
+
+  /// Accuracy used when the hike reports a non-finite or non-positive one:
+  /// the hike's own gate rejects fixes worse than ~30 m, so 15 m is a fair
+  /// middle for the marker's accuracy circle.
+  static const double _navFeedFallbackAccuracyM = 15.0;
 
   /// Broadcast view of [state] that hands each new listener [_latest]
   /// before forwarding live events.
@@ -110,30 +133,42 @@ class ForegroundPositionStream extends Notifier<Stream<LocationMarkerPosition?>>
   bool _promptedForService = false;
   Timer? _presenceTimer;
   DateTime? _lastPresenceSentAt;
-  bool _hasActivePresence = false;
 
-  void _maybeSendForegroundPresence(LocationMarkerPosition pos, {bool force = false}) {
+  void _maybeSendForegroundPresence(
+    LocationMarkerPosition pos, {
+    bool force = false,
+  }) {
     if (_uiSuspended ||
         _consumers <= 0 ||
-        ref.read(navSessionHibernationProvider)) {
+        ref.read(navSessionActiveProvider)) {
       return;
     }
     final service = ref.read(trailLiveServiceProvider);
     if (service == null || !service.isConfigured) return;
-    final now = DateTime.now();
+    final now = clock();
     if (!force &&
         _lastPresenceSentAt != null &&
-        now.difference(_lastPresenceSentAt!) < const Duration(seconds: 40)) {
+        now.difference(_lastPresenceSentAt!) < const Duration(minutes: 2)) {
       return;
     }
     _lastPresenceSentAt = now;
-    _hasActivePresence = true;
+    final coarseLat = (pos.latitude * 100.0).roundToDouble() / 100.0;
+    final coarseLon = (pos.longitude * 100.0).roundToDouble() / 100.0;
+    Locale? appLocale;
+    try {
+      appLocale = ref.read(localeProvider);
+    } catch (_) {
+      appLocale = null;
+    }
+    setLocalNotificationsAppLocale(appLocale);
     unawaited(
       service
           .sendHeartbeat(
-            lat: pos.latitude,
-            lon: pos.longitude,
+            lat: coarseLat,
+            lon: coarseLon,
             inNavigation: false,
+            presence: false,
+            chosenLocale: appLocale,
           )
           .catchError((Object _) => null),
     );
@@ -207,6 +242,50 @@ class ForegroundPositionStream extends Notifier<Stream<LocationMarkerPosition?>>
     if (_consumers > 0 && --_consumers == 0) _cancelPosition();
   }
 
+  /// G6: feed the hike's position to every map consumer and close this
+  /// provider's own receiver.
+  void attachNavigationFeed(ValueListenable<DisplayPosition?> feed) {
+    if (identical(_navFeed, feed)) return;
+    _navFeed?.removeListener(_onNavFeed);
+    _positionSub?.cancel();
+    _positionSub = null;
+    _navFeed = feed;
+    feed.addListener(_onNavFeed);
+    _onNavFeed();
+  }
+
+  /// G6: the hike ended; go back to an own receiver if anyone still listens.
+  void detachNavigationFeed() {
+    final feed = _navFeed;
+    if (feed == null) return;
+    feed.removeListener(_onNavFeed);
+    _navFeed = null;
+    _latest = null;
+    if (!_controller.isClosed) _controller.add(null);
+    if (_consumers > 0 && !_uiSuspended) _scheduleStart();
+  }
+
+  void _onNavFeed() {
+    final p = _navFeed?.value;
+    if (p == null) return;
+    if (!p.lat.isFinite ||
+        !p.lon.isFinite ||
+        p.lat.abs() > 90 ||
+        p.lon.abs() > 180) {
+      return;
+    }
+    final accuracy = p.accuracyM.isFinite && p.accuracyM > 0
+        ? p.accuracyM
+        : _navFeedFallbackAccuracyM;
+    _latest = LocationMarkerPosition(
+      latitude: p.lat,
+      longitude: p.lon,
+      accuracy: accuracy,
+    );
+    if (_uiSuspended || _controller.isClosed) return;
+    _controller.add(_latest);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
@@ -250,6 +329,11 @@ class ForegroundPositionStream extends Notifier<Stream<LocationMarkerPosition?>>
   Future<LocationMarkerPosition?> currentFix({
     Duration timeout = const Duration(seconds: 10),
   }) async {
+    if (_navFeed != null) {
+      _onNavFeed();
+      final fromHike = _latest;
+      if (fromHike != null) return fromHike;
+    }
     try {
       final lastKnown = await Geolocator.getLastKnownPosition();
       if (lastKnown != null &&
@@ -282,24 +366,22 @@ class ForegroundPositionStream extends Notifier<Stream<LocationMarkerPosition?>>
     _positionSub = null;
     _presenceTimer?.cancel();
     _presenceTimer = null;
-    _latest = null;
-    if (_hasActivePresence) {
-      _hasActivePresence = false;
-      if (!ref.read(navSessionHibernationProvider)) {
-        final service = ref.read(trailLiveServiceProvider);
-        if (service != null && service.isConfigured) {
-          unawaited(service.clearHeartbeat());
-        }
-      }
-    }
+    if (_navFeed == null) _latest = null;
   }
 
   Future<void> _startPositionStream() async {
     _cancelPosition();
+    if (_navFeed != null) {
+      // The hike owns the GPS; just replay its latest position.
+      _onNavFeed();
+      return;
+    }
 
     var permission = await Geolocator.checkPermission();
+    if (_navFeed != null) return;
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+      if (_navFeed != null) return;
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
@@ -317,7 +399,7 @@ class ForegroundPositionStream extends Notifier<Stream<LocationMarkerPosition?>>
     // at-most-once-per-session dialog contract the ghost subscription below
     // was originally introduced to guarantee.
     if (_promptedForService && !await Geolocator.isLocationServiceEnabled()) {
-      if (!_controller.isClosed) {
+      if (!_controller.isClosed && _navFeed == null) {
         _controller.addError(const ServiceDisabledException());
       }
       return;
@@ -326,12 +408,13 @@ class ForegroundPositionStream extends Notifier<Stream<LocationMarkerPosition?>>
     if (_controller.isClosed) return;
 
     // The awaits above can outlive the consumer that asked for this start
-    // (a queued start whose acquirer has since released, or an app that
-    // backgrounded mid-start). Starting anyway would run the receiver with
-    // nobody watching / nothing visible.
-    if (_consumers == 0 || _uiSuspended) return;
+    // (a queued start whose acquirer has since released, an app that
+    // backgrounded mid-start, or a hike feed attached mid-start). Starting
+    // anyway would run the receiver with nobody watching, nothing visible, or
+    // two GPS sources at once.
+    if (_consumers == 0 || _uiSuspended || _navFeed != null) return;
 
-    _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+    _presenceTimer = Timer.periodic(const Duration(minutes: 2), (_) {
       final pos = _latest;
       if (pos != null) {
         _maybeSendForegroundPresence(pos);
@@ -395,6 +478,8 @@ class ForegroundPositionStream extends Notifier<Stream<LocationMarkerPosition?>>
     WidgetsBinding.instance.addObserver(this);
 
     ref.onDispose(() {
+      _navFeed?.removeListener(_onNavFeed);
+      _navFeed = null;
       WidgetsBinding.instance.removeObserver(this);
       _statusSub?.cancel();
       _cancelPosition();

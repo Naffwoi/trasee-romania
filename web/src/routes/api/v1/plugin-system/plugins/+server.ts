@@ -1,4 +1,4 @@
-import { handleError } from "#lib/util/api_util.ts";
+import { proxyPbSend } from "#lib/server/backend_proxy.ts";
 import type { RequestEvent } from "@sveltejs/kit";
 
 /**
@@ -53,12 +53,5 @@ import type { RequestEvent } from "@sveltejs/kit";
  *         description: Internal Server Error
  */
 export async function GET(event: RequestEvent) {
-    try {
-        const r = await event.locals.pb.send("/plugins", {
-            method: "GET",
-        });
-        return Response.json(r);
-    } catch (e: any) {
-        return handleError(e);
-    }
+    return proxyPbSend(event, "/plugins", "GET");
 }

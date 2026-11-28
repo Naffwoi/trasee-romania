@@ -60,7 +60,23 @@ func csvField(row []string, idx map[string]int, col string) string {
 	return row[pos]
 }
 
-func fetchFirmsFeedCSV(ctx context.Context, client *http.Client, feedURL string, now time.Time, cluster *[]firmsDetection) bool {
+const (
+	// ~500m spatial dedup grid at Carpathian latitudes (matching live.GridCellKey).
+	firmsGridLatDeg = 0.0045
+	firmsGridLonDeg = 0.0064
+)
+
+func firmsGridCoords(lat, lon float64) (int32, int32) {
+	y := int32((lat + 90.0) / firmsGridLatDeg)
+	x := int32((lon + 180.0) / firmsGridLonDeg)
+	return y, x
+}
+
+func firmsGridKey(y, x int32) uint64 {
+	return (uint64(uint32(y)) << 32) | uint64(uint32(x))
+}
+
+func fetchFirmsFeedCSV(ctx context.Context, client *http.Client, feedURL string, now time.Time, cluster *[]firmsDetection, grid map[uint64][]int) bool {
 	req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, feedURL, nil)
 	if reqErr != nil {
 		return false
@@ -105,17 +121,26 @@ func fetchFirmsFeedCSV(ctx context.Context, client *http.Client, feedURL string,
 			detTime = now.UTC()
 		}
 
+		cy, cx := firmsGridCoords(lat, lon)
 		duplicate := false
-		for _, existing := range *cluster {
-			if util.HaversineDistanceMeters(lat, lon, existing.Lat, existing.Lon) <= 500.0 {
-				duplicate = true
-				break
+		for dy := int32(-1); dy <= 1 && !duplicate; dy++ {
+			for dx := int32(-1); dx <= 1 && !duplicate; dx++ {
+				for _, existIdx := range grid[firmsGridKey(cy+dy, cx+dx)] {
+					existing := (*cluster)[existIdx]
+					if util.HaversineDistanceMeters(lat, lon, existing.Lat, existing.Lon) <= 500.0 {
+						duplicate = true
+						break
+					}
+				}
 			}
 		}
 		if !duplicate {
+			newIdx := len(*cluster)
 			*cluster = append(*cluster, firmsDetection{
 				Lat: lat, Lon: lon, Confidence: conf, FRP: frp, DetectedAt: detTime.UTC(),
 			})
+			key := firmsGridKey(cy, cx)
+			grid[key] = append(grid[key], newIdx)
 		}
 	}
 	return true
@@ -157,16 +182,17 @@ func SyncFirmsActiveFiresWithBroadcast(
 	}
 
 	var cluster []firmsDetection
+	dedupGrid := make(map[uint64][]int, 64)
 	successFeeds := 0
 	for _, feedURL := range feedURLs {
-		if fetchFirmsFeedCSV(ctx, client, feedURL, now, &cluster) {
+		if fetchFirmsFeedCSV(ctx, client, feedURL, now, &cluster, dedupGrid) {
 			successFeeds++
 		}
 	}
 	// If FIRMS_MAP_KEY was set and all keyed requests failed, fall back to open 24h CSVs.
 	if !explicitFeeds && successFeeds == 0 && strings.TrimSpace(os.Getenv("FIRMS_MAP_KEY")) != "" {
 		for _, feedURL := range DefaultKeylessFirmsURLs {
-			fetchFirmsFeedCSV(ctx, client, feedURL, now, &cluster)
+			fetchFirmsFeedCSV(ctx, client, feedURL, now, &cluster, dedupGrid)
 		}
 	}
 

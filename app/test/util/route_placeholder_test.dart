@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/route_placeholder.dart';
+import 'package:hiiko/util/route_placeholder.dart';
 import 'package:xml/xml.dart';
 
 /// The markup of `routeimage.Render` in `db/services/routeimage/render.go`,
@@ -32,7 +32,7 @@ void main() {
       expect(isSvgPhoto('wanderer_route_placeholder_a1b2c3.svg'), isTrue);
       expect(
         isSvgPhoto(
-          'https://wanderer.example/api/v1/files/trails/abc/route.svg?thumb=600x0',
+          'https://hiiko.example/api/v1/files/trails/abc/route.svg?thumb=600x0',
         ),
         isTrue,
       );
@@ -40,8 +40,8 @@ void main() {
     });
 
     test('leaves other images alone', () {
-      expect(isSvgPhoto('https://wanderer.example/photo.jpg'), isFalse);
-      expect(isSvgPhoto('https://wanderer.example/a.jpg?name=b.svg'), isFalse);
+      expect(isSvgPhoto('https://hiiko.example/photo.jpg'), isFalse);
+      expect(isSvgPhoto('https://hiiko.example/a.jpg?name=b.svg'), isFalse);
       expect(isSvgPhoto('/data/library/abc/photos/photo.webp'), isFalse);
     });
   });

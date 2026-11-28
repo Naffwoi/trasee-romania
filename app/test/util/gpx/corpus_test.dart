@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/theme/icons.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/theme/icons.dart';
 
 /// The corpus is a single, on-disk, language-neutral fixture set at
 /// the repo root, sibling to app/, web/, db/ — not duplicated per language.

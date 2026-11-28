@@ -11,8 +11,8 @@
         const code = page.url.searchParams.get("code") ?? "";
         const state = page.url.searchParams.get("state") ?? "";
         const providerError = page.url.searchParams.get("error");
-        const instanceId = sessionStorage.getItem(`wanderer_plugin_oauth_${state}`) ?? "";
-        sessionStorage.removeItem(`wanderer_plugin_oauth_${state}`);
+        const instanceId = sessionStorage.getItem(`hiiko_plugin_oauth_${state}`) ?? "";
+        sessionStorage.removeItem(`hiiko_plugin_oauth_${state}`);
 
         if (providerError) {
             error = providerError;
@@ -33,7 +33,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("plugins")} | wanderer</title>
+    <title>{$_("plugins")} | hiiko</title>
 </svelte:head>
 
 <div class="mx-auto max-w-md py-12">

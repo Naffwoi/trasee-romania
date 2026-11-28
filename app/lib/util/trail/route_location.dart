@@ -9,8 +9,8 @@
 // the path inline. A null return means "not addressable"; callers must
 // disable the affordance rather than push it.
 
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/models/trail_summary.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/models/trail_summary.dart';
 
 /// The `/trail/...` route location for [trail], or null when [trail] cannot
 /// be addressed at all.

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +24,7 @@ func CreateTrailActivity(app core.App, ctx context.Context, trail *core.Record, 
 		// only broadcast the trail if it is public
 		return nil
 	}
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -110,7 +109,7 @@ func CreateTrailActivity(app core.App, ctx context.Context, trail *core.Record, 
 }
 
 func CreateCommentActivity(app core.App, ctx context.Context, comment *core.Record, typ pub.ActivityVocabularyType) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -223,7 +222,7 @@ func CreateSummitLogActivity(app core.App, ctx context.Context, summitLog *core.
 		return nil
 	}
 
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -400,7 +399,7 @@ func CreateListActivity(app core.App, list *core.Record, typ pub.ActivityVocabul
 		// only broadcast the list if it is public
 		return nil
 	}
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -478,7 +477,7 @@ func ProcessCreateOrUpdateActivity(app core.App, actor *core.Record, recipient *
 	case util.ObjectKindTrail:
 		err = processCreateOrUpdateTrailActivity(activity, app, actor, recipient)
 	case util.ObjectKindSummitLog:
-		err = processCreateOrUpdateSummitLogActivity(activity, app, actor)
+		err = processCreateOrUpdateSummitLogActivity(activity, app, actor, recipient)
 	case util.ObjectKindList:
 		err = processCreateOrUpdateListActivity(activity, app, actor, recipient)
 	default:
@@ -678,12 +677,27 @@ func processCreateOrUpdateCommentActivity(activity pub.Activity, app core.App, a
 	return nil
 }
 
-func processCreateOrUpdateSummitLogActivity(activity pub.Activity, app core.App, actor *core.Record) error {
+func processCreateOrUpdateSummitLogActivity(activity pub.Activity, app core.App, actor *core.Record, recipients ...*core.Record) error {
+	var recipient *core.Record
+	if len(recipients) > 0 {
+		recipient = recipients[0]
+	}
 	logObject, err := pub.ToObject(activity.Object)
 	if err != nil {
 		return err
 	}
 	if actor.GetBool("is_local") {
+		if recipient != nil && !isLocalInstanceRecipient(recipient) && activity.Type == pub.CreateType {
+			summitLog, err := app.FindFirstRecordByData("summit_logs", "iri", logObject.ID.String())
+			if err != nil {
+				// Do not fail the whole local delivery (other recipients, retries) over one lookup.
+				app.Logger().Warn("local summit log delivery: iri lookup failed", "iri", logObject.ID.String(), "error", err)
+				return nil
+			}
+			if _, err := util.InsertIntoFeed(app, recipient.Id, actor.Id, summitLog.Id, util.SummitLogFeed); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	if err := validateInboundObjectAuthor(actor, logObject); err != nil {
@@ -719,6 +733,11 @@ func processCreateOrUpdateSummitLogActivity(activity pub.Activity, app core.App,
 	// A peer's summit log reaches a user inbox and the instance inbox. A Create of
 	// one that is already stored changes nothing; edits arrive as Updates.
 	if !newSummitLog && activity.Type == pub.CreateType {
+		if recipient != nil && !isLocalInstanceRecipient(recipient) {
+			if _, err := util.InsertIntoFeed(app, recipient.Id, actor.Id, record.Id, util.SummitLogFeed); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 
@@ -829,6 +848,12 @@ func processCreateOrUpdateSummitLogActivity(activity pub.Activity, app core.App,
 		return err
 	}
 
+	if recipient != nil && !isLocalInstanceRecipient(recipient) && activity.Type == pub.CreateType {
+		if _, err := util.InsertIntoFeed(app, recipient.Id, actor.Id, record.Id, util.SummitLogFeed); err != nil {
+			return err
+		}
+	}
+
 	// Each Create or Update notifies once, through whichever inbox it reaches
 	// first.
 	if !claimMentionNotifications(app, activity) {
@@ -900,7 +925,7 @@ var fetchTrailObject = util.TrailObjectFromIRI
 //
 // The object is fetched from the trail's host without authentication, so
 // its attributedTo is only trusted for an actor on that same host: a
-// Wanderer trail is always its author's, and a host naming an actor
+// hiiko trail is always its author's, and a host naming an actor
 // elsewhere would otherwise file content under a stranger's name.
 func fetchTrail(app core.App, sender *core.Record, iri string) (*core.Record, error) {
 	trailObject, authorIRI, err := fetchAttributedTrail(iri)

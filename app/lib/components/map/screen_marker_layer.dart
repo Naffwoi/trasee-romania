@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/util/map/batched_projection.dart';
+import 'package:hiiko/util/map/batched_projection.dart';
 
 /// Camera pitch (degrees) above which the screen position of a point is no
 /// longer an affine function of its mercator position, so batching is off.

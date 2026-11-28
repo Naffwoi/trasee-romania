@@ -129,6 +129,10 @@
 
     let { data } = $props();
 
+    $effect(() => {
+        trail.set(data.trail);
+    });
+
     let map: M.Map | undefined = $state();
     let mapWithElevation: MapWithElevationMaplibre | undefined = $state();
     let mapPopup: M.Popup | undefined;
@@ -2244,7 +2248,7 @@
     <title
         >{page.params.id !== "new"
             ? `${$formData.name} | ${$_("edit")}`
-            : $_("new-trail")} | wanderer</title
+            : $_("new-trail")} | hiiko</title
     >
 </svelte:head>
 

@@ -7,15 +7,15 @@
 	<key>destination</key>
 	<string>export</string>
 	<key>teamID</key>
-	<string>4UU3Z4F36L</string>
+	<string></string>
 	<key>signingStyle</key>
 	<string>manual</string>
 	<key>signingCertificate</key>
 	<string>Apple Distribution</string>
 	<key>provisioningProfiles</key>
 	<dict>
-		<key>com.openwanderer.wanderer</key>
-		<string>wanderer</string>
+		<key>ro.hiiko.app</key>
+		<string>hiiko</string>
 	</dict>
 	<key>uploadSymbols</key>
 	<true/>

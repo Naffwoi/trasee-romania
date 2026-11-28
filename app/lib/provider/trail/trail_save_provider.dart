@@ -1,18 +1,49 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/tag.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/trail/tag_provider.dart';
-import 'package:wanderer/provider/waypoint/waypoint_provider.dart';
-import 'package:wanderer/util/local/id.dart';
-import 'package:wanderer/util/trail/form_data.dart';
-import 'package:wanderer/util/object_diff.dart';
+import 'package:hiiko/models/api_error.dart';
+import 'package:hiiko/models/tag.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/trail/tag_provider.dart';
+import 'package:hiiko/provider/waypoint/waypoint_provider.dart';
+import 'package:hiiko/util/local/id.dart';
+import 'package:hiiko/util/trail/form_data.dart';
+import 'package:hiiko/util/object_diff.dart';
 
 part 'trail_save_provider.g.dart';
+
+/// A `409 conflict` from `POST /trail/form/{id}`: the trail changed on the
+/// server after the screen loaded it.
+class TrailEditConflict {
+  const TrailEditConflict({required this.serverRecord, this.serverUpdated});
+
+  /// The current server record (`details.server`).
+  final Map<String, dynamic> serverRecord;
+
+  /// The server record's `updated` stamp, the precondition to resend with.
+  final DateTime? serverUpdated;
+}
+
+/// Returns the conflict carried by [error], or `null` when [error] is not a
+/// `409` with `code: conflict`.
+TrailEditConflict? trailEditConflictFromError(Object error) {
+  if (error is! DioException || error.response?.statusCode != 409) return null;
+  final envelope = ApiErrorEnvelope.fromDio(error);
+  if (envelope?.code != 'conflict') return null;
+  final raw = envelope?.details?['server'];
+  final server = raw is Map
+      ? Map<String, dynamic>.from(raw)
+      : <String, dynamic>{};
+  final updatedRaw = server['updated'];
+  final updated = updatedRaw is String
+      ? DateTime.tryParse(updatedRaw.trim())?.toUtc()
+      : null;
+  return TrailEditConflict(serverRecord: server, serverUpdated: updated);
+}
 
 class TrailSaveResult {
   final Trail trail;
@@ -128,6 +159,7 @@ class TrailSave extends _$TrailSave {
     required String authorId,
     required List<File> newPhotos,
     required List<String> removedPhotoFilenames,
+    bool sendPrecondition = true,
   }) async {
     final resolvedTags = await resolveTags(newTrail.expand?.tags ?? const []);
 
@@ -147,6 +179,15 @@ class TrailSave extends _$TrailSave {
       '/trail/form/${newTrail.id}',
       data: formData,
       queryParameters: {'expand': 'category,tags,author'},
+      options: sendPrecondition
+          ? Options(
+              headers: {
+                'X-Expected-Updated': oldTrail.updated
+                    .toUtc()
+                    .toIso8601String(),
+              },
+            )
+          : null,
     );
 
     var model = Trail.fromJson(response.data);
@@ -167,11 +208,17 @@ class TrailSave extends _$TrailSave {
 
     for (final wp in diff.added) {
       try {
+        // One id per new waypoint, minted before the first request: a lost
+        // response turns the retry into `409 already_exists`, which `create`
+        // treats as success, instead of a duplicate waypoint.
+        var clientId = mintPocketBaseId();
         finalWaypoints.add(
           await waypointNotifier.create(
             wp,
             authorId: authorId,
             trailId: newTrail.id,
+            clientId: clientId,
+            onIdTakenRemint: () => clientId = mintPocketBaseId(),
           ),
         );
       } catch (_) {

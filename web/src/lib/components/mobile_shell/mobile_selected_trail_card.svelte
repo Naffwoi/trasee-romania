@@ -1,6 +1,4 @@
 <script lang="ts">
-    import emptyStateTrailDark from "#lib/assets/svgs/empty_states/empty_state_trail_dark.svg";
-    import emptyStateTrailLight from "#lib/assets/svgs/empty_states/empty_state_trail_light.svg";
     import type { Trail } from "#lib/models/trail.ts";
     import { theme } from "#lib/stores/theme_store.ts";
     import { handleFromRecordWithIRI } from "#lib/util/activitypub_util.ts";
@@ -9,10 +7,7 @@
         displayTrailCategoryBadgeIcon,
         displayTrailCategoryIcon,
     } from "#lib/util/category_util.ts";
-    import {
-        isPlaceholderPhotoName,
-        resolveCuratedCarpathianPhoto,
-    } from "#lib/util/curated_carpathian_photos.ts";
+    import { isPlaceholderPhotoName } from "#lib/util/photo_util.ts";
     import { getFileURL, isVideoURL } from "#lib/util/file_util.ts";
     import {
         formatDistance,
@@ -38,22 +33,18 @@
             : null,
     );
 
-    const curatedPhoto = $derived(
-        isPlaceholderPhotoName(rawThumbName)
-            ? resolveCuratedCarpathianPhoto({
-                  name: trail.name,
-                  location: trail.location,
-                  lat: trail.lat,
-                  lon: trail.lon,
-              })
-            : null,
+    const hasRealPhoto = $derived(
+        !!rawThumbName && !isPlaceholderPhotoName(rawThumbName),
     );
 
     const thumbnail = $derived(
-        rawThumbName && !isPlaceholderPhotoName(rawThumbName)
-            ? getFileURL(trail, rawThumbName, "600x0")
-            : curatedPhoto?.assetPath ??
-              ($theme === "light" ? emptyStateTrailLight : emptyStateTrailDark),
+        hasRealPhoto ? getFileURL(trail, rawThumbName!, "600x0") : null,
+    );
+
+    const logoSrc = $derived(
+        $theme === "light"
+            ? "/svgs/logo_mark_light.svg"
+            : "/svgs/logo_mark_dark.svg",
     );
 
     const formattedDate = $derived.by(() => {
@@ -103,9 +94,15 @@
     <a
         href={detailHref}
         aria-label={trail.name}
-        class="w-[90px] h-[90px] rounded-xl overflow-hidden shrink-0 bg-input-background flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+        class="w-[90px] h-[90px] rounded-xl overflow-hidden shrink-0 bg-input-background flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
     >
-        {#if isVideoURL(thumbnail)}
+        {#if !thumbnail}
+            <div
+                class="w-full h-full flex items-center justify-center bg-sage dark:bg-secondary-hover"
+            >
+                <img class="w-[42%] aspect-square" src={logoSrc} alt="" />
+            </div>
+        {:else if isVideoURL(thumbnail)}
             <!-- svelte-ignore a11y_media_has_caption -->
             <video class="w-full h-full object-cover" autoplay muted loop src={thumbnail}></video>
         {:else}
@@ -117,7 +114,7 @@
         <div class="flex items-start gap-2">
             <a
                 href={detailHref}
-                class="font-bold text-[15px] leading-snug line-clamp-2 flex-1 wrap-anywhere text-content hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734] rounded"
+                class="font-bold text-[15px] leading-snug line-clamp-2 flex-1 wrap-anywhere text-content hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest rounded"
             >
                 {trail.name}
             </a>
@@ -133,7 +130,7 @@
                 <button
                     type="button"
                     aria-label={$_("close")}
-                    class="w-11 h-11 -mr-1.5 -mt-1.5 rounded-full hover:bg-secondary-hover flex items-center justify-center text-content/70 text-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                    class="w-11 h-11 -mr-1.5 -mt-1.5 rounded-full hover:bg-secondary-hover flex items-center justify-center text-content/70 text-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                     onclick={ondismiss}
                 >
                     <span
@@ -211,7 +208,7 @@
                     type="button"
                     data-testid="mobile-card-group-btn"
                     onclick={() => ongroup(trail)}
-                    class="inline-flex items-center gap-1.5 rounded-full border border-input-border/70 bg-content/[0.04] hover:bg-content/[0.09] text-content px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                    class="inline-flex items-center gap-1.5 rounded-full border border-input-border/70 bg-content/[0.04] hover:bg-content/[0.09] text-content px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
                 >
                     <i class="fa-solid fa-user-group text-[11px]" aria-hidden="true"></i>
                     <span>{$_("group", { default: "Grup" })}</span>
@@ -219,7 +216,7 @@
             {/if}
             <a
                 href={navigateHref}
-                class="inline-flex items-center gap-1.5 rounded-full bg-[#242734] hover:bg-[#242734]/90 text-white px-4 min-h-11 sm:min-h-9 text-xs font-semibold whitespace-nowrap shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+                class="inline-flex items-center gap-1.5 rounded-full bg-forest hover:bg-forest-hover text-white px-4 min-h-11 sm:min-h-9 text-xs font-semibold whitespace-nowrap shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
             >
                 <i class="fa-solid fa-location-arrow text-[11px]" aria-hidden="true"></i>
                 <span>{$_("start-trail", { default: "Navighează" })}</span>

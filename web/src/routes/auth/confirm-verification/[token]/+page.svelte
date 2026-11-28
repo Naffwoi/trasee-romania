@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("email-verified")} | wanderer</title>
+    <title>{$_("email-verified")} | hiiko</title>
 </svelte:head>
 <main class="flex justify-center items-start">
     <div
@@ -13,7 +13,7 @@
         <h4 class="text-xl font-semibold">{$_("email-verified")}</h4>
         <div class="space-y-6 w-80">
             <p class="text-center">
-                Thank you, your email was verified. Enjoy using wanderer!
+                Thank you, your email was verified. Enjoy using hiiko!
             </p>
         </div>
         <a class="btn-primary mt-4" href="/">{$_("home")}</a>

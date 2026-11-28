@@ -1,23 +1,29 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/components/trail/missing_coverage_sheet.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/download_notification_provider.dart';
-import 'package:wanderer/provider/glyph_sprite_cache_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/region/region_provider.dart';
-import 'package:wanderer/provider/region/tile_repository_provider.dart';
-import 'package:wanderer/provider/router_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/provider/trail/trail_download_provider.dart';
-import 'package:wanderer/provider/trail/trail_library_provider.dart';
-import 'package:wanderer/store/current_account.dart';
-import 'package:wanderer/util/region/coverage.dart';
+import 'package:hiiko/components/trail/missing_coverage_sheet.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/download_notification_provider.dart';
+import 'package:hiiko/provider/glyph_sprite_cache_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/provider/region/region_provider.dart';
+import 'package:hiiko/provider/region/tile_repository_provider.dart';
+import 'package:hiiko/provider/router_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/provider/trail/trail_download_provider.dart';
+import 'package:hiiko/provider/trail/trail_library_provider.dart';
+import 'package:hiiko/store/current_account.dart';
+import 'package:hiiko/util/region/coverage.dart';
 
 part 'trail_download_state_provider.g.dart';
+
+/// Maximum vector archive size (150 MB) eligible for automatic silent download
+/// when starting navigation on an un-downloaded trail (DD-2-6).
+const int kMaxSilentRegionVectorBytes = 150 * 1024 * 1024;
 
 /// Trail ids currently being downloaded, shared across every download entry
 /// point (detail screen button, dropdown menu item) so starting a download
@@ -29,7 +35,24 @@ class DownloadingTrailIds extends _$DownloadingTrailIds {
   @override
   Set<String> build() => {};
 
-  Future<void> download(Trail trail) async {
+  AppLocalizations _resolveL10n() {
+    final ctx = navigatorKey.currentContext;
+    if (ctx != null) {
+      final fromCtx = AppLocalizations.of(ctx);
+      if (fromCtx != null) return fromCtx;
+    }
+    return lookupAppLocalizations(const Locale('ro'));
+  }
+
+  String? _resolveSavedByUserId() {
+    try {
+      return currentAccountId(ref.read(objectBoxProvider));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> download(Trail trail, {bool silent = false}) async {
     if (state.contains(trail.id)) return;
     state = {...state, trail.id};
 
@@ -49,6 +72,7 @@ class DownloadingTrailIds extends _$DownloadingTrailIds {
     var trailSucceeded = false;
 
     try {
+      final l10n = _resolveL10n();
       // Coverage guard: a local-only, synchronous check
       // against the region catalog snapshot, run BEFORE any download starts.
       // Read the already-persisted local snapshot only -- never trigger
@@ -67,34 +91,64 @@ class DownloadingTrailIds extends _$DownloadingTrailIds {
       MissingCoverageSelection? selection;
 
       if (usable.isEmpty) {
-        // The trail's bbox falls inside no usable catalog region at all
-        // -- a genuine no-region gap. Non-blocking warning; the download still
-        // proceeds below, unchanged, no sheet.
-        ref
-            .read(toastProvider.notifier)
-            .add(
-              ToastMessage(
-                type: ToastType.info,
-                icon: FontAwesomeIcons.triangleExclamation,
-                text: "Part of this trail isn't covered by any offered region.",
-              ),
-            );
-      } else if (missing.isNotEmpty) {
-        // One or more overlapping regions aren't downloaded/updateAvailable --
-        // surface the missing-coverage sheet.
-        final ctx = navigatorKey.currentContext;
-        if (ctx != null) {
-          selection = await showMissingCoverageSheet(ctx, trail, missing);
-          if (selection == null) {
-            // Dismissed (swipe/tap-outside) -- abort the whole download.
-            // Nothing starts at all, matching the architecture
-            // diagram's "dismiss -> download() ABORTS". The outer `finally`
-            // below clears trail.id from state.
-            return;
-          }
+        if (!silent) {
+          // The trail's bbox falls inside no usable catalog region at all
+          // -- a genuine no-region gap. Non-blocking warning; the download still
+          // proceeds below, unchanged, no sheet.
+          ref
+              .read(toastProvider.notifier)
+              .add(
+                ToastMessage(
+                  type: ToastType.info,
+                  icon: FontAwesomeIcons.triangleExclamation,
+                  text: l10n.trail_download_partial_coverage,
+                ),
+              );
         }
-        // ctx == null: never strand the user -- fall through to a trail-only
-        // download exactly as the fully-covered path below.
+      } else if (missing.isNotEmpty) {
+        if (silent) {
+          final allSmallEnough = missing.every(
+            (r) =>
+                r.vectorSize != null &&
+                r.vectorSize! <= kMaxSilentRegionVectorBytes,
+          );
+          if (allSmallEnough) {
+            selection = MissingCoverageSelection(
+              vectorRegions: missing,
+              demRegions: const <RegionEntity>[],
+            );
+          } else {
+            selection = const MissingCoverageSelection(
+              vectorRegions: <RegionEntity>[],
+              demRegions: <RegionEntity>[],
+            );
+            ref
+                .read(toastProvider.notifier)
+                .add(
+                  ToastMessage(
+                    type: ToastType.info,
+                    icon: FontAwesomeIcons.triangleExclamation,
+                    text: l10n.offline_map_missing,
+                  ),
+                );
+          }
+        } else {
+          // One or more overlapping regions aren't downloaded/updateAvailable --
+          // surface the missing-coverage sheet.
+          final ctx = navigatorKey.currentContext;
+          if (ctx != null) {
+            selection = await showMissingCoverageSheet(ctx, trail, missing);
+            if (selection == null) {
+              // Dismissed (swipe/tap-outside) -- abort the whole download.
+              // Nothing starts at all, matching the architecture
+              // diagram's "dismiss -> download() ABORTS". The outer `finally`
+              // below clears trail.id from state.
+              return;
+            }
+          }
+          // ctx == null: never strand the user -- fall through to a trail-only
+          // download exactly as the fully-covered path below.
+        }
       }
       // else: overlapping.isNotEmpty && missing.isEmpty -- fully covered:
       // fall straight through to the existing download body below,
@@ -111,13 +165,15 @@ class DownloadingTrailIds extends _$DownloadingTrailIds {
       // no-op if the map was already opened first.
       glyphCacheWarm = ref.read(glyphSpriteCacheProvider.future);
 
-      toastNotifier.add(
-        ToastMessage(
-          type: ToastType.info,
-          icon: FontAwesomeIcons.download,
-          text: 'Downloading ${trail.name}...',
-        ),
-      );
+      if (!silent) {
+        toastNotifier.add(
+          ToastMessage(
+            type: ToastType.info,
+            icon: FontAwesomeIcons.download,
+            text: l10n.trail_download_starting(trail.name),
+          ),
+        );
+      }
 
       // Start every checked region package alongside the trail, all
       // fire-and-forget -- never awaited before the trail download starts.
@@ -137,28 +193,13 @@ class DownloadingTrailIds extends _$DownloadingTrailIds {
       final itemCount = 1 + vectorRegions.length + demRegions.length;
 
       // Per-package monotonic completion latches.
-      // tileRepositoryStatusProvider's vectorProgress/demProgress fields are
-      // an EPHEMERAL "currently downloading" signal that
-      // tile_repository_provider.dart deliberately clears back to null the
-      // instant a package finishes (its documented per-region Settings/
-      // Regions "downloading" signal -- untouched, NOT modified here). A raw
-      // `?? 0.0` read of that field cannot distinguish "not started" from
-      // "just finished" -- both read null -- so a finished package's
-      // contribution would snap from 1.0 back to 0.0 the moment it
-      // completes. These latch maps fix that: live progress only ever RAISES
-      // a package's latched contribution (see updateAggregate below), and
-      // each package's own future forces its latch to a full 1.0 on
-      // completion (see the whenComplete callbacks below), so the
-      // contribution can never move backwards once set. Two separate maps
-      // (never one keyed solely by region.path) so a region checked for BOTH
-      // Vector and DEM doesn't collide on a single key. Keyed by `path`, which
-      // is also how `tileRepositoryStatusProvider` keys its state.
       final vectorLatched = {
         for (final region in vectorRegions) region.path: 0.0,
       };
       final demLatched = {for (final region in demRegions) region.path: 0.0};
 
       void updateAggregate() {
+        if (silent) return;
         final packageStates = ref.read(tileRepositoryStatusProvider);
         var sum = lastTrailFraction;
         for (final region in vectorRegions) {
@@ -176,11 +217,12 @@ class DownloadingTrailIds extends _$DownloadingTrailIds {
           sum += demLatched[region.path]!;
         }
         final combined = (sum / itemCount).clamp(0.0, 1.0);
+        final percent = (combined * 100).round();
         notificationService
             .showAggregateProgress(
-              'Downloading offline content',
-              'Downloading… ${(combined * 100).round()}% · $itemCount items',
-              (combined * 100).round(),
+              l10n.trail_download_aggregate_title,
+              l10n.trail_download_aggregate_body(percent, itemCount),
+              percent,
               100,
             )
             .catchError((_) {});
@@ -207,21 +249,19 @@ class DownloadingTrailIds extends _$DownloadingTrailIds {
               }),
       ]);
 
-      // `Ref.listenManual` (WidgetRef-only) isn't available on a Notifier's
-      // plain `Ref`; `ref.container.listen` is the equivalent manually-closed
-      // subscription API for provider/notifier code (same underlying
-      // ProviderContainer.listen that WidgetRef.listenManual wraps).
-      aggregateSub = hasSelectedPackages
+      aggregateSub = (hasSelectedPackages && !silent)
           ? ref.container.listen(
               tileRepositoryStatusProvider,
               (_, _) => updateAggregate(),
             )
           : null;
 
-      if (hasSelectedPackages) {
-        updateAggregate();
-      } else {
-        await notificationService.showProgress(trail.name, 0, 0);
+      if (!silent) {
+        if (hasSelectedPackages) {
+          updateAggregate();
+        } else {
+          await notificationService.showProgress(trail.name, 0, 0);
+        }
       }
 
       try {
@@ -229,9 +269,12 @@ class DownloadingTrailIds extends _$DownloadingTrailIds {
           trail,
           subcategories: ref.read(subcategoryProvider),
           // Claims this trail for the downloading account -- what scopes the
-          // offline library without deleting anything on logout.
-          savedByUserId: currentAccountId(ref.read(objectBoxProvider)),
+          // offline library without deleting anything on logout. When guest
+          // (`null`), caches the trail row + Valhalla route without leaking
+          // into any signed-in account's `savedByUserIds`.
+          savedByUserId: _resolveSavedByUserId(),
           onProgress: (done, total) {
+            if (silent) return;
             if (hasSelectedPackages) {
               lastTrailFraction = total > 0 ? (done / total).clamp(0, 1) : 0;
               updateAggregate();
@@ -242,91 +285,55 @@ class DownloadingTrailIds extends _$DownloadingTrailIds {
             }
           },
         );
-        // The trail's own contribution is driven to a
-        // full 1.0 the instant downloadTrail() resolves -- guarantees its
-        // term reaches full in the aggregate even if the final onProgress
-        // tick never fired (e.g. the download ended in the generating
-        // phase) -- and trailSucceeded records that the trail side is done,
-        // consumed by the deferred aggregate-success call after the region
-        // futures below settle.
         lastTrailFraction = 1.0;
         trailSucceeded = true;
-        // Only fire the immediate id-42 success on
-        // the trail-only path (no packages selected). When packages ARE
-        // selected, the id-42 notification must keep advancing until they
-        // settle too -- see the deferred success call below, after
-        // aggregateSub?.close().
-        if (regionFutures.isEmpty) {
+        if (!silent && regionFutures.isEmpty) {
           await notificationService.showSuccess(trail.name);
         }
         ref.invalidate(trailLibraryProvider);
-        toastNotifier.add(
-          ToastMessage(
-            type: ToastType.success,
-            icon: FontAwesomeIcons.circleCheck,
-            text: 'Trail saved for offline use',
-          ),
-        );
+        if (!silent) {
+          toastNotifier.add(
+            ToastMessage(
+              type: ToastType.success,
+              icon: FontAwesomeIcons.circleCheck,
+              text: l10n.trail_download_saved,
+            ),
+          );
+        }
       } catch (e) {
-        await notificationService.showError(trail.name);
-        toastNotifier.add(
-          ToastMessage(
-            type: ToastType.error,
-            icon: FontAwesomeIcons.xmark,
-            text: 'Error saving trail',
-          ),
-        );
+        if (!silent) {
+          await notificationService.showError(trail.name);
+          toastNotifier.add(
+            ToastMessage(
+              type: ToastType.error,
+              icon: FontAwesomeIcons.xmark,
+              text: l10n.trail_download_error,
+            ),
+          );
+        }
       }
     } finally {
-      // The single, sole cleanup of trail.id -- always runs, whether
-      // the method above completed normally, dismissed via the missing-
-      // coverage sheet, or threw anywhere in between. The download button is
-      // never permanently stranded/disabled. Unlock timing is unchanged: this
-      // still fires the instant the trail download settles, NOT delayed until
-      // the region packages below finish.
       state = {...state}..remove(trail.id);
     }
 
-    // Best-effort: a region package failure must never fail or error the
-    // trail download's own success/error path -- it surfaces through the
-    // region engine's own Settings/Regions status instead.
     if (regionFutures.isNotEmpty) {
       try {
         await Future.wait(regionFutures);
       } catch (_) {
         // Isolated from the trail download above; nothing to do here.
       } finally {
-        // Once the guard's own region packages settle (success
-        // or failure), invalidate regionListNotifierProvider so a still-alive
-        // RegionListNotifier (e.g. Settings/Offline Regions mounted) re-reads
-        // the now-current status from ObjectBox instead of a stale cached
-        // ToOne.target -- mirrors settings_offline_regions_screen.dart's
-        // _save/_onCancelVector pattern. Only fires when a region mutation
-        // actually happened (inside the isNotEmpty guard).
         ref.invalidate(regionListNotifierProvider);
       }
     }
     aggregateSub?.close();
 
-    // The deferred id-42 success. By the time
-    // Future.wait(regionFutures) above has returned, every selected
-    // package's whenComplete has already latched its contribution to 1.0
-    // above, so the final updateAggregate() call shows 100% -- only THEN
-    // does this call replace it with the success state, instead of firing
-    // the instant the trail alone resolved. Only fires when packages were
-    // selected AND the trail side actually succeeded (trailSucceeded) --
-    // matches the trail-only-path guard above, so a failed trail download
-    // never gets a false success notification here.
-    if (regionFutures.isNotEmpty && trailSucceeded) {
+    if (!silent && regionFutures.isNotEmpty && trailSucceeded) {
       await ref
           .read(downloadNotificationServiceProvider)
           .showSuccess(trail.name)
           .catchError((_) {});
     }
 
-    // Await the shared cache warm separately: its failure is isolated from
-    // the trail download's success/failure above so a glyph/sprite miss
-    // never surfaces as a trail-download error.
     try {
       await glyphCacheWarm;
     } catch (_) {

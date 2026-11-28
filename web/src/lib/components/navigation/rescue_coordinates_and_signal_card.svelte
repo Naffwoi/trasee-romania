@@ -10,6 +10,10 @@
     } from "#lib/emergency/gsm_viewshed.ts";
     import type { DemTileGrid } from "#lib/navigation/dem_tile_grid.ts";
     import { onMount } from "svelte";
+    import GsmSignalResult from "./gsm_signal_result.svelte";
+
+    /** Without a loaded DEM we must NOT fake flat terrain (that would report false line-of-sight). */
+    const NO_TERRAIN_DEM: Pick<DemTileGrid, "sampleElevation"> = { sampleElevation: () => null };
 
     interface Props {
         lat: number | null;
@@ -86,7 +90,7 @@
     function handleRunSignalScan() {
         signalOpen = !signalOpen;
         if (!signalOpen || !hasValidCoords || lat === null || lon === null || !spatialIndex) return;
-        const fallbackDem = demGrid ?? { sampleElevation: () => ele ?? 1200 };
+        const fallbackDem = demGrid ?? NO_TERRAIN_DEM;
         const rec = findBestGsm112SignalSpot({
             lat,
             lon,
@@ -115,7 +119,7 @@
                 type="button"
                 data-testid="rescue-copy-coords-btn"
                 onclick={handleCopyCard}
-                class="px-2 py-0.5 rounded-full bg-[#242734] text-white text-[10.5px] font-bold cursor-pointer"
+                class="px-2 py-0.5 rounded-full bg-ink text-white text-[10.5px] font-bold cursor-pointer"
             >
                 {copied ? "✓ Copiat" : "Copiază tot"}
             </button>
@@ -165,7 +169,7 @@
             type="button"
             data-testid="sos-gsm-viewshed-btn"
             onclick={handleRunSignalScan}
-            class="mt-2 w-full py-1.5 px-2.5 rounded-xl bg-[#242734]/10 dark:bg-white/10 hover:bg-[#242734]/15 text-content font-bold text-[11px] flex items-center justify-between cursor-pointer"
+            class="mt-2 w-full py-1.5 px-2.5 rounded-xl bg-ink/10 dark:bg-white/10 hover:bg-ink/15 text-content font-bold text-[11px] flex items-center justify-between cursor-pointer"
         >
             <span>📡 Unde prind semnal 112? (Analiză relief)</span>
             <i
@@ -175,15 +179,7 @@
         </button>
 
         {#if signalOpen && signalResult}
-            <div
-                data-testid="sos-gsm-viewshed-result"
-                class="mt-1.5 rounded-xl bg-menu-background/95 border border-input-border/60 p-2 text-[11px] leading-snug"
-            >
-                <p class="font-semibold text-content">{signalResult.instructionRo}</p>
-                <p class="mt-0.5 text-[10px] text-content/55">
-                    Estimare geometrică DEM (4/3 R_Earth); pădurea deasă sau vremea pot atenua semnalul.
-                </p>
-            </div>
+            <GsmSignalResult result={signalResult} />
         {/if}
     </div>
 {/if}

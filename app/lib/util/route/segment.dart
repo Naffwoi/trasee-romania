@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/models/route_anchor.dart';
+import 'package:hiiko/models/route_anchor.dart';
+import 'package:hiiko/util/geo/geo_math.dart' show projectPointOnSegment;
 
 /// A stable, index-independent identity for a [RouteSegment], derived from
 /// its bounding anchor ids rather than array position — indices drift under
@@ -15,8 +15,9 @@ String segmentKey(String beforeAnchorId, String afterAnchorId) =>
 ///
 /// Each feature's `properties` carries [RouteSegment.beforeAnchorId]/
 /// [RouteSegment.afterAnchorId] directly (not an index), so a tap handler
-/// can read them without reconstructing a [segmentKey] string. `state` is
-/// used as the `filter` discriminator by [RouteSegmentLayer]'s paint variants.
+/// can read them without reconstructing a [segmentKey] string. `state`
+/// (`'routed'`, `'straight'`, `'blocked'`, or `'offGrid'`) is used as the
+/// `filter` discriminator by [RouteSegmentLayer]'s paint variants.
 ///
 /// Coordinates use `[lon, lat]` ordering. An empty [segments] list produces
 /// a valid `FeatureCollection` with an empty `features` array.
@@ -47,9 +48,9 @@ String buildSegmentsGeoJson(List<RouteSegment> segments) {
 /// output, decided without encoding anything: same length and, per position,
 /// the same anchor ids, the same state and the very same polyline list.
 ///
-/// The fields the GeoJSON does not carry (durations, elevation profiles and
-/// elevations) are ignored on purpose, so a segment that only gained heights
-/// compares equal to its predecessor. The polyline is compared by identity of
+/// The fields the GeoJSON does not carry (durations, elevation profiles,
+/// elevations, and typed spans) are ignored on purpose, so a segment that
+/// only gained heights or surface metadata compares equal to its predecessor. The polyline is compared by identity of
 /// the underlying list (the freezed view's `==`), O(1) per segment, so `false`
 /// does not prove the GeoJSON differs - only `true` is a guarantee.
 ///
@@ -105,45 +106,54 @@ bool segmentsRenderIdentically(List<RouteSegment> a, List<RouteSegment> b) {
     }
   }
 
+  final firstPolyline = [...points.sublist(0, bestIndex), splitPoint];
+  final secondPolyline = [splitPoint, ...points.sublist(bestIndex)];
+
+  double? firstDuration;
+  double? secondDuration;
+  final totalDuration = segment.durationSeconds;
+  if (totalDuration != null) {
+    final firstLen = _polylineLengthMeters(firstPolyline);
+    final secondLen = _polylineLengthMeters(secondPolyline);
+    final totalLen = firstLen + secondLen;
+    if (totalLen > 0) {
+      firstDuration = totalDuration * (firstLen / totalLen);
+      secondDuration = totalDuration * (secondLen / totalLen);
+    } else {
+      firstDuration = totalDuration * 0.5;
+      secondDuration = totalDuration * 0.5;
+    }
+  }
+
   final first = RouteSegment(
     beforeAnchorId: segment.beforeAnchorId,
     afterAnchorId: newAnchorId,
-    polyline: [...points.sublist(0, bestIndex), splitPoint],
+    polyline: firstPolyline,
     state: segment.state,
+    durationSeconds: firstDuration,
   );
   final second = RouteSegment(
     beforeAnchorId: newAnchorId,
     afterAnchorId: segment.afterAnchorId,
-    polyline: [splitPoint, ...points.sublist(bestIndex)],
+    polyline: secondPolyline,
     state: segment.state,
+    durationSeconds: secondDuration,
   );
   return (first, second);
+}
+
+double _polylineLengthMeters(List<Geographic> points) {
+  var total = 0.0;
+  for (var i = 0; i < points.length - 1; i++) {
+    total += SphericalGreatCircle(points[i]).distanceTo(points[i + 1]);
+  }
+  return total;
 }
 
 /// The closest point to [p] on the straight line between [a] and [b],
 /// approximated via a local planar (equirectangular) projection — adequate
 /// for the short, single-segment distances involved here.
 Geographic _closestPointOnSegment(Geographic a, Geographic b, Geographic p) {
-  const metersPerDegree = 111320.0;
-  final midLatRad = ((a.lat + b.lat) / 2.0) * math.pi / 180.0;
-  final cosMidLat = math.cos(midLatRad);
-
-  final abX = (b.lon - a.lon) * metersPerDegree * cosMidLat;
-  final abY = (b.lat - a.lat) * metersPerDegree;
-  final apX = (p.lon - a.lon) * metersPerDegree * cosMidLat;
-  final apY = (p.lat - a.lat) * metersPerDegree;
-
-  final segLenSq = abX * abX + abY * abY;
-  double t;
-  if (segLenSq <= 0.0) {
-    t = 0.0;
-  } else {
-    t = (apX * abX + apY * abY) / segLenSq;
-    t = t.clamp(0.0, 1.0);
-  }
-
-  return Geographic(
-    lat: a.lat + t * (b.lat - a.lat),
-    lon: a.lon + t * (b.lon - a.lon),
-  );
+  final proj = projectPointOnSegment(p.lat, p.lon, a.lat, a.lon, b.lat, b.lon);
+  return Geographic(lat: proj.lat, lon: proj.lon);
 }

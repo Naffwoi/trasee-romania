@@ -4,7 +4,7 @@ import 'dart:ui' show Offset, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart' show Geographic;
-import 'package:wanderer/util/map/batched_projection.dart';
+import 'package:hiiko/util/map/batched_projection.dart';
 
 /// A stand-in for the platform's `toScreenLocation`: Web-Mercator onto a
 /// screen, with the camera's centre/zoom/bearing, optional perspective

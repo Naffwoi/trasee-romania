@@ -6,10 +6,23 @@ on:
     paths:
       - '.github/**'
       - 'web/**'
+      - 'db/**'
+      - 'contracts/**'
+      - 'fixtures/gpx-corpus/**'
   pull_request:
     paths:
       - '.github/**'
       - 'web/**'
+      - 'db/**'
+      - 'contracts/**'
+      - 'fixtures/gpx-corpus/**'
+
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -40,7 +53,8 @@ jobs:
               .env.example > .env
           docker compose up -d --wait --wait-timeout 840
 
-      - run: make web-install
+      - run: npm --prefix web ci
+      - run: make check-file-length
       - run: make web-playwright-install
       - run: make web-check
       - run: make web-test

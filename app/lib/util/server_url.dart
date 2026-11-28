@@ -1,14 +1,12 @@
-/// URL handling for the one address the whole app hangs off: the Wanderer
-/// instance a user signs in to.
+/// URL handling for the backend server address (`trasee.skillfy.ro`).
 library;
 
-/// Normalises a user-entered instance address into something usable as an API
-/// base URL, or null when it cannot be made into one.
+/// Normalises a server address into something usable as an API base URL, or
+/// null when it cannot be made into one.
 ///
-/// - A missing scheme is filled in with `https://` — the picker's own hint
-///   ("e.g. wanderer.to") invites a bare host, and Dio's `baseUrl` setter
-///   THROWS on a hostless value, which is what used to leave the picker sitting
-///   there doing nothing instead of popping.
+/// - A missing scheme is filled in with `https://` (e.g. `trasee.skillfy.ro`
+///   becomes `https://trasee.skillfy.ro`), since Dio's `baseUrl` setter throws
+///   on a hostless value.
 /// - Trailing slashes are stripped so `"$serverUrl/api/v1"` never doubles up.
 /// - A port and a path prefix are preserved: both are part of the address of a
 ///   self-hosted instance.

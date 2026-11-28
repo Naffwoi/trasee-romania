@@ -1,8 +1,8 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:wanderer/models/list_summary.dart';
-import 'package:wanderer/models/record.dart';
-import 'package:wanderer/models/trail_summary.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
+import 'package:hiiko/models/list_summary.dart';
+import 'package:hiiko/models/record.dart';
+import 'package:hiiko/models/trail_summary.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
 
 part 'global_search_models.freezed.dart';
 part 'global_search_models.g.dart';
@@ -57,7 +57,13 @@ abstract class TrailSearchResult
     @JsonKey(name: 'rail_station_distance_m')
     @Default(0)
     double railStationDistanceM,
+    @JsonKey(name: 'rail_station_lat') double? railStationLat,
+    @JsonKey(name: 'rail_station_lon') double? railStationLon,
+    @JsonKey(name: '_geoDistance') double? geoDistanceM,
     @JsonKey(name: 'is_water_gorge') @Default(false) bool isWaterGorge,
+    @JsonKey(name: 'is_loop') @Default(false) bool isLoop,
+    @JsonKey(name: 'rating_avg') @Default(0.0) double ratingAvg,
+    @JsonKey(name: 'rating_count') @Default(0) int ratingCount,
   }) = _TrailSearchResult;
 
   const TrailSearchResult._();

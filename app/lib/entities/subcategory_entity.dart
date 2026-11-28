@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/subcategory.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/subcategory.dart';
 
 @Entity()
 class SubcategoryEntity {

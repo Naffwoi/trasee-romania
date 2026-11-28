@@ -12,13 +12,17 @@ db-vet:
 db-test:
 	cd db && go test -timeout 30m ./...
 
+.PHONY: db-test-race
+db-test-race:
+	cd db && go test -race -timeout 20m ./services/live/... ./routes/...
+
 .PHONY: db-build
 db-build:
 	cd db && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o pocketbase_amd64
 
 .PHONY: db-build-docker
 db-build-docker: db-build
-	docker buildx build db/ --no-cache -t flomp/wanderer-db:latest
+	docker buildx build db/ --no-cache -t hiiko-db:latest
 
 ## Web
 
@@ -40,7 +44,7 @@ web-test:
 
 .PHONY: web-build-docker
 web-build-docker:
-	docker buildx build web/ --no-cache -t flomp/wanderer-web:latest
+	docker buildx build web/ --no-cache -t hiiko-web:latest
 
 ## Plugins
 
@@ -65,9 +69,9 @@ plugins-sdk-api:
 
 .PHONY: plugins-build
 plugins-build:
-	cd plugins/hammerhead && XDG_CACHE_HOME=$${XDG_CACHE_HOME:-/tmp/wanderer-tinygo-cache} make build
-	cd plugins/komoot && XDG_CACHE_HOME=$${XDG_CACHE_HOME:-/tmp/wanderer-tinygo-cache} make build
-	cd plugins/strava && XDG_CACHE_HOME=$${XDG_CACHE_HOME:-/tmp/wanderer-tinygo-cache} make build
+	cd plugins/hammerhead && XDG_CACHE_HOME=$${XDG_CACHE_HOME:-/tmp/hiiko-tinygo-cache} make build
+	cd plugins/komoot && XDG_CACHE_HOME=$${XDG_CACHE_HOME:-/tmp/hiiko-tinygo-cache} make build
+	cd plugins/strava && XDG_CACHE_HOME=$${XDG_CACHE_HOME:-/tmp/hiiko-tinygo-cache} make build
 
 .PHONY: plugins-install-local
 plugins-install-local: plugins-build
@@ -81,7 +85,29 @@ plugins-install-local: plugins-build
 plugins-package: plugins-build
 	rm -rf plugin_dist
 	mkdir -p plugin_dist
-	tar -C plugins/hammerhead/dist -czf plugin_dist/wanderer-plugin-hammerhead.tar.gz hammerhead
-	tar -C plugins/komoot/dist -czf plugin_dist/wanderer-plugin-komoot.tar.gz komoot
-	tar -C plugins/strava/dist -czf plugin_dist/wanderer-plugin-strava.tar.gz strava
+	tar -C plugins/hammerhead/dist -czf plugin_dist/hiiko-plugin-hammerhead.tar.gz hammerhead
+	tar -C plugins/komoot/dist -czf plugin_dist/hiiko-plugin-komoot.tar.gz komoot
+	tar -C plugins/strava/dist -czf plugin_dist/hiiko-plugin-strava.tar.gz strava
 	cd plugin_dist && sha256sum *.tar.gz > SHA256SUMS
+
+## App
+
+.PHONY: app-test
+app-test:
+	cd app && flutter test
+
+## Scripts
+
+.PHONY: scripts-test
+scripts-test:
+	PYTHONPATH=scripts python3 -m unittest discover -s scripts -p 'test_*.py'
+
+## Repo checks
+
+.PHONY: check-file-length
+check-file-length:
+	./scripts/check_file_length.sh
+
+.PHONY: check
+check: check-file-length db-vet web-check scripts-test
+	cd app && flutter analyze --no-fatal-infos

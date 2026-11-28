@@ -14,7 +14,7 @@ let serverUrl: string;
 
 test.beforeAll(async () => {
     const root = fileURLToPath(new URL('../../../../', import.meta.url));
-    cacheDir = await mkdtemp(join(tmpdir(), 'wanderer-gpx-playwright-'));
+    cacheDir = await mkdtemp(join(tmpdir(), 'hiiko-gpx-playwright-'));
     server = await createServer({
         configFile: false,
         root,

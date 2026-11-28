@@ -1,9 +1,9 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/trail/trail_filter_provider.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/trail/trail_filter_provider.dart';
 
 part 'trail_search_provider.freezed.dart';
 part 'trail_search_provider.g.dart';
@@ -59,7 +59,7 @@ class TrailSearchNotifier extends _$TrailSearchNotifier {
       data: {
         'q': filter.q,
         'options': {
-          'filter': filter.toFilterText(actor: user?.actorId ?? ""),
+          'filter': filter.toFilterText(actor: user?.actorId),
           'sort': ["${filter.sort.name}:${filter.sortOrder.name}"],
           'hitsPerPage': perPage,
           'page': page,

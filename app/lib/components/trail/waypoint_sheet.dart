@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/components/trail/photo_collage.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/util/format.dart';
+import 'package:hiiko/components/trail/photo_collage.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/util/app_config.dart';
+import 'package:hiiko/util/format.dart';
 
 class WaypointSheet extends ConsumerWidget {
   final Waypoint waypoint;
@@ -38,17 +39,12 @@ class WaypointSheet extends ConsumerWidget {
     // local ones succeed -- showing placeholders for photos that are in fact
     // available on-device. This also sidesteps `user!` below when `user` is
     // null but local copies already make the collage worth showing.
-    final currentUser = user;
-    final webPhotos = waypoint.localPhotos.isNotEmpty || currentUser == null
+    final webPhotos = waypoint.localPhotos.isNotEmpty
         ? const <String>[]
         : waypoint.photos
               .map(
                 (p) =>
-                    waypoint.getFileUrl(
-                      currentUser.serverUrl,
-                      p,
-                      thumb: '200x0',
-                    ) ??
+                    waypoint.getFileUrl(kDefaultServerUrl, p, thumb: '200x0') ??
                     '',
               )
               .toList();
@@ -86,7 +82,7 @@ class WaypointSheet extends ConsumerWidget {
                 Stack(
                   children: [
                     if (waypoint.localPhotos.isNotEmpty ||
-                        waypoint.photos.isNotEmpty && user != null)
+                        waypoint.photos.isNotEmpty)
                       ClipRRect(
                         borderRadius: const BorderRadius.vertical(
                           top: Radius.circular(16),

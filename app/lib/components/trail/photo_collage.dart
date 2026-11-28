@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:wanderer/components/base/wanderer_photo.dart';
-import 'package:wanderer/routes/photo_gallery_screen.dart';
+import 'package:hiiko/components/base/hiiko_photo.dart';
+import 'package:hiiko/models/photo_credit.dart';
+import 'package:hiiko/routes/photo_gallery_screen.dart';
 
 class PhotoCollage extends StatelessWidget {
   final List<String> webPhotos;
@@ -187,13 +188,17 @@ class PhotoCollage extends StatelessWidget {
 class PhotoSource {
   final String? url;
   final String? localFile;
+  final PhotoCredit? credit;
+  final String? dateLabel;
 
-  const PhotoSource.network(this.url) : localFile = null;
-  const PhotoSource.local(this.localFile) : url = null;
+  const PhotoSource.network(this.url, {this.credit, this.dateLabel})
+    : localFile = null;
+  const PhotoSource.local(this.localFile, {this.credit, this.dateLabel})
+    : url = null;
 
   Widget buildImage({required BoxFit fit}) {
     if (url != null) {
-      return WandererPhoto.network(
+      return HiikoPhoto.network(
         url!,
         fit: fit,
         loadingBuilder: (context, child, progress) {
@@ -212,7 +217,7 @@ class PhotoSource {
       );
     }
     if (localFile != null) {
-      return WandererPhoto.file(
+      return HiikoPhoto.file(
         localFile!,
         fit: fit,
         errorBuilder: (_) => const _BrokenImagePlaceholder(),
@@ -229,7 +234,7 @@ class _BrokenImagePlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     return SvgPicture.asset(
       "assets/svgs/empty_state_trail_${Brightness.light.name}.svg",
-      semanticsLabel: 'wanderer logo',
+      semanticsLabel: 'hiiko',
       height: 80,
     );
   }

@@ -34,7 +34,7 @@ final class TrailSearchNotifierProvider
 }
 
 String _$trailSearchNotifierHash() =>
-    r'54d6e606896eedfb4c2599ef6fdf59aef1e46f8a';
+    r'abdc223ca0da6e1d016d552f2efc4e2d12fdf5b5';
 
 abstract class _$TrailSearchNotifier extends $AsyncNotifier<TrailSearchState> {
   FutureOr<TrailSearchState> build();

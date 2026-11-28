@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/entities/waypoint_entity.dart';
-import 'package:wanderer/models/tag.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/util/local/id.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/entities/waypoint_entity.dart';
+import 'package:hiiko/models/tag.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/util/local/id.dart';
 
 void main() {
   group('TrailEntity movingDuration round-trip', () {
@@ -424,6 +424,34 @@ void main() {
 
       expect(row.originalGpxData, isNull);
       expect(row.expand?.gpxData, isNull);
+    });
+  });
+
+  group('pendingServerId nullable field (P1)', () {
+    test('defaults to null on TrailEntity and WaypointEntity and can be set', () {
+      final trail = TrailEntity(
+        id: mintLocalId(),
+        name: 'Pending Trail',
+        created: DateTime(2026),
+        updated: DateTime(2026),
+      );
+      final wp = WaypointEntity(
+        id: mintLocalId(),
+        lat: 45.0,
+        lon: 25.0,
+        author: 'actor1',
+        created: DateTime(2026),
+        updated: DateTime(2026),
+      );
+
+      expect(trail.pendingServerId, isNull);
+      expect(wp.pendingServerId, isNull);
+
+      trail.pendingServerId = 'abc123def456789';
+      wp.pendingServerId = 'xyz987uvw654321';
+
+      expect(trail.pendingServerId, 'abc123def456789');
+      expect(wp.pendingServerId, 'xyz987uvw654321');
     });
   });
 }

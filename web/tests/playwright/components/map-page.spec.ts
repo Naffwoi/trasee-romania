@@ -22,7 +22,7 @@ for (const dev of [true, false]) {
 
         test('uses the map title and accepts a handed-over filter without shared filter storage', async ({ page }) => {
             await mountMapPageFixture(page, bundle, { state: { mapSearchFilter: { q: 'ridge', category: ['hiking'], sort: 'name', sortOrder: '-' } } });
-            await expect(page).toHaveTitle('map | wanderer');
+            await expect(page).toHaveTitle('map | hiiko');
             expect((await requests(page))[0].filter).toMatchObject({ q: 'ridge', category: ['hiking'], sort: 'name', sortOrder: '-' });
             const saved = await page.evaluate(() => (window as any).fixture.capture());
             expect(saved.filter.q).toBe('ridge');

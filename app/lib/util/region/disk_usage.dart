@@ -17,8 +17,8 @@ library;
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/util/region/file_path.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/util/region/file_path.dart';
 
 /// Sums the real on-disk bytes for [region]'s vector and DEM archives under
 /// [root] -- final file bytes if present, else `.part` partial bytes if

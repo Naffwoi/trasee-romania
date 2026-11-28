@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:tracelet/tracelet.dart' as tl;
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
 
 /// Offers to upgrade a `whileInUse` grant to background ("Allow all the time")
 /// before a tracking session starts.

@@ -3,7 +3,7 @@
   "id": "hammerhead",
   "type": "trails",
   "name": "Hammerhead",
-  "description": "Imports Hammerhead routes and activities, and can send wanderer routes to Hammerhead.",
+  "description": "Imports Hammerhead routes and activities, and can send hiiko routes to Hammerhead.",
   "version": "0.1.2",
   "runtime": {
     "type": "wasm",
@@ -113,15 +113,15 @@
   },
   "metadata": {
     "descriptions": {
-      "de": "Importiert Hammerhead-Routen und Aktivitäten und kann wanderer-Routen an Hammerhead senden.",
-      "en": "Imports Hammerhead routes and activities, and can send wanderer routes to Hammerhead.",
-      "no": "Synkroniserer Hammerhead-turene dine med Wanderer med jevne mellomrom.",
-      "ro": "Importă rute și activități din Hammerhead și poate trimite rute wanderer către Hammerhead."
+      "de": "Importiert Hammerhead-Routen und Aktivitäten und kann hiiko-Routen an Hammerhead senden.",
+      "en": "Imports Hammerhead routes and activities, and can send hiiko routes to Hammerhead.",
+      "no": "Synkroniserer Hammerhead-turene dine med hiiko med jevne mellomrom.",
+      "ro": "Importă rute și activități din Hammerhead și poate trimite rute hiiko către Hammerhead."
     },
     "information": {
-      "de": "Dieses Plugin verbindet wanderer mit deinem Hammerhead-Konto. Es importiert geplante Routen und abgeschlossene Aktivitäten und kann in wanderer erstellte Routen an Hammerhead senden. Neue und aktualisierte Inhalte werden bei den regelmäßig ausgeführten Synchronisierungsläufen importiert. Ein Startdatum begrenzt die Importmenge und reduziert das Risiko, dass Hammerhead den Zugriff wegen zu vieler API-Anfragen vorübergehend einschränkt.",
-      "en": "This plugin connects wanderer with your Hammerhead account. It imports planned routes and completed activities, and can send routes created in wanderer to Hammerhead. New and updated content is imported during the regularly scheduled synchronization runs. A start date limits the import volume and reduces the risk of Hammerhead temporarily restricting access because of too many API requests.",
-      "ro": "Acest plugin conectează wanderer la contul tău Hammerhead. Importă rutele și activitățile salvate și îți permite să trimiți trasee din wanderer direct către Hammerhead. Poți seta o dată de început pentru a sincroniza doar activitățile recente."
+      "de": "Dieses Plugin verbindet hiiko mit deinem Hammerhead-Konto. Es importiert geplante Routen und abgeschlossene Aktivitäten und kann in hiiko erstellte Routen an Hammerhead senden. Neue und aktualisierte Inhalte werden bei den regelmäßig ausgeführten Synchronisierungsläufen importiert. Ein Startdatum begrenzt die Importmenge und reduziert das Risiko, dass Hammerhead den Zugriff wegen zu vieler API-Anfragen vorübergehend einschränkt.",
+      "en": "This plugin connects hiiko with your Hammerhead account. It imports planned routes and completed activities, and can send routes created in hiiko to Hammerhead. New and updated content is imported during the regularly scheduled synchronization runs. A start date limits the import volume and reduces the risk of Hammerhead temporarily restricting access because of too many API requests.",
+      "ro": "Acest plugin conectează hiiko la contul tău Hammerhead. Importă rutele și activitățile salvate și îți permite să trimiți trasee din hiiko direct către Hammerhead. Poți seta o dată de început pentru a sincroniza doar activitățile recente."
     },
     "homepageUrl": "https://dashboard.hammerhead.io/",
     "icons": {

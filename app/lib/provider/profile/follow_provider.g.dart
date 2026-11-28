@@ -50,7 +50,7 @@ final class FollowNotifierProvider
   }
 }
 
-String _$followNotifierHash() => r'5abed6569f0ad25635ee50889583614f8e4c2303';
+String _$followNotifierHash() => r'a2eea28761122c4c15671a80e1de342939c65f1b';
 
 final class FollowNotifierFamily extends $Family
     with

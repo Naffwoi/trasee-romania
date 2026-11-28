@@ -2,6 +2,7 @@ import { browser } from "$app/env";
 import { PUBLIC_PRIVATE_INSTANCE } from "$app/env/public";
 
 const privateRoutes = [
+  "/consent",
   "/settings",
   "/trail/edit/new",
   "/lists/edit/new",
@@ -17,8 +18,15 @@ const publicRoutes = [
   "/api/v1/auth/oauth",
   "/api/v1/live",
   "/register",
+  "/privacy",
+  "/terms",
+  "/api/v1/legal",
   "/auth",
   "/install",
+  "/comunitate",
+  "/aplicatia",
+  "/siguranta",
+  "/api/v1/community/reels",
   "/.well-known"
 ]
 

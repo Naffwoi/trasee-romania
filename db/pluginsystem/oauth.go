@@ -11,10 +11,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"time"
+
+	"pocketbase/util"
 
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -71,7 +72,7 @@ func ValidateOAuthRedirectURI(raw string) error {
 	if redirectURL.Path != "/settings/plugins/oauth/callback" {
 		return fmt.Errorf("redirect uri path is not allowed")
 	}
-	if origin := strings.TrimRight(os.Getenv("ORIGIN"), "/"); origin != "" {
+	if origin := util.Origin(); origin != "" {
 		originURL, err := url.Parse(origin)
 		if err != nil {
 			return err

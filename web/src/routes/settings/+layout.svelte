@@ -26,10 +26,6 @@
         { text: $_("plugins"), value: "/settings/plugins" },
         { text: $_("similar-trails"), value: "/settings/maintenance/similar-trails" },
         { text: `${$_("import")}/${$_("export")}`, value: "/settings/export" },
-        {
-            text: $_("help"),
-            value: "https://wanderer.to/run/installation/quick",
-        },
     ];
 
     let activeIndex = $derived(
@@ -38,11 +34,7 @@
 
     function handleItemClick(e: Event, item: SelectItem) {
         e.stopPropagation();
-        if (item.value != settingsLinks.at(-1)?.value) {
-            goto(item.value);
-        } else {
-            window.open(item.value, "_blank");
-        }
+        goto(item.value);
     }
 </script>
 

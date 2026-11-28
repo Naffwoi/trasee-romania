@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/entities/downloaded_tile_package_entity.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/models/region_catalog_entry.dart';
-import 'package:wanderer/models/region_status.dart';
+import 'package:hiiko/entities/downloaded_tile_package_entity.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/models/region_catalog_entry.dart';
+import 'package:hiiko/models/region_status.dart';
 
 void main() {
   group('DownloadedTilePackageEntity.dbStatus', () {

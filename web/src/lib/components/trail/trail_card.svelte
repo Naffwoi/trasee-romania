@@ -1,14 +1,9 @@
 <script lang="ts">
-    import emptyStateTrailDark from "#lib/assets/svgs/empty_states/empty_state_trail_dark.svg";
-    import emptyStateTrailLight from "#lib/assets/svgs/empty_states/empty_state_trail_light.svg";
     import type { Trail } from "#lib/models/trail.ts";
     import { theme } from "#lib/stores/theme_store.ts";
     import { currentUser } from "#lib/stores/user_store.ts";
     import { getFileURL, isVideoURL } from "#lib/util/file_util.ts";
-    import {
-        isPlaceholderPhotoName,
-        resolveCuratedCarpathianPhoto,
-    } from "#lib/util/curated_carpathian_photos.ts";
+    import { isPlaceholderPhotoName } from "#lib/util/photo_util.ts";
     import {
         formatDistance,
         formatElevation,
@@ -45,22 +40,18 @@
             : null,
     );
 
-    const curatedPhoto = $derived(
-        isPlaceholderPhotoName(rawThumbName)
-            ? resolveCuratedCarpathianPhoto({
-                  name: trail.name,
-                  location: trail.location,
-                  lat: trail.lat,
-                  lon: trail.lon,
-              })
-            : null,
+    const hasRealPhoto = $derived(
+        !!rawThumbName && !isPlaceholderPhotoName(rawThumbName),
     );
 
     let thumbnail = $derived(
-        rawThumbName && !isPlaceholderPhotoName(rawThumbName)
-            ? getFileURL(trail, rawThumbName, "600x0")
-            : curatedPhoto?.assetPath ??
-              ($theme === "light" ? emptyStateTrailLight : emptyStateTrailDark),
+        hasRealPhoto ? getFileURL(trail, rawThumbName!, "600x0") : null,
+    );
+
+    const logoSrc = $derived(
+        $theme === "light"
+            ? "/svgs/logo_mark_light.svg"
+            : "/svgs/logo_mark_dark.svg",
     );
 
     let trailIsShared = $derived(
@@ -89,7 +80,18 @@
     <div
         class="relative w-full basis-full max-h-48 overflow-hidden rounded-t-2xl"
     >
-        {#if isVideoURL(thumbnail)}
+        {#if !thumbnail}
+            <div
+                class="w-full h-full flex items-center justify-center bg-sage dark:bg-secondary-hover"
+            >
+                <img
+                    class="w-[42%] aspect-square"
+                    id="header-img"
+                    src={logoSrc}
+                    alt=""
+                />
+            </div>
+        {:else if isVideoURL(thumbnail)}
             <!-- svelte-ignore a11y_media_has_caption -->
             <video
                 id="header-img"

@@ -6,11 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"math"
 	"mime"
 	"net/http"
 	"net/url"
-	"os"
 	urlpath "path"
 	"path/filepath"
 	"slices"
@@ -56,7 +54,7 @@ type CategoryMappingValue struct {
 	Subcategory string
 }
 
-// ImportTrail is the boundary between plugin output and wanderer records. It
+// ImportTrail is the boundary between plugin output and hiiko records. It
 // validates the provider identity, deduplicates by trail_external_reference,
 // stores the GPX/photos, maps GPX metrics onto the trail record, and creates the
 // optional related waypoints and summit log.
@@ -71,7 +69,7 @@ func ImportTrail(ctx context.Context, app core.App, item pluginsystem.TrailImpor
 	}
 	// Fail before saving a trail or its deduplication reference if the related
 	// local summit log cannot be given its canonical identity.
-	if opts.CreateSummitLogForCompleted && item.Kind == "completed" && os.Getenv("ORIGIN") == "" {
+	if opts.CreateSummitLogForCompleted && item.Kind == "completed" && util.Origin() == "" {
 		return nil, fmt.Errorf("ORIGIN not set")
 	}
 	difficulty := normalizedDifficulty(item.Difficulty)
@@ -375,31 +373,7 @@ func (index trackDistanceIndex) nearest(point geoPoint) (trackDistance, bool) {
 }
 
 func pointToSegmentProjectionMeters(point geoPoint, start geoPoint, end geoPoint) (float64, float64) {
-	const earthRadius = 6371000.0
-	latRad := point.Lat * math.Pi / 180
-	toXY := func(p geoPoint) (float64, float64) {
-		x := (p.Lon - point.Lon) * math.Pi / 180 * math.Cos(latRad) * earthRadius
-		y := (p.Lat - point.Lat) * math.Pi / 180 * earthRadius
-		return x, y
-	}
-
-	startX, startY := toXY(start)
-	endX, endY := toXY(end)
-	dx := endX - startX
-	dy := endY - startY
-	lengthSquared := dx*dx + dy*dy
-	if lengthSquared == 0 {
-		return math.Hypot(startX, startY), 0
-	}
-	t := -(startX*dx + startY*dy) / lengthSquared
-	if t < 0 {
-		t = 0
-	} else if t > 1 {
-		t = 1
-	}
-	closestX := startX + t*dx
-	closestY := startY + t*dy
-	return math.Hypot(closestX, closestY), t
+	return util.PointToSegmentProjectionMeters(point.Lat, point.Lon, start.Lat, start.Lon, end.Lat, end.Lon)
 }
 
 // applyProviderMetrics lets plugins preserve provider-provided summary metrics
@@ -454,7 +428,7 @@ func floatMetadata(metadata map[string]any, key string) (float64, bool) {
 }
 
 // publicFromPrivacy respects explicit provider privacy when present and falls
-// back to the user's wanderer default when the plugin leaves privacy unset.
+// back to the user's hiiko default when the plugin leaves privacy unset.
 func publicFromPrivacy(privacy *string, defaultPublic bool) bool {
 	if privacy == nil || *privacy == "" {
 		return defaultPublic
@@ -899,7 +873,7 @@ func removeRawQueryParamOrdered(rawQuery string, name string) string {
 // createSummitLog mirrors completed imported trails into summit_logs when the
 // user has enabled that compatibility option.
 func createSummitLog(app core.App, trailID string, actorID string, date time.Time, metrics trailMetrics) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -965,12 +939,6 @@ func CategoryTargetFromProviderMapping(app core.App, providerCategory string, ma
 	}
 
 	return resolveCategoryMappingTarget(app, mappingTarget)
-}
-
-// categoryIDForActivityType maps common provider activity labels to wanderer's
-// built-in categories. Unknown labels intentionally leave the category empty.
-func categoryIDForActivityType(app core.App, activityType string) string {
-	return categoryTargetForActivityType(app, activityType).CategoryID
 }
 
 func categoryTargetForActivityType(app core.App, activityType string) CategoryMappingTarget {

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/emergency/rescue_coordinates.dart';
+import 'package:hiiko/util/emergency/rescue_coordinates.dart';
 
 void main() {
   group('RescueCoordinates (Karney UTM + Plus Codes + SMS 113)', () {

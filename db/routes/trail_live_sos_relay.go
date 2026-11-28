@@ -102,7 +102,10 @@ type relaySosRequest struct {
 	Lon            *float64 `json:"lon"`
 	Ele            *float64 `json:"ele"`
 	PacketEpochSec *float64 `json:"packetEpochSec"`
-	HopCount       *int     `json:"hopCount"`
+	// PacketAgeSec is the age on the uploading mule's own clock
+	// (muleNow - receivedAtMule); above 24 h (sosMaxPacketAgeSec) the relay answers "expired".
+	PacketAgeSec *int64 `json:"packetAgeSec"`
+	HopCount     *int   `json:"hopCount"`
 }
 
 // RelaySos handles POST /live/sos/relay for Store-and-Forward BLE mules.
@@ -156,6 +159,7 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 		var sosRec *core.Record
 		var respondingDevices map[string]bool
 		shouldBroadcast := false
+		tombstoned := false
 
 		txErr := e.App.RunInTransaction(func(txApp core.App) error {
 			found, findErr := txApp.FindFirstRecordByFilter(
@@ -164,7 +168,21 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 				dbx.Params{"cid": clientSosID},
 			)
 			if findErr != nil || found == nil {
-				return errSosRelayNotFound
+				// Cancel reached us before the create: tombstone it, but only when the
+				// packet carries the claim hash and it matches the secret (a bare
+				// secret-only resolve is acknowledged without remembering anything).
+				if optionalClaimHash == "" {
+					tombstoned = true
+					return nil
+				}
+				if !verifySosClaimHashConstantTime(optionalClaimHash, computedSecretHash) {
+					return errSosRelayForbidden
+				}
+				if tErr := recordSosTombstone(txApp, clientSosID, computedSecretHash, now); tErr != nil {
+					return tErr
+				}
+				tombstoned = true
+				return nil
 			}
 			sosRec = found
 
@@ -186,14 +204,14 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 				if statsErr != nil {
 					return statsErr
 				}
-				if saveErr := txApp.Save(sosRec); saveErr != nil {
+				if saveErr := saveSosFromRoute(txApp, sosRec); saveErr != nil {
 					return saveErr
 				}
 				shouldBroadcast = true
 			} else {
 				respondingDevices, _ = loadActiveRespondersMap(txApp, sosRec.Id, now)
 			}
-			return nil
+			return recordSosTombstone(txApp, clientSosID, storedHash, now)
 		})
 		if txErr != nil {
 			if errors.Is(txErr, errSosRelayNotFound) {
@@ -203,6 +221,9 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 				return e.ForbiddenError("Invalid sosClaimSecret for SOS alert", nil)
 			}
 			return txErr
+		}
+		if tombstoned {
+			return respondSosTombstoned(e, clientSosID)
 		}
 
 		store.UpsertSos(recordToCachedSos(sosRec))
@@ -245,6 +266,16 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 	cleanMessage := sanitizePlainText(req.Message, 200)
 	cleanRequester := sanitizePlainText(req.RequesterName, 40)
 
+	if isStaleSosPacketAge(req.PacketAgeSec) {
+		return respondSosExpired(e, clientSosID)
+	}
+
+	// The packet was sighted packetAgeSec ago on the mule's clock (0 when absent).
+	relayLastSeen := now
+	if req.PacketAgeSec != nil && *req.PacketAgeSec > 0 {
+		relayLastSeen = now.Add(-time.Duration(*req.PacketAgeSec) * time.Second)
+	}
+
 	sosCol, err := e.App.FindCachedCollectionByNameOrId("sos_alerts")
 	if err != nil {
 		return err
@@ -254,6 +285,7 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 	var respondingDevices map[string]bool
 	created := false
 	shouldBroadcast := false
+	tombstoned := false
 
 	txErr := e.App.RunInTransaction(func(txApp core.App) error {
 		existing, findErr := txApp.FindFirstRecordByFilter(
@@ -262,6 +294,14 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 			dbx.Params{"cid": clientSosID},
 		)
 		if findErr != nil || existing == nil {
+			tomb, tErr := findSosTombstone(txApp, clientSosID, claimHash, now)
+			if tErr != nil {
+				return tErr
+			}
+			if tomb != nil {
+				tombstoned = true
+				return nil
+			}
 			clampedEpoch, _ := clampRelayPacketEpoch(req.PacketEpochSec, now, true)
 			rec := core.NewRecord(sosCol)
 			rec.Set("trail_id", trailID)
@@ -282,9 +322,9 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 			rec.Set("responder_count", 0)
 			rec.Set("nearest_distance_m", 0)
 			rec.Set("nearest_eta_sec", 0)
-			rec.Set("expires_at", toPBDateTime(now.Add(sosDefaultTTL)))
+			rec.Set("last_seen_at", toPBDateTime(relayLastSeen))
 
-			if saveErr := txApp.Save(rec); saveErr != nil {
+			if saveErr := saveSosFromRoute(txApp, rec); saveErr != nil {
 				return saveErr
 			}
 			sosRec = rec
@@ -315,6 +355,15 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 				sosRec.Set("lon", *req.Lon)
 				sosRec.Set("ele", ele)
 				sosRec.Set("last_packet_epoch", clampedEpoch)
+				// A strictly newer (clampedEpoch > prevEpoch, so never an echo of an
+				// already-seen stamp), origin-consistent packet proves the owner is still
+				// out there. last_seen_at only moves forward and is capped at now+120 s
+				// via clampRelayPacketEpoch.
+				// KNOWN LIMITATION: relay position updates are authenticated only by the
+				// public claim hash (broadcast over BLE), so anyone who heard the hash can
+				// feed a newer-stamped, origin-consistent position. To be addressed in
+				// Wave C with signed packets.
+				setSosLastSeenForward(sosRec, relayLastSeen)
 				if sosRec.GetString("trail_id") == "" && trailID != "" {
 					sosRec.Set("trail_id", trailID)
 				}
@@ -330,7 +379,7 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 				if statsErr != nil {
 					return statsErr
 				}
-				if saveErr := txApp.Save(sosRec); saveErr != nil {
+				if saveErr := saveSosFromRoute(txApp, sosRec); saveErr != nil {
 					return saveErr
 				}
 				shouldBroadcast = true
@@ -346,6 +395,10 @@ func (h *TrailLiveHandler) RelaySos(e *core.RequestEvent) error {
 			return e.ForbiddenError("Invalid sosClaimHash for existing SOS alert", nil)
 		}
 		return txErr
+	}
+
+	if tombstoned {
+		return respondSosTombstoned(e, clientSosID)
 	}
 
 	store.UpsertSos(recordToCachedSos(sosRec))

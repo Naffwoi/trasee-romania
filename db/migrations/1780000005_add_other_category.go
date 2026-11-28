@@ -8,11 +8,11 @@ import (
 
 func init() {
 	m.Register(func(app core.App) error {
-		categories, err := app.FindAllRecords("categories")
+		count, err := app.CountRecords("categories")
 		if err != nil {
 			return err
 		}
-		if len(categories) == 0 {
+		if count == 0 {
 			return nil
 		}
 

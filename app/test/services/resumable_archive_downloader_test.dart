@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/services/resumable_archive_downloader.dart';
+import 'package:hiiko/services/resumable_archive_downloader.dart';
 
 void main() {
   group('downloadArchiveWithResume', () {
@@ -15,7 +15,7 @@ void main() {
     bool dropMidwayOnce = false;
 
     setUp(() async {
-      tempDir = await Directory.systemTemp.createTemp('wanderer_resume_test_');
+      tempDir = await Directory.systemTemp.createTemp('hiiko_resume_test_');
       archivePayload = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-pmtiles-archive';
       archiveEtag = '"34-v1"';
       dropMidwayOnce = false;

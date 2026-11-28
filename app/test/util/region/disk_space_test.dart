@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/region/disk_space.dart';
+import 'package:hiiko/util/region/disk_space.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for disk_space_util's pure decision function, hasEnoughSpace, and

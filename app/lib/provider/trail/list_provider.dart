@@ -1,13 +1,13 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/list.dart';
-import 'package:wanderer/provider/api_provider.dart';
+import 'package:hiiko/models/list.dart';
+import 'package:hiiko/provider/api_provider.dart';
 
 part 'list_provider.g.dart';
 
 @riverpod
 class ListNotifier extends _$ListNotifier {
   @override
-  FutureOr<WandererList> build(String id) async {
+  FutureOr<HiikoList> build(String id) async {
     final api = ref.watch(apiProvider);
 
     try {
@@ -23,7 +23,7 @@ class ListNotifier extends _$ListNotifier {
         throw Exception("No list data received from server");
       }
 
-      var list = WandererList.fromJson(response.data);
+      var list = HiikoList.fromJson(response.data);
 
       return list;
     } catch (_) {

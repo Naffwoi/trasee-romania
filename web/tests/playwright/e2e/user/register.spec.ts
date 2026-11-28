@@ -65,7 +65,7 @@ test.describe('registration when the language cannot be saved', () => {
             message: /^Failed to load resource: the server responded with a status of 503 \(Service Unavailable\)$/,
             // Filled with the exact URL before returning the injected 503.
             url: /^$/,
-            issue: 'https://github.com/open-wanderer/wanderer/pull/948',
+            issue: 'upstream#948',
         }],
     });
 

@@ -1,15 +1,15 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wanderer/components/base/wanderer_select.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/provider/category_preference_provider.dart';
-import 'package:wanderer/provider/subcategory_preference_provider.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/components/category/category_icon.dart';
-import 'package:wanderer/util/category/preference_sort.dart';
+import 'package:hiiko/components/base/hiiko_select.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/provider/category_preference_provider.dart';
+import 'package:hiiko/provider/subcategory_preference_provider.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/components/category/category_icon.dart';
+import 'package:hiiko/util/category/preference_sort.dart';
 
 /// A resolved category/subcategory pair produced from a [CategoryPicker] value.
 class CategorySelection {
@@ -26,7 +26,7 @@ class CategorySelection {
 /// * a subcategory is shown as its `Category / Subcategory` path with the
 ///   subcategory icon + badge.
 ///
-/// Wraps a plain [WandererSelect], so the chosen value is read back via
+/// Wraps a plain [HiikoSelect], so the chosen value is read back via
 /// `formKey.currentState!.value['<name>']`. Resolve it into ids with
 /// [CategoryPicker.resolve].
 class CategoryPicker extends ConsumerWidget {
@@ -130,7 +130,7 @@ class CategoryPicker extends ConsumerWidget {
         ? 'category:$category'
         : null;
 
-    return WandererSelect<String>(
+    return HiikoSelect<String>(
       name: name,
       label: label,
       placeholder: placeholder,

@@ -12,7 +12,7 @@ import (
 
 const (
 	// FallbackHMACSecret matches FALLBACK_HMAC_SECRET in web/src/lib/server/live/device_identity.ts.
-	FallbackHMACSecret   = "wanderer-live-fallback"
+	FallbackHMACSecret   = "hiiko-live-fallback"
 	DeviceTokenMinLength = 24
 	DeviceTokenMaxLength = 128
 )
@@ -56,20 +56,51 @@ func ComputeDeviceHash(rawToken string, secretOverride string) (string, error) {
 	return hex.EncodeToString(mac.Sum(sum[:0])), nil
 }
 
-// ExtractRawDeviceToken reads X-Device-Token header and optionally ?deviceToken= query param.
-func ExtractRawDeviceToken(r *http.Request, allowQueryToken bool) string {
+// ExtractRawDeviceTokenWithSource reads X-Device-Token first and optionally
+// falls back to ?deviceToken= for compatibility. The second return value is
+// true only when the token came from the deprecated query-string fallback.
+func ExtractRawDeviceTokenWithSource(r *http.Request, allowQueryToken bool) (string, bool) {
 	if r == nil {
-		return ""
+		return "", false
 	}
 	if hdr := strings.TrimSpace(r.Header.Get("X-Device-Token")); hdr != "" {
-		return hdr
+		return hdr, false
 	}
 	if allowQueryToken && r.URL != nil {
 		if q := strings.TrimSpace(r.URL.Query().Get("deviceToken")); q != "" {
-			return q
+			return q, true
 		}
 	}
-	return ""
+	return "", false
+}
+
+// ExtractRawDeviceToken reads X-Device-Token header and optionally ?deviceToken= query param.
+func ExtractRawDeviceToken(r *http.Request, allowQueryToken bool) string {
+	tok, _ := ExtractRawDeviceTokenWithSource(r, allowQueryToken)
+	return tok
+}
+
+// ResolveRequestDeviceHashWithSource extracts and validates anonymous device
+// identity, reporting whether the token came from the query-string compatibility
+// fallback.
+func ResolveRequestDeviceHashWithSource(
+	r *http.Request,
+	optional bool,
+	allowQueryToken bool,
+	secretOverride string,
+) (string, bool, error) {
+	raw, fromQuery := ExtractRawDeviceTokenWithSource(r, allowQueryToken)
+	if raw == "" {
+		if optional {
+			return "", false, nil
+		}
+		return "", false, ErrInvalidDeviceToken
+	}
+	hash, err := ComputeDeviceHash(raw, secretOverride)
+	if err != nil {
+		return "", fromQuery, err
+	}
+	return hash, fromQuery, nil
 }
 
 // ResolveRequestDeviceHash extracts and validates anonymous device identity.
@@ -79,12 +110,6 @@ func ResolveRequestDeviceHash(
 	allowQueryToken bool,
 	secretOverride string,
 ) (string, error) {
-	raw := ExtractRawDeviceToken(r, allowQueryToken)
-	if raw == "" {
-		if optional {
-			return "", nil
-		}
-		return "", ErrInvalidDeviceToken
-	}
-	return ComputeDeviceHash(raw, secretOverride)
+	hash, _, err := ResolveRequestDeviceHashWithSource(r, optional, allowQueryToken, secretOverride)
+	return hash, err
 }

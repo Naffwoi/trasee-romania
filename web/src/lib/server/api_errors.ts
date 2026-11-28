@@ -1,4 +1,5 @@
 import type { Handle } from "@sveltejs/kit/hooks";
+import { errorJson } from "#lib/server/api_error_envelope.ts";
 
 const encoder = new TextEncoder();
 
@@ -20,12 +21,15 @@ export const apiErrorsAsJson: Handle = async ({ event, resolve }) => {
   }
 
   if (event.route.id === null) {
-    return Response.json({ message: "not_found" }, { status: 404 });
+    return errorJson(404, "not_found", "not_found");
   }
 
   const response = await resolve(event);
   if (response.status === 405) {
-    return withJsonBody(response, { message: "method_not_allowed" });
+    return withJsonBody(response, {
+      code: "method_not_allowed",
+      message: "method_not_allowed",
+    });
   }
   return response;
 }

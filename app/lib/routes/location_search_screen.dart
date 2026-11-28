@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/components/base/wanderer_no_results.dart';
-import 'package:wanderer/components/search/search_history_list.dart';
-import 'package:wanderer/components/search/search_result_tiles.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/search_history_item.dart';
-import 'package:wanderer/provider/search/global_search_provider.dart';
-import 'package:wanderer/provider/search/search_history_provider.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_no_results.dart';
+import 'package:hiiko/components/search/search_history_list.dart';
+import 'package:hiiko/components/search/search_result_tiles.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/search_history_item.dart';
+import 'package:hiiko/provider/search/global_search_provider.dart';
+import 'package:hiiko/provider/search/search_history_provider.dart';
 
 /// Location-only search shell mirroring [GlobalSearchScreen]'s visual
 /// structure, minus the category-chip row and every non-location result
@@ -58,7 +59,8 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
     final notifier = ref.read(globalSearchProvider.notifier);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: HiikoPageHeader(
+        onBack: () => context.pop(),
         title: Builder(
           builder: (context) {
             final colorScheme = Theme.of(context).colorScheme;
@@ -80,7 +82,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                     width: 1,
                   ),
                 ),
-                hintStyle: TextStyle(color: Colors.grey),
+                hintStyle: const TextStyle(color: Colors.grey),
               ),
               style: const TextStyle(fontSize: 16),
             );
@@ -88,8 +90,8 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
         ),
         actions: [
           if (_controller.text.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.close),
+            HiikoHeaderIconButton(
+              icon: Icons.close,
               onPressed: () {
                 _controller.clear();
                 notifier.setQuery('');
@@ -154,7 +156,7 @@ class _LocationResultsList extends ConsumerWidget {
     final locations = state.visibleLocations;
 
     if (locations.isEmpty) {
-      return WandererNoResults(query: state.query);
+      return HiikoNoResults(query: state.query);
     }
 
     return ListView(

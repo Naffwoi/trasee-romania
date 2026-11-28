@@ -16,7 +16,7 @@ func TestManualMergeSuggestionsAllowEditSharedTargetsButOnlyOwnedSources(t *test
 	f.save("summit_logs", map[string]any{"trail": source.Id, "author": merger.Id, "text": "Valuable"})
 	target := f.save("trails", map[string]any{"name": "Shared target", "author": owner.Id})
 	share := f.save("trail_share", map[string]any{"trail": target.Id, "actor": merger.Id, "permission": "edit"})
-	if !trailmerge.CanMerge(f.app, merger.Id, source, target, true) {
+	if !trailmerge.CanMerge(f.app, merger.Id, source, target) {
 		t.Fatal("edit-shared target should be mergeable")
 	}
 	request := trailmerge.SuggestRequest{Mode: trailmerge.SuggestModeManualSelection, TrailIDs: []string{source.Id, target.Id}}

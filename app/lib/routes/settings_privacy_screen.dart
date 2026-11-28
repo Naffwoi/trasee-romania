@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/components/settings/settings_offline_banner.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/settings.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/actions/guard_online.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/settings/settings_offline_banner.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/settings.dart';
+import 'package:hiiko/provider/settings_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/actions/guard_online.dart';
 
 class SettingsPrivacyScreen extends ConsumerWidget {
   const SettingsPrivacyScreen({super.key});
@@ -61,12 +62,9 @@ class SettingsPrivacyScreen extends ConsumerWidget {
         : colorScheme.primary;
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(l10n.privacy),
+      appBar: HiikoPageHeader(
+        onBack: () => context.pop(),
+        titleText: l10n.privacy,
       ),
       body: ListView(
         children: [

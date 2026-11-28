@@ -73,7 +73,7 @@ func TrailMerge(client meilisearch.ServiceManager) func(e *core.RequestEvent) er
 			return apis.NewBadRequestError("trail_merge_target_not_found", err)
 		}
 
-		if !trailmerge.CanMerge(e.App, userActor.Id, source, target, request.Settings.Delete) {
+		if !trailmerge.CanMerge(e.App, userActor.Id, source, target) {
 			return apis.NewForbiddenError("trail_merge_not_allowed", nil)
 		}
 

@@ -1,11 +1,13 @@
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/models/route_anchor.dart';
-import 'package:wanderer/util/route/segment.dart';
+import 'package:hiiko/components/map/trail_layer.dart'
+    show kTrailCasingWidth, kTrailRouteWidth;
+import 'package:hiiko/models/route_anchor.dart';
+import 'package:hiiko/util/route/segment.dart';
 
 /// Owns the native MapLibre GL style layers/source that draw the route
-/// planner's segment lines: one `GeoJsonSource` feeding three `state`-
-/// filtered `LineStyleLayer`s (routed/straight/blocked) plus one invisible,
-/// wide hit-test layer spanning all states.
+/// planner's segment lines: one `GeoJsonSource` feeding four `state`-
+/// filtered `LineStyleLayer`s (routed/straight/blocked/offGrid) plus one
+/// invisible, wide hit-test layer spanning all states.
 ///
 /// Not a widget — a small stateful helper a screen calls into from its own
 /// `onStyleLoaded`/mutation-listener lifecycle.
@@ -22,6 +24,7 @@ class RouteSegmentLayer {
   static const _routedLayerId = 'route-segments-routed';
   static const _straightLayerId = 'route-segments-straight';
   static const _blockedLayerId = 'route-segments-blocked';
+  static const _offGridLayerId = 'route-segments-offgrid';
 
   bool _added = false;
 
@@ -37,14 +40,13 @@ class RouteSegmentLayer {
   String? _data;
 
   void _forget() {
-    _style = null;
     _segments = null;
     _data = null;
   }
 
   /// Draws/updates the segment lines for [segments].
   ///
-  /// On first call, adds the `GeoJsonSource` and all five style layers (draw
+  /// On first call, adds the `GeoJsonSource` and all six style layers (draw
   /// order: routed casing under routed, so 2px of white shows as an
   /// outline). On subsequent calls, updates the existing source's data in
   /// place via [ml.StyleController.updateGeoJsonSource] to avoid flicker -
@@ -78,7 +80,7 @@ class RouteSegmentLayer {
       return;
     }
 
-    if (!_added) {
+    if (!_added || !identical(style, _style)) {
       await style.addSource(ml.GeoJsonSource(id: sourceId, data: data));
 
       await style.addLayer(
@@ -96,7 +98,7 @@ class RouteSegmentLayer {
           },
           paint: const <String, Object>{
             'line-color': '#ffffff',
-            'line-width': 9,
+            'line-width': kTrailCasingWidth,
           },
         ),
       );
@@ -114,8 +116,8 @@ class RouteSegmentLayer {
             'line-join': 'round',
           },
           paint: const <String, Object>{
-            'line-color': '#3549bb',
-            'line-width': 5,
+            'line-color': '#1F5A4E',
+            'line-width': kTrailRouteWidth,
           },
         ),
       );
@@ -133,7 +135,7 @@ class RouteSegmentLayer {
             'line-join': 'round',
           },
           paint: const <String, Object>{
-            'line-color': '#3549bb',
+            'line-color': '#1F5A4E',
             'line-width': 3,
             'line-opacity': 0.55,
           },
@@ -156,6 +158,26 @@ class RouteSegmentLayer {
             'line-color': '#EF5350',
             'line-width': 3,
             'line-dasharray': [2, 2],
+          },
+        ),
+      );
+      await style.addLayer(
+        ml.LineStyleLayer(
+          id: _offGridLayerId,
+          sourceId: sourceId,
+          filter: const [
+            '==',
+            ['get', 'state'],
+            'offGrid',
+          ],
+          layout: const <String, Object>{
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: const <String, Object>{
+            'line-color': '#D97706',
+            'line-width': 3.5,
+            'line-dasharray': [2.0, 2.0],
           },
         ),
       );
@@ -208,6 +230,7 @@ class RouteSegmentLayer {
   Future<void> remove(ml.StyleController style) async {
     for (final id in [
       hitLayerId,
+      _offGridLayerId,
       _blockedLayerId,
       _straightLayerId,
       _routedLayerId,
@@ -221,6 +244,7 @@ class RouteSegmentLayer {
       await style.removeSource(sourceId);
     } catch (_) {}
     _added = false;
+    _style = null;
     _forget();
   }
 }

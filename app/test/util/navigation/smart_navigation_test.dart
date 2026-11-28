@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/geo/polyline.dart';
-import 'package:wanderer/util/navigation/cooperative_gps_fusion.dart';
-import 'package:wanderer/util/navigation/eta_calculator.dart';
-import 'package:wanderer/util/navigation/gps_pace_coaster.dart';
-import 'package:wanderer/util/navigation/off_trail_router.dart';
-import 'package:wanderer/util/route/track_position_matcher.dart';
+import 'package:hiiko/util/geo/polyline.dart';
+import 'package:hiiko/util/navigation/cooperative_gps_fusion.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/navigation/gps_pace_coaster.dart';
+import 'package:hiiko/util/navigation/off_trail_router.dart';
+import 'package:hiiko/util/route/track_position_matcher.dart';
 
 class _FakeValhallaAdapter implements HttpClientAdapter {
   _FakeValhallaAdapter(this._handler);
@@ -190,6 +190,36 @@ void main() {
       expect(coastAtCap, isNotNull);
       expect(coastPastCap, isNotNull);
       expect(coastPastCap!.effectiveAlongM, closeTo(coastAtCap!.effectiveAlongM, 1e-6));
+    });
+
+    test('Wave F E0: NaN matched distance never becomes the coast origin', () {
+      final sampleTrack = _buildNorthTrail();
+      final coaster = GpsPaceCoaster(sampleTrack, isCycling: false);
+      const t0 = 1700000000000;
+
+      final s = coaster.ingestFix(
+        lat: sampleTrack[2].lat,
+        lon: sampleTrack[2].lon,
+        accuracy: 8.0,
+        matchedAlongM: double.nan,
+        crossTrackM: 4.0,
+        isPaused: false,
+        paceFactor: 1.0,
+        nowMs: t0,
+      );
+      expect(s.effectiveAlongM.isFinite, isTrue);
+      expect(s.lat.isFinite, isTrue);
+      expect(s.lon.isFinite, isTrue);
+
+      final coast = coaster.tickCoasting(t0 + 15000, 1.0, false);
+      expect(coast, isNotNull);
+      expect(coast!.effectiveAlongM.isFinite, isTrue);
+      expect(coast.lat.isFinite, isTrue);
+      expect(coast.lon.isFinite, isTrue);
+
+      final p = coaster.interpolateAt(double.nan);
+      expect(p.lat, sampleTrack.first.lat);
+      expect(p.lon, sampleTrack.first.lon);
     });
   });
 

@@ -1,5 +1,5 @@
 import { Comment } from "#lib/models/comment.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import { type ListResult } from "pocketbase";
 import { get, writable, type Writable } from "svelte/store";
 import { currentUser } from "./user_store";
@@ -7,19 +7,12 @@ import { currentUser } from "./user_store";
 export const comments: Writable<Comment[]> = writable([])
 
 export async function comments_index(trailId: string) {
-    let filter: string;
-
-    let r = await fetch(`/api/v1/trail/${trailId}/comment?` + new URLSearchParams({
+    const r = await ensureOk(await fetch(`/api/v1/trail/${trailId}/comment?` + new URLSearchParams({
         expand: "author",
         sort: "-created",
     }), {
         method: 'GET',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const fetchedComments: ListResult<Comment> = await r.json();
 
@@ -36,17 +29,12 @@ export async function comments_create(comment: Comment) {
 
     comment.author = user.actor
 
-    let r = await fetch('/api/v1/comment?' + new URLSearchParams({
+    const r = await ensureOk(await fetch('/api/v1/comment?' + new URLSearchParams({
         expand: "author",
     }), {
         method: 'PUT',
         body: JSON.stringify(comment),
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const model: Comment = await r.json();
 
@@ -54,15 +42,10 @@ export async function comments_create(comment: Comment) {
 }
 
 export async function comments_update(comment: Comment) {
-    let r = await fetch('/api/v1/comment/' + comment.id, {
+    const r = await ensureOk(await fetch('/api/v1/comment/' + comment.id, {
         method: 'POST',
         body: JSON.stringify(comment),
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const model: Comment = await r.json();
 
@@ -70,12 +53,7 @@ export async function comments_update(comment: Comment) {
 }
 
 export async function comments_delete(comment: Comment) {
-    const r = await fetch('/api/v1/comment/' + comment.id, {
+    await ensureOk(await fetch('/api/v1/comment/' + comment.id, {
         method: 'DELETE',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 }

@@ -1,5 +1,5 @@
-import 'package:wanderer/models/region_hierarchy_row.dart';
-import 'package:wanderer/models/region_tree_node.dart';
+import 'package:hiiko/models/region_hierarchy_row.dart';
+import 'package:hiiko/models/region_tree_node.dart';
 
 /// Assembles a flat `List<RegionHierarchyRow>` into a group/leaf tree,
 /// ported 1:1 from `regions_ui.html:515-533`'s `buildTree`.

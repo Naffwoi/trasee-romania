@@ -7,9 +7,9 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/i18n/app_localizations_en.dart';
-import 'package:wanderer/provider/pending_launch_location_provider.dart';
-import 'package:wanderer/services/app_shortcuts.dart';
+import 'package:hiiko/i18n/app_localizations_en.dart';
+import 'package:hiiko/provider/pending_launch_location_provider.dart';
+import 'package:hiiko/services/app_shortcuts.dart';
 
 void main() {
   final items = shortcutItems(AppLocalizationsEn());
@@ -21,6 +21,10 @@ void main() {
       expect(location, isNotNull, reason: item.type);
       expect(router, contains("path: '$location'"), reason: item.type);
     }
+  });
+
+  test('library shortcut opens /saved', () {
+    expect(shortcutLocation('library'), '/saved');
   });
 
   test('a shortcut type this build does not know opens nothing', () {

@@ -52,7 +52,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("profile")} | wanderer</title>
+    <title>{$_("profile")} | hiiko</title>
 </svelte:head>
 <TrailList
     bind:pagination

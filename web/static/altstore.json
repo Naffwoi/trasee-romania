@@ -1,18 +1,18 @@
 {
-  "name": "Trasee România",
+  "name": "hiiko",
   "identifier": "ro.skillfy.trasee.repo",
   "subtitle": "Navigație GPS live, profil altitudine și redresare off-trail DEM",
-  "description": "Repository oficial pentru aplicația nativă iOS Trasee România (preconfigurată cu https://trasee.skillfy.ro).",
+  "description": "Repository oficial pentru aplicația nativă iOS hiiko (preconfigurată cu https://trasee.skillfy.ro).",
   "iconURL": "https://trasee.skillfy.ro/favicon-512x512.png",
   "website": "https://trasee.skillfy.ro",
   "tintColor": "#047857",
   "featuredApps": [
-    "com.openwanderer.wanderer"
+    "ro.hiiko.app"
   ],
   "apps": [
     {
-      "name": "Trasee România",
-      "bundleIdentifier": "com.openwanderer.wanderer",
+      "name": "hiiko",
+      "bundleIdentifier": "ro.hiiko.app",
       "developerName": "Skillfy",
       "subtitle": "Trasee montane și navigație GPS live",
       "localizedDescription": "Catalog interactiv cu 1.630+ trasee din România, navigație GPS live tip Google Maps, ETA dinamic, profil de altitudine în timp real și redresare off-trail prin pădure bazată pe DEM.",

@@ -1,0 +1,26 @@
+{
+  "code": "bad_request",
+  "message": "invalid_params",
+  "details": {
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [
+          "name"
+        ],
+        "message": "Invalid input: expected string, received undefined"
+      }
+    ]
+  },
+  "detail": [
+    {
+      "expected": "string",
+      "code": "invalid_type",
+      "path": [
+        "name"
+      ],
+      "message": "Invalid input: expected string, received undefined"
+    }
+  ]
+}

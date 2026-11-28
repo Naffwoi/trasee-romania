@@ -1,5 +1,5 @@
-import 'package:wanderer/models/record.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
+import 'package:hiiko/models/record.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
 
 abstract class TrailSummary with RecordFunctions {
   String get name;

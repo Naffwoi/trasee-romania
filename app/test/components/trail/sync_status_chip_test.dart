@@ -5,14 +5,14 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/components/trail/sync_status_chip.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/record.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/models/trail_summary.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
-import 'package:wanderer/theme/sync_state_colors.dart';
-import 'package:wanderer/theme/theme.dart';
+import 'package:hiiko/components/trail/sync_status_chip.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/record.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/models/trail_summary.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/theme/sync_state_colors.dart';
+import 'package:hiiko/theme/theme.dart';
 
 /// Minimal `TrailSummary` fake -- only `syncState`/`localId` vary per test,
 /// every other getter returns an inert default.

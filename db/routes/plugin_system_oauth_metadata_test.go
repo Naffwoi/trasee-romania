@@ -38,7 +38,7 @@ type oauthMetadataFixture struct {
 func newOAuthMetadataFixture(t *testing.T, prepareAuth ...func(map[string]any)) *oauthMetadataFixture {
 	t.Helper()
 	t.Setenv("POCKETBASE_ENCRYPTION_KEY", oauthMetadataTestKey)
-	t.Setenv("ORIGIN", "https://wanderer.example")
+	t.Setenv("ORIGIN", "https://hiiko.example")
 	app, err := pbtests.NewTestApp(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -339,7 +339,7 @@ func TestOAuthMetadataOpenModalBeforeRevokeKeepsGrantRemoved(t *testing.T) {
 	f := newOAuthMetadataFixture(t, func(auth map[string]any) {
 		auth["oauthState"] = "old-oauth-state"
 		auth["oauthCodeVerifier"] = "old-oauth-verifier"
-		auth["oauthRedirectURI"] = "https://wanderer.example/settings/plugins/oauth/callback"
+		auth["oauthRedirectURI"] = "https://hiiko.example/settings/plugins/oauth/callback"
 	})
 	payload := f.modalPayload(t)
 	f.request(t, http.MethodPost, "/api/plugin-system/oauth/revoke", map[string]any{"instanceId": f.instanceID})
@@ -381,7 +381,7 @@ func TestOAuthMetadataCallbackClearsPersistedFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := f.request(t, http.MethodPost, "/api/plugin-system/oauth/start", map[string]any{
-		"pluginId": "strava", "instanceId": f.instanceID, "redirectUri": "https://wanderer.example/settings/plugins/oauth/callback",
+		"pluginId": "strava", "instanceId": f.instanceID, "redirectUri": "https://hiiko.example/settings/plugins/oauth/callback",
 	})
 	f.request(t, http.MethodPost, "/api/plugin-system/oauth/callback", map[string]any{
 		"instanceId": f.instanceID, "state": start["state"], "code": "test-authorization-code",

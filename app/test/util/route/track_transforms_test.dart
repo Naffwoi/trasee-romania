@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpx/gpx.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/route/track_transforms.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/route/track_transforms.dart';
 
 void main() {
   group('withTransformedTrack', () {

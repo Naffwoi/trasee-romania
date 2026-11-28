@@ -22,6 +22,11 @@ abstract class Comment with _$Comment {
     required DateTime created,
     required DateTime updated,
     String? iri,
+    int? rating,
+    @Default(<String>[]) List<String> conditions,
+    @JsonKey(name: 'gps_verified') @Default(false) bool gpsVerified,
+    @JsonKey(name: 'coverage_ratio') double? coverageRatio,
+    @JsonKey(name: 'verified_summit_log_id') String? verifiedSummitLogId,
     CommentExpand? expand,
   }) = _Comment;
 

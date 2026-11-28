@@ -158,7 +158,7 @@ describe("RouteMapMatcher", () => {
 		expect(lastResult.alongTrackMeters).toBeCloseTo(300, -1);
 	});
 
-	it("applies 3-fix confirmation, accuracy-adapted threshold, immediate >90m off-trail, and 22m rejoin snap", () => {
+	it("applies 3-fix confirmation (even for >90m spikes), accuracy-adapted threshold, and 22m rejoin snap", () => {
 		const trail = makeStraightEastTrail(1000, 25);
 		const matcher = new RouteMapMatcher(trail);
 
@@ -197,10 +197,42 @@ describe("RouteMapMatcher", () => {
 		expect(rejoined.consecutiveOffTrailFixes).toBe(0);
 		expect(rejoined.alongTrackMeters).toBeCloseTo(420, 0);
 
-		// Immediate entry on single fix > 90m.
-		const jumpFar = matcher.update({ ...offsetLatLon(450, 115), accuracy: 10 });
-		expect(jumpFar.isOffTrail).toBe(true);
-		expect(jumpFar.crossTrackMeters).toBeGreaterThan(90);
+		// A single 120m GPS spike does NOT flip off-trail (requires 3 consecutive bad fixes per Dart).
+		const spike1 = matcher.update({ ...offsetLatLon(450, 120), accuracy: 10 });
+		expect(spike1.isOffTrail).toBe(false);
+		expect(spike1.consecutiveOffTrailFixes).toBe(1);
+		expect(spike1.crossTrackMeters).toBeGreaterThan(90);
+
+		// Returning on-trail after a single 120m spike resets consecutive counter and stays on-trail.
+		const recovered = matcher.update({ ...offsetLatLon(430, 5), accuracy: 10 });
+		expect(recovered.isOffTrail).toBe(false);
+		expect(recovered.consecutiveOffTrailFixes).toBe(0);
+
+		// Three consecutive 120m off-trail fixes DO flip off-trail on the 3rd fix.
+		const bad1 = matcher.update({ ...offsetLatLon(440, 120), accuracy: 10 });
+		expect(bad1.isOffTrail).toBe(false);
+		expect(bad1.consecutiveOffTrailFixes).toBe(1);
+
+		const bad2 = matcher.update({ ...offsetLatLon(450, 120), accuracy: 10 });
+		expect(bad2.isOffTrail).toBe(false);
+		expect(bad2.consecutiveOffTrailFixes).toBe(2);
+
+		const bad3 = matcher.update({ ...offsetLatLon(460, 120), accuracy: 10 });
+		expect(bad3.isOffTrail).toBe(true);
+		expect(bad3.consecutiveOffTrailFixes).toBe(3);
+		expect(bad3.crossTrackMeters).toBeGreaterThan(90);
+
+		// Cold-start 120m away also requires 3 consecutive bad fixes before flipping off-trail.
+		const coldMatcher = new RouteMapMatcher(trail);
+		const cold1 = coldMatcher.update({ ...offsetLatLon(100, 120), accuracy: 10 });
+		expect(cold1.isOffTrail).toBe(false);
+		expect(cold1.consecutiveOffTrailFixes).toBe(1);
+		const cold2 = coldMatcher.update({ ...offsetLatLon(110, 120), accuracy: 10 });
+		expect(cold2.isOffTrail).toBe(false);
+		expect(cold2.consecutiveOffTrailFixes).toBe(2);
+		const cold3 = coldMatcher.update({ ...offsetLatLon(120, 120), accuracy: 10 });
+		expect(cold3.isOffTrail).toBe(true);
+		expect(cold3.consecutiveOffTrailFixes).toBe(3);
 	});
 
 	it("widens canopy threshold for accuracy > 25m (up to 140m) and advances alongTrackMeters monotonically when walking 400m parallel in forest", () => {
@@ -259,6 +291,26 @@ describe("RouteMapMatcher", () => {
 		});
 		expect(reroute).not.toBeNull();
 		expect(reroute!.rejoinAlongTrackM).toBeGreaterThanOrEqual(lastMatch.alongTrackMeters);
+	});
+
+	it("XDUP-06: builds a 200m spatial grid index for global nearest lookups across long tracks and far preview", () => {
+		const longTrail = makeStraightEastTrail(10_000, 5); // 2001 points
+		const matcher = new RouteMapMatcher(longTrail);
+		expect(matcher.spatialBucketCount).toBeGreaterThan(0);
+
+		// On-trail match near 5000m
+		const mid = matcher.update({ ...offsetLatLon(5000, 2), accuracy: 8 });
+		expect(mid.isOffTrail).toBe(false);
+		expect(mid.alongTrackMeters).toBeCloseTo(5000, 0);
+		expect(mid.crossTrackMeters).toBeLessThan(5);
+
+		// 1200m off-trail (requires expanding past 3x3 cells into 16-cell ring)
+		const midOff = matcher.update({ ...offsetLatLon(5000, 1200), accuracy: 8 });
+		expect(midOff.crossTrackMeters).toBeCloseTo(1200, -1);
+
+		// 5000m off-trail (Calm Preview > 3.2km fallback)
+		const farOff = matcher.update({ ...offsetLatLon(5000, 5000), accuracy: 8 });
+		expect(farOff.crossTrackMeters).toBeCloseTo(5000, -2);
 	});
 });
 

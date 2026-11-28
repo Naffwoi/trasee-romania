@@ -16,7 +16,7 @@ test.describe("Phase 3: Terrain Intelligence, Ridge Sunset ETA, Avalanche Slope 
 		await expect(page.getByTestId("live-elevation-sheet")).toBeVisible();
 
 		await page.evaluate(() => {
-			const hook = (window as unknown as Record<string, any>).__wandererNavTest;
+			const hook = (window as unknown as Record<string, any>).__hiikoNavTest;
 			hook.setCustomDemSampler((_lat: number, lon: number) => (lon < 25.48 ? 2350 : 1150));
 			hook.setSimulatedTimeMs(Date.parse("2026-11-18T12:30:00Z"));
 			hook.pushFix({
@@ -38,7 +38,7 @@ test.describe("Phase 3: Terrain Intelligence, Ridge Sunset ETA, Avalanche Slope 
 		await expect(page.getByTestId("solar-time-scrubber")).toBeVisible();
 
 		await page.evaluate(() => {
-			const hook = (window as unknown as Record<string, any>).__wandererNavTest;
+			const hook = (window as unknown as Record<string, any>).__hiikoNavTest;
 			hook.injectPeaks([
 				{
 					id: 9001,

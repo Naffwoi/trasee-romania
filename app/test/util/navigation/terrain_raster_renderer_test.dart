@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/navigation/dem_tile_grid.dart';
-import 'package:wanderer/util/navigation/terrain_raster_renderer.dart';
+import 'package:hiiko/util/navigation/dem_tile_grid.dart';
+import 'package:hiiko/util/navigation/terrain_raster_renderer.dart';
 
 Uint8List _encodeTerrariumRgba(
   int size,

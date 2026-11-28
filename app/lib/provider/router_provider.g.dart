@@ -144,7 +144,7 @@ final class RouterListenableProvider
   }
 }
 
-String _$routerListenableHash() => r'9e88effedf206074301db22e9ac4a0be86287b05';
+String _$routerListenableHash() => r'874d047a94ecb7332c45a3264760882d7523ee7a';
 
 @ProviderFor(Router)
 final routerProvider = RouterProvider._();
@@ -177,7 +177,7 @@ final class RouterProvider extends $NotifierProvider<Router, GoRouter> {
   }
 }
 
-String _$routerHash() => r'98d85d4d2f30ffe6755b288dcdde841af6a977f8';
+String _$routerHash() => r'c61d125d1e1a2f65ec8f7f541eb0c9b421642a4b';
 
 abstract class _$Router extends $Notifier<GoRouter> {
   GoRouter build();

@@ -44,14 +44,14 @@ test.describe("Google Maps user location & compass control", () => {
         await mountEngine(page, bundle, false, false);
         await loadFontawesome(page);
 
-        const btn = page.locator(".wanderer-user-location-btn");
+        const btn = page.locator(".hiiko-user-location-btn");
         await expect(btn).toHaveAttribute("data-tracking-mode", "inactive");
 
         // Tap 1 -> FollowNorthUp
         await btn.click();
         await expect(btn).toHaveAttribute("data-tracking-mode", "followNorthUp");
         await expect(btn).toHaveClass(/maplibregl-ctrl-geolocate-active/);
-        const puck = page.locator(".wanderer-gmaps-location-puck");
+        const puck = page.locator(".hiiko-gmaps-location-puck");
         await expect(puck).toBeVisible();
 
         // Accuracy halo layers are added to the MapLibre style
@@ -60,8 +60,8 @@ test.describe("Google Maps user location & compass control", () => {
                 page.evaluate(() => {
                     const m = (window as any).realMap;
                     return Boolean(
-                        m.getLayer("wanderer-user-accuracy-fill") &&
-                            m.getLayer("wanderer-user-accuracy-outline"),
+                        m.getLayer("hiiko-user-accuracy-fill") &&
+                            m.getLayer("hiiko-user-accuracy-outline"),
                     );
                 }),
             )
@@ -116,8 +116,8 @@ test.describe("Google Maps user location & compass control", () => {
                 page.evaluate(() => {
                     const m = (window as any).realMap;
                     return Boolean(
-                        m.getLayer("wanderer-user-accuracy-fill") &&
-                            m.getLayer("wanderer-user-accuracy-outline"),
+                        m.getLayer("hiiko-user-accuracy-fill") &&
+                            m.getLayer("hiiko-user-accuracy-outline"),
                     );
                 }),
             )
@@ -171,11 +171,11 @@ test.describe("Google Maps user location & compass control", () => {
         await mountEngine(page, bundle, false, false);
         await loadFontawesome(page);
 
-        const btn = page.locator(".wanderer-user-location-btn");
+        const btn = page.locator(".hiiko-user-location-btn");
         await btn.click();
         await expect(btn).toHaveAttribute("data-tracking-mode", "followNorthUp");
 
-        const puck = page.locator(".wanderer-gmaps-location-puck");
+        const puck = page.locator(".hiiko-gmaps-location-puck");
         await expect(puck).toBeVisible();
 
         // Device held tilted (beta=30) facing East (alpha=270 -> 90 deg)

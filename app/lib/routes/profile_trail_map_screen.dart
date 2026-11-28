@@ -1,4 +1,4 @@
-import 'package:wanderer/components/map/map_ui_controls.dart';
+import 'package:hiiko/components/map/map_ui_controls.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -10,35 +10,38 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/async_loader.dart';
-import 'package:wanderer/components/base/trail_collection_map.dart';
-import 'package:wanderer/components/base/wanderer_attribution.dart';
-import 'package:wanderer/components/base/wanderer_error.dart';
-import 'package:wanderer/components/base/wanderer_offline_state.dart';
-import 'package:wanderer/components/map/cluster_layer.dart';
-import 'package:wanderer/components/map/location_marker_layer.dart';
-import 'package:wanderer/components/map/trail_layer.dart'
+import 'package:hiiko/util/map/safe_camera.dart';
+import 'package:hiiko/components/async_loader.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/trail_collection_map.dart';
+import 'package:hiiko/components/base/hiiko_attribution.dart';
+import 'package:hiiko/components/base/hiiko_error.dart';
+import 'package:hiiko/components/base/hiiko_offline_state.dart';
+import 'package:hiiko/components/map/cluster_layer.dart';
+import 'package:hiiko/components/map/location_marker_layer.dart';
+import 'package:hiiko/components/map/trail_layer.dart'
     show trailPolylineLayers;
-import 'package:wanderer/components/map/trail_markers.dart';
-import 'package:wanderer/components/trail/trail_card.dart';
-import 'package:wanderer/components/trail/trail_list_item.dart';
-import 'package:wanderer/components/trail/trail_quick_filter_bar.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/provider/map_style_json_provider.dart';
-import 'package:wanderer/provider/map_style_sources_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/profile/profile_provider.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/map_cluster_search_provider.dart';
-import 'package:wanderer/provider/trail/map_trail_search_provider.dart';
-import 'package:wanderer/provider/trail/profile_trail_bounding_box_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/provider/trail/trail_deletion_provider.dart';
-import 'package:wanderer/provider/trail/trail_polyline_provider.dart';
-import 'package:wanderer/util/map/reliable_fit_bounds.dart';
-import 'package:wanderer/util/map/sheet_metrics.dart';
+import 'package:hiiko/components/map/trail_markers.dart';
+import 'package:hiiko/components/trail/trail_card.dart';
+import 'package:hiiko/components/trail/trail_list_item.dart';
+import 'package:hiiko/components/trail/trail_quick_filter_bar.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/provider/map_style_json_provider.dart';
+import 'package:hiiko/provider/map_style_sources_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/profile/profile_provider.dart';
+import 'package:hiiko/provider/settings_provider.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/trail/map_cluster_search_provider.dart';
+import 'package:hiiko/provider/trail/map_trail_search_provider.dart';
+import 'package:hiiko/provider/trail/profile_trail_bounding_box_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/provider/trail/trail_deletion_provider.dart';
+import 'package:hiiko/provider/trail/trail_polyline_provider.dart';
+import 'package:hiiko/util/map/reliable_fit_bounds.dart';
+import 'package:hiiko/util/map/search_region_gate.dart';
+import 'package:hiiko/util/map/sheet_metrics.dart';
 
 /// Zoom used when centering on a specific point (GPS fix or saved home
 /// location). Mirrors `map_screen.dart`'s constant of the same value.
@@ -76,7 +79,7 @@ class ProfileTrailMapScreen extends ConsumerWidget {
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (err, stack) => Scaffold(
-        body: WandererError(err: err, stack: stack),
+        body: HiikoError(err: err, stack: stack),
       ),
       data: (actor) => _ProfileTrailMapView(handle: handle, authorId: actor.id),
     );
@@ -99,6 +102,8 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
   ml.MapController? _controller;
   bool _styleLoaded = false;
   bool _initialFitDone = false;
+  ml.LngLatBounds? _lastSearchedBounds;
+  double? _lastSearchedZoom;
 
   TrailSearchResult? _selectedTrail;
   List<ml.Geographic>? _selectedPolyline;
@@ -114,9 +119,11 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
   final ValueNotifier<bool> _mapCovered = ValueNotifier<bool>(false);
   late final AnimationController _mapButtonController;
   late final Animation<double> _mapButtonScale;
-  late final AnimationController _searchAreaController;
-  late final Animation<double> _searchAreaScale;
   ScrollController? _sheetScrollController;
+
+  /// Captured in [didChangeDependencies] because Riverpod 3 forbids using
+  /// `ref` inside [dispose].
+  ProviderContainer? _container;
 
   // No bottom nav on this route (unlike `/map`), so this starts much smaller
   // than map_screen.dart's equivalent field. Recomputed every build() from
@@ -144,16 +151,6 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
       curve: Curves.elasticOut,
       reverseCurve: Curves.easeOut,
     );
-    _searchAreaController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-      reverseDuration: const Duration(milliseconds: 0),
-    );
-    _searchAreaScale = CurvedAnimation(
-      parent: _searchAreaController,
-      curve: Curves.elasticOut,
-      reverseCurve: Curves.easeOut,
-    );
     // Deliberately no GPS-chase subscription here — this screen never
     // reads or writes `mapCameraProvider`; the initial camera is either the
     // bbox fit below or the world-view/settings-location fallback.
@@ -175,22 +172,42 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
+  }
+
+  @override
   void dispose() {
     _sheetController.removeListener(_onSheetSizeChanged);
     _sheetController.dispose();
     _sheetSize.dispose();
     _mapCovered.dispose();
     _mapButtonController.dispose();
-    _searchAreaController.dispose();
     // So keepAlive family instances do not accumulate one pair per visited
     // profile — this screen's own two family instances are invalidated on
-    // exit rather than left to live forever.
-    ref.invalidate(
-      mapTrailSearchProvider(authorId: widget.authorId, filterId: _filterId),
-    );
-    ref.invalidate(
-      mapClusterSearchProvider(authorId: widget.authorId, filterId: _filterId),
-    );
+    // exit rather than left to live forever. Deferred to a microtask so
+    // ProviderContainer.invalidate never triggers ProviderScope.scheduleRefresh
+    // during tree finalization.
+    final container = _container;
+    if (container != null) {
+      final trailProvider = mapTrailSearchProvider(
+        authorId: widget.authorId,
+        filterId: _filterId,
+      );
+      final clusterProvider = mapClusterSearchProvider(
+        authorId: widget.authorId,
+        filterId: _filterId,
+      );
+      Future.microtask(() {
+        try {
+          container.invalidate(trailProvider);
+          container.invalidate(clusterProvider);
+        } on StateError {
+          // ProviderScope already unmounted (e.g. app or test teardown).
+        }
+      });
+    }
     super.dispose();
   }
 
@@ -212,17 +229,24 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
       _selectedPolyline = null;
     });
 
-    ref.read(trailPolylineProvider(trailId).future).then((polyline) {
-      if (!mounted || _selectedTrail?.id != trailId) return;
-      if (polyline != null) {
-        _controller?.fitBoundsKeepingRotation(
-          bounds: ml.LngLatBounds.fromPoints(polyline),
-          padding: const EdgeInsets.fromLTRB(40, 56, 40, 248),
-          nativeDuration: const Duration(milliseconds: 750),
+    ref.read(trailPolylineProvider(trailId).future).then(
+      (polyline) {
+        if (!mounted || _selectedTrail?.id != trailId) return;
+        if (polyline != null) {
+          _controller?.fitBoundsKeepingRotation(
+            bounds: ml.LngLatBounds.fromPoints(polyline),
+            padding: const EdgeInsets.fromLTRB(40, 56, 40, 248),
+            nativeDuration: const Duration(milliseconds: 750),
+          );
+        }
+        setState(() => _selectedPolyline = polyline);
+      },
+      onError: (Object e, StackTrace _) {
+        debugPrint(
+          'profile_trail_map_screen: failed to load polyline for "$trailId" — $e',
         );
-      }
-      setState(() => _selectedPolyline = polyline);
-    });
+      },
+    );
   }
 
   /// Fits the camera to the profile's bounding box (or falls back to the
@@ -274,10 +298,11 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
         );
       } else {
         // A single single-point trail — no real extent to fit.
-        cameraFuture = controller.animateCamera(
+        cameraFuture = controller.safeAnimateCamera(
           center: ml.Geographic(lat: bbox.minLat, lon: bbox.minLon),
           zoom: _kPointZoom,
           nativeDuration: const Duration(milliseconds: 1),
+          tag: 'profile_bbox',
         );
       }
     } else {
@@ -288,26 +313,53 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
     }
 
     cameraFuture.then((_) {
-      if (!mounted) return;
-      final bounds = controller.getVisibleRegion();
-      final zoom = controller.getCamera().zoom;
-      ref
-          .read(
-            mapClusterSearchProvider(
-              authorId: widget.authorId,
-              filterId: _filterId,
-            ).notifier,
-          )
-          .searchInBounds(bounds, zoom);
-      ref
-          .read(
-            mapTrailSearchProvider(
-              authorId: widget.authorId,
-              filterId: _filterId,
-            ).notifier,
-          )
-          .searchInBounds(bounds);
+      _searchVisibleRegion(force: true);
     });
+  }
+
+  void _searchVisibleRegion({bool force = false}) {
+    if (!mounted || !_initialFitDone) return;
+    final controller = _controller;
+    if (controller == null) return;
+    final bounds = controller.getVisibleRegion();
+    final zoom = controller.getCamera().zoom;
+    final lastBounds = _lastSearchedBounds;
+    final lastZoom = _lastSearchedZoom;
+    if (!force &&
+        lastBounds != null &&
+        lastZoom != null &&
+        isSameSearchRegion(
+          lastWest: lastBounds.longitudeWest,
+          lastSouth: lastBounds.latitudeSouth,
+          lastEast: lastBounds.longitudeEast,
+          lastNorth: lastBounds.latitudeNorth,
+          lastZoom: lastZoom,
+          west: bounds.longitudeWest,
+          south: bounds.latitudeSouth,
+          east: bounds.longitudeEast,
+          north: bounds.latitudeNorth,
+          zoom: zoom,
+        )) {
+      return;
+    }
+    _lastSearchedBounds = bounds;
+    _lastSearchedZoom = zoom;
+    ref
+        .read(
+          mapClusterSearchProvider(
+            authorId: widget.authorId,
+            filterId: _filterId,
+          ).notifier,
+        )
+        .searchInBounds(bounds, zoom);
+    ref
+        .read(
+          mapTrailSearchProvider(
+            authorId: widget.authorId,
+            filterId: _filterId,
+          ).notifier,
+        )
+        .searchInBounds(bounds);
   }
 
   /// Re-probes connectivity, and if it's back, invalidates the keepAlive
@@ -337,7 +389,7 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
         children: [
           SvgPicture.asset(
             "assets/svgs/empty_state_search_${Theme.of(context).brightness.name}.svg",
-            semanticsLabel: 'wanderer comment empty state',
+            semanticsLabel: 'comment empty state',
             height: 120,
           ),
           const SizedBox(height: 16),
@@ -441,10 +493,11 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
     final result = await context.push<LocationSearchResult>('/location-search');
     if (!mounted || result == null || _controller == null) return;
 
-    _controller!.animateCamera(
+    _controller!.safeAnimateCamera(
       center: ml.Geographic(lat: result.lat, lon: result.lon),
       zoom: 13,
       nativeDuration: const Duration(milliseconds: 750),
+      tag: 'profile_search',
     );
   }
 
@@ -528,18 +581,9 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
+      appBar: HiikoPageHeader(
         backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-          style: IconButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.surface,
-          ),
-        ),
-        titleSpacing: 8,
+        onBack: () => context.pop(),
         title: _buildSearchBar(context),
       ),
       body: Stack(
@@ -547,7 +591,7 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
           if (!isOnline)
             Container(
               color: Theme.of(context).colorScheme.surface,
-              child: WandererOfflineState(
+              child: HiikoOfflineState(
                 title: AppLocalizations.of(context)!.offline_title,
                 body: AppLocalizations.of(context)!.offline_map_body,
                 retryLabel: AppLocalizations.of(context)!.offline_try_again,
@@ -592,12 +636,6 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
                   _maybeFitAndSearch();
                 },
                 onMapEvent: (event) {
-                  if (event is ml.MapEventStartMoveCamera &&
-                      event.reason == ml.CameraChangeReason.apiGesture) {
-                    _searchAreaController.forward();
-                    return;
-                  }
-
                   if (event is ml.MapEventClick) {
                     final controller = _controller;
                     if (controller == null) return;
@@ -609,31 +647,14 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
                     if (clusterHits.isNotEmpty) {
                       final currentZoom = controller.getCamera().zoom;
                       controller
-                          .animateCamera(
+                          .safeAnimateCamera(
                             center: event.point,
                             zoom: currentZoom + 2,
                             nativeDuration: const Duration(milliseconds: 400),
+                            tag: 'profile_cluster',
                           )
                           .then((_) {
-                            if (!mounted) return;
-                            final bounds = controller.getVisibleRegion();
-                            final zoom = controller.getCamera().zoom;
-                            ref
-                                .read(
-                                  mapClusterSearchProvider(
-                                    authorId: widget.authorId,
-                                    filterId: _filterId,
-                                  ).notifier,
-                                )
-                                .searchInBounds(bounds, zoom);
-                            ref
-                                .read(
-                                  mapTrailSearchProvider(
-                                    authorId: widget.authorId,
-                                    filterId: _filterId,
-                                  ).notifier,
-                                )
-                                .searchInBounds(bounds);
+                            _searchVisibleRegion(force: true);
                           });
                       return;
                     }
@@ -653,8 +674,11 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
                     return;
                   }
 
-                  // Deliberately no MapEventCameraIdle branch here —
-                  // this screen never reads or writes `mapCameraProvider`.
+                  if (event is ml.MapEventCameraIdle) {
+                    // Never reads or writes `mapCameraProvider`; only refreshes
+                    // visible trails for the new viewport.
+                    _searchVisibleRegion();
+                  }
                 },
                 layers: _selectedPolyline != null
                     ? trailPolylineLayers([
@@ -676,18 +700,18 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: const [
-                        WandererMapCompass(hideIfRotatedNorth: true),
+                        HiikoMapCompass(hideIfRotatedNorth: true),
                       ],
                     ),
                   ),
-                  WandererMapScalebar(
+                  HiikoMapScalebar(
                     alignment: Alignment.topLeft,
                     padding: EdgeInsets.only(
                       left: 24,
                       top: kToolbarHeight + 24,
                     ),
                   ),
-                  WandererAttribution(
+                  HiikoAttribution(
                     alignment: Alignment.bottomLeft,
                     padding: EdgeInsets.only(
                       left: 10,
@@ -725,69 +749,18 @@ class _ProfileTrailMapViewState extends ConsumerState<_ProfileTrailMapView>
                   onPressed: () {
                     final location = ref.read(settingsProvider)?.location;
                     if (location == null) return;
-                    _controller?.animateCamera(
+                    _controller?.safeAnimateCamera(
                       center: ml.Geographic(
                         lat: location.lat,
                         lon: location.lon,
                       ),
                       zoom: _kPointZoom,
                       nativeDuration: const Duration(milliseconds: 750),
+                      tag: 'profile_settings_location',
                     );
                   },
                 ),
               ),
-            ),
-
-          if (_selectedTrail == null && isOnline)
-            ValueListenableBuilder(
-              valueListenable: _sheetSize,
-              builder: (context, sheetSize, child) {
-                final clampedSize = sheetSize < sheetMediumsize
-                    ? sheetSize
-                    : sheetMediumsize;
-                return Positioned(
-                  bottom: MediaQuery.of(context).size.height * clampedSize + 12,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: ScaleTransition(
-                      scale: _searchAreaScale,
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          _searchAreaController.reverse();
-                          final controller = _controller;
-                          if (controller == null) return;
-                          final bounds = controller.getVisibleRegion();
-                          final zoom = controller.getCamera().zoom;
-                          ref
-                              .read(
-                                mapClusterSearchProvider(
-                                  authorId: widget.authorId,
-                                  filterId: _filterId,
-                                ).notifier,
-                              )
-                              .searchInBounds(bounds, zoom);
-                          ref
-                              .read(
-                                mapTrailSearchProvider(
-                                  authorId: widget.authorId,
-                                  filterId: _filterId,
-                                ).notifier,
-                              )
-                              .searchInBounds(bounds);
-                        },
-                        icon: const FaIcon(
-                          FontAwesomeIcons.mapLocationDot,
-                          size: 14,
-                        ),
-                        label: Text(
-                          AppLocalizations.of(context)!.search_this_area,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
             ),
 
           if (isOnline)

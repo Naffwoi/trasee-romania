@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/server_url.dart';
+import 'package:hiiko/util/server_url.dart';
 
 // ---------------------------------------------------------------------------
 // The instance address, from both directions it enters the app: typed into the
@@ -9,15 +9,18 @@ import 'package:wanderer/util/server_url.dart';
 
 void main() {
   group('normalizeServerUrl', () {
-    test(
-      'fills in https:// for a bare host — the picker\'s own hint shape',
-      () {
-        expect(normalizeServerUrl('wanderer.to'), 'https://wanderer.to');
-      },
-    );
+    test('fills in https:// for a bare host', () {
+      expect(
+        normalizeServerUrl('trasee.skillfy.ro'),
+        'https://trasee.skillfy.ro',
+      );
+    });
 
     test('keeps an explicit scheme, http included', () {
-      expect(normalizeServerUrl('https://wanderer.to'), 'https://wanderer.to');
+      expect(
+        normalizeServerUrl('https://trasee.skillfy.ro'),
+        'https://trasee.skillfy.ro',
+      );
       expect(normalizeServerUrl('http://192.168.1.5'), 'http://192.168.1.5');
     });
 
@@ -34,24 +37,30 @@ void main() {
 
     test('keeps a subpath prefix', () {
       expect(
-        normalizeServerUrl('example.com/wanderer'),
-        'https://example.com/wanderer',
+        normalizeServerUrl('example.com/trasee'),
+        'https://example.com/trasee',
       );
     });
 
     test('trims surrounding whitespace', () {
-      expect(normalizeServerUrl('  wanderer.to  '), 'https://wanderer.to');
+      expect(
+        normalizeServerUrl('  trasee.skillfy.ro  '),
+        'https://trasee.skillfy.ro',
+      );
     });
 
     test('strips trailing slashes so the /api/v1 suffix never doubles up', () {
-      expect(normalizeServerUrl('https://wanderer.to/'), 'https://wanderer.to');
       expect(
-        normalizeServerUrl('https://wanderer.to///'),
-        'https://wanderer.to',
+        normalizeServerUrl('https://trasee.skillfy.ro/'),
+        'https://trasee.skillfy.ro',
       );
       expect(
-        normalizeServerUrl('example.com/wanderer/'),
-        'https://example.com/wanderer',
+        normalizeServerUrl('https://trasee.skillfy.ro///'),
+        'https://trasee.skillfy.ro',
+      );
+      expect(
+        normalizeServerUrl('example.com/trasee/'),
+        'https://example.com/trasee',
       );
     });
 

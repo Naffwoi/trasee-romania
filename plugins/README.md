@@ -1,4 +1,4 @@
-# wanderer plugins
+# hiiko plugins
 
 This directory contains first-party WASM provider plugins.
 
@@ -6,7 +6,7 @@ Each plugin is a standalone Go/TinyGo module with:
 
 - `plugin.json` as the source manifest
 - `plugins/schema/plugin.schema.json` for editor completion and manifest help
-- `go run github.com/open-wanderer/wanderer/plugins/sdk/cmd/manifestcheck` for normalized dist manifest output
+- `go run hiiko.ro/plugins/sdk/cmd/manifestcheck` for normalized dist manifest output
 - ignored `dist/<plugin-id>/plugin.json` and `dist/<plugin-id>/plugin.wasm` build output for runtime discovery
 
 Build the dist bundles before running from a fresh checkout:
@@ -100,7 +100,7 @@ flowchart TD
 
 ### User vs actor IDs
 
-Plugin sync starts from `plugin_instances.user`, the local wanderer user that owns the plugin instance. The importer keeps that user ID for user-scoped host decisions, but writes imported record ownership through the user's local ActivityPub actor.
+Plugin sync starts from `plugin_instances.user`, the local hiiko user that owns the plugin instance. The importer keeps that user ID for user-scoped host decisions, but writes imported record ownership through the user's local ActivityPub actor.
 
 | ID | Used for |
 | --- | --- |
@@ -121,7 +121,7 @@ step-by-step. `HostResponse.headerValues` preserves all values for headers such
 as `Set-Cookie` and is the only response-header representation exposed to
 plugins.
 
-Plugins can emit host-visible diagnostics through the `wanderer:log` host
+Plugins can emit host-visible diagnostics through the `hiiko:log` host
 function. The payload is a JSON object with a strict `level` (`debug`, `info`,
 `warn`, or `error`) and a non-empty `message`. The Go SDK exposes this as
 `sdk.LogDebug`, `sdk.LogInfo`, `sdk.LogWarn`, and `sdk.LogError`.
@@ -500,7 +500,7 @@ flowchart TD
 
 #### Capability: Send trail
 
-Used when a user sends an existing wanderer trail to an external provider.
+Used when a user sends an existing hiiko trail to an external provider.
 
 ```mermaid
 flowchart TD

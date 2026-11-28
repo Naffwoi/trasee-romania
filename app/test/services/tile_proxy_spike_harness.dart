@@ -49,15 +49,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre/maplibre.dart' as ml;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/cookie_jar_provider.dart';
-import 'package:wanderer/provider/map_style_json_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/region/tile_proxy_provider.dart';
-import 'package:wanderer/services/tile_proxy_server.dart';
-import 'package:wanderer/util/region/proxy_style_rewriter.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/cookie_jar_provider.dart';
+import 'package:hiiko/provider/map_style_json_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/provider/region/tile_proxy_provider.dart';
+import 'package:hiiko/services/tile_proxy_server.dart';
+import 'package:hiiko/util/region/proxy_style_rewriter.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -120,7 +120,7 @@ class TileProxySpikeScreen extends ConsumerStatefulWidget {
 
 class _TileProxySpikeScreenState extends ConsumerState<TileProxySpikeScreen> {
   final _serverUrlController = TextEditingController(
-    text: 'https://demo.wanderer.to',
+    text: 'https://demo.hiiko.example',
   );
 
   List<RegionEntity> _regions = [];
@@ -156,8 +156,11 @@ class _TileProxySpikeScreenState extends ConsumerState<TileProxySpikeScreen> {
   }
 
   void _connect() {
-    final url = _serverUrlController.text.trim();
-    ref.read(apiProvider.notifier).updateBaseUrl(url);
+    final url = _serverUrlController.text.trim().replaceFirst(
+      RegExp(r'/+$'),
+      '',
+    );
+    ref.read(apiProvider).options.baseUrl = '$url/api/v1';
     _appendLog('api baseUrl -> $url');
   }
 

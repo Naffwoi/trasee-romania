@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/components/trail/photo_collage.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/auth_provider.dart';
+import 'package:hiiko/components/trail/photo_collage.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/util/app_config.dart';
 
-class WaypointCard extends ConsumerWidget {
+class WaypointCard extends StatelessWidget {
   final Waypoint waypoint;
 
   /// When set, an edit action is shown; tapping it invokes this callback.
@@ -22,17 +21,9 @@ class WaypointCard extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final hasPhotos =
         waypoint.localPhotos.isNotEmpty || waypoint.photos.isNotEmpty;
-
-    // Tolerates a null. `Auth.logout()` drops this provider to a value-less
-    // AsyncLoading, and a rejected session can now trigger that with this
-    // widget mounted (see `Auth._validateInBackground`) rather than only
-    // during the splash, where nothing was built yet. `requireValue!` throws
-    // in that window; degrading is a frame or two of wrong pixels before the
-    // router redirect lands.
-    final user = ref.watch(authProvider).value;
 
     // A waypoint whose photos have been downloaded for offline use (library)
     // carries BOTH `photos` (server filenames) and `localPhotos` (downloaded
@@ -48,7 +39,11 @@ class WaypointCard extends ConsumerWidget {
         : waypoint.photos
               .map(
                 (p) =>
-                    waypoint.getFileUrl(user?.serverUrl ?? '', p, thumb: '200x0') ??
+                    waypoint.getFileUrl(
+                      kDefaultServerUrl,
+                      p,
+                      thumb: '200x0',
+                    ) ??
                     '',
               )
               .toList();

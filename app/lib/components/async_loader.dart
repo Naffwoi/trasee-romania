@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import 'package:wanderer/components/base/wanderer_error.dart';
+import 'package:hiiko/components/base/hiiko_error.dart';
 
 class AsyncLoader<T> extends StatelessWidget {
   const AsyncLoader({
     required this.asyncValue,
     required this.mockData,
     required this.builder,
+    this.onRetry,
     this.enableSwitchAnimation = true,
     this.keepValueWhileLoading = false,
     super.key,
@@ -16,7 +17,8 @@ class AsyncLoader<T> extends StatelessWidget {
   final AsyncValue<T> asyncValue;
   final T mockData;
   final Widget Function(T data) builder;
-  Widget errorBuilder(Object err) => WandererError(err: err);
+  final VoidCallback? onRetry;
+  Widget errorBuilder(Object err) => HiikoError(err: err, onRetry: onRetry);
 
   final bool enableSwitchAnimation;
 

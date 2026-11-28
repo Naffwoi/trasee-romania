@@ -1,28 +1,29 @@
-import 'package:wanderer/components/map/map_ui_controls.dart';
+import 'package:hiiko/components/map/map_ui_controls.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/base/trail_collection_map.dart';
-import 'package:wanderer/components/base/wanderer_attribution.dart';
-import 'package:wanderer/components/base/wanderer_error.dart';
-import 'package:wanderer/components/map/center_on_location_button.dart';
-import 'package:wanderer/components/map/location_follow_controller.dart';
-import 'package:wanderer/components/map/location_marker_layer.dart';
-import 'package:wanderer/components/map/map_marker_gestures.dart';
-import 'package:wanderer/components/map/trail_layer.dart'
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/trail_collection_map.dart';
+import 'package:hiiko/components/base/hiiko_attribution.dart';
+import 'package:hiiko/components/base/hiiko_error.dart';
+import 'package:hiiko/components/map/center_on_location_button.dart';
+import 'package:hiiko/components/map/location_follow_controller.dart';
+import 'package:hiiko/components/map/location_marker_layer.dart';
+import 'package:hiiko/components/map/map_marker_gestures.dart';
+import 'package:hiiko/components/map/trail_layer.dart'
     show TrailLayer, trailPolylineLayers;
-import 'package:wanderer/components/trail/trail_list_item.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/location_tracking_mode_provider.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/list_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/components/category/category_icon.dart';
-import 'package:wanderer/util/geo/polyline.dart';
-import 'package:wanderer/util/map/reliable_fit_bounds.dart';
+import 'package:hiiko/components/trail/trail_list_item.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/location_tracking_mode_provider.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/trail/list_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/components/category/category_icon.dart';
+import 'package:hiiko/util/geo/polyline.dart';
+import 'package:hiiko/util/map/reliable_fit_bounds.dart';
 
 class ListDetailMapScreen extends ConsumerStatefulWidget {
   final String id;
@@ -86,7 +87,7 @@ class _ListDetailMapScreenState extends ConsumerState<ListDetailMapScreen> {
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (err, stack) => Scaffold(
-        body: WandererError(err: err, stack: stack),
+        body: HiikoError(err: err, stack: stack),
       ),
       data: (list) {
         final trails = list.expand?.trails ?? [];
@@ -158,17 +159,9 @@ class _ListDetailMapScreenState extends ConsumerState<ListDetailMapScreen> {
 
         return Scaffold(
           extendBodyBehindAppBar: true,
-          appBar: AppBar(
+          appBar: HiikoPageHeader(
             backgroundColor: Colors.transparent,
-            elevation: 0,
-            scrolledUnderElevation: 0,
-            leading: IconButton(
-              icon: const BackButtonIcon(),
-              onPressed: () => context.pop(),
-              style: IconButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.surface,
-              ),
-            ),
+            onBack: () => context.pop(),
           ),
           body: Stack(
             children: [
@@ -202,7 +195,7 @@ class _ListDetailMapScreenState extends ConsumerState<ListDetailMapScreen> {
                   const LocationMarkerLayer(),
                   LocationFollowController(trackingMode: _trackingMode),
                   SafeArea(
-                    child: WandererMapCompass(
+                    child: HiikoMapCompass(
                       hideIfRotatedNorth: true,
                       padding: const EdgeInsets.only(top: 0, right: 8),
                       onPressed: () {
@@ -214,8 +207,8 @@ class _ListDetailMapScreenState extends ConsumerState<ListDetailMapScreen> {
                       },
                     ),
                   ),
-                  const WandererMapScalebar(),
-                  const WandererAttribution(),
+                  const HiikoMapScalebar(),
+                  const HiikoAttribution(),
                 ],
               ),
 

@@ -1,24 +1,20 @@
-import 'dart:io';
-
-import 'package:duration/duration.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import 'package:wanderer/components/base/actor_avatar.dart';
-import 'package:wanderer/components/base/wanderer_photo.dart';
-import 'package:wanderer/components/trail/stat_chip.dart';
-import 'package:wanderer/components/trail/sync_status_chip.dart';
-import 'package:wanderer/components/trail/trail_category_label.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_summary.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/trail/curated_carpathian_photos.dart';
+import 'package:hiiko/components/base/actor_avatar.dart';
+import 'package:hiiko/components/trail/active_hikers_badge.dart';
+import 'package:hiiko/components/trail/stat_chip.dart';
+import 'package:hiiko/components/trail/sync_status_chip.dart';
+import 'package:hiiko/components/trail/trail_category_label.dart';
+import 'package:hiiko/components/trail/trail_thumbnail.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_summary.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/util/format.dart';
 
 class TrailListItem extends ConsumerWidget {
   final TrailSummary trail;
@@ -29,40 +25,14 @@ class TrailListItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final trailIsShared = trail.summaryShares?.isNotEmpty ?? false;
-    final user = ref.watch(authProvider).value;
-    if (user == null) return const SizedBox.shrink();
     final unit = ref.watch(unitProvider);
 
-    final String? localPath = trail.localPhotos.isNotEmpty
-        ? trail.localPhotos.first
-        : null;
-
-    final String? localFile =
-        trail.isLocal && localPath != null && File(localPath).existsSync()
-        ? localPath
-        : null;
-
-    final String? networkUrl = localFile == null
-        ? trail.getFileUrl(
-            user.serverUrl,
-            trail.summaryThumbnail,
-            thumb: "600x0",
-          )
-        : null;
-
-    final String? curatedAssetPath =
-        (localFile == null && isPlaceholderPhotoName(trail.summaryThumbnail))
-        ? resolveCuratedCarpathianPhoto(
-            name: trail.name,
-            location: trail.location,
-            lat: trail is TrailSearchResult
-                ? (trail as TrailSearchResult).geo.lat
-                : (trail is Trail ? (trail as Trail).lat : null),
-            lon: trail is TrailSearchResult
-                ? (trail as TrailSearchResult).geo.lng
-                : (trail is Trail ? (trail as Trail).lon : null),
-          )?.assetPath
-        : null;
+    final double? trailLat = trail is TrailSearchResult
+        ? (trail as TrailSearchResult).geo.lat
+        : (trail is Trail ? (trail as Trail).lat : null);
+    final double? trailLon = trail is TrailSearchResult
+        ? (trail as TrailSearchResult).geo.lng
+        : (trail is Trail ? (trail as Trail).lon : null);
 
     final String locale = Localizations.localeOf(context).toString();
 
@@ -89,12 +59,7 @@ class TrailListItem extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // ── Thumbnail ──────────────────────────────────────────
-                  _Thumbnail(
-                    localFile: localFile,
-                    networkUrl: networkUrl,
-                    curatedAssetPath: curatedAssetPath,
-                    trail: trail,
-                  ),
+                  _Thumbnail(trail: trail),
 
                   const SizedBox(width: 12),
 
@@ -221,6 +186,16 @@ class TrailListItem extends ConsumerWidget {
 
                         // Stats row
                         _StatsRow(trail: trail, unit: unit),
+                        if (!isUnsyncedState(trail.syncState) &&
+                            trail.id.isNotEmpty)
+                          ActiveHikersBadge(
+                            trailId: trail.id,
+                            lat: trailLat,
+                            lon: trailLon,
+                            compact: true,
+                            showWhenZero: false,
+                            topPadding: 6,
+                          ),
                       ],
                     ),
                   ),
@@ -246,17 +221,9 @@ class TrailListItem extends ConsumerWidget {
 // ── Private helpers ────────────────────────────────────────────────────────────
 
 class _Thumbnail extends StatelessWidget {
-  final String? localFile;
-  final String? networkUrl;
-  final String? curatedAssetPath;
   final TrailSummary trail;
 
-  const _Thumbnail({
-    required this.localFile,
-    required this.networkUrl,
-    this.curatedAssetPath,
-    required this.trail,
-  });
+  const _Thumbnail({required this.trail});
 
   @override
   Widget build(BuildContext context) {
@@ -265,26 +232,7 @@ class _Thumbnail extends StatelessWidget {
       child: SizedBox(
         width: 90,
         height: 90,
-        child: localFile != null
-            ? WandererPhoto.file(localFile!, errorBuilder: _placeholder)
-            : curatedAssetPath != null
-            ? Image.asset(curatedAssetPath!, fit: BoxFit.cover)
-            : networkUrl != null
-            ? WandererPhoto.network(networkUrl!, errorBuilder: _placeholder)
-            : _placeholder(context),
-      ),
-    );
-  }
-
-  Widget _placeholder(BuildContext context) {
-    return Container(
-      color: Theme.of(context).colorScheme.secondaryContainer,
-      child: Center(
-        child: SvgPicture.asset(
-          "assets/svgs/empty_state_trail_${Theme.of(context).brightness.name}.svg",
-          semanticsLabel: 'wanderer logo',
-          height: 40,
-        ),
+        child: TrailThumbnail(trail: trail, thumb: '600x0'),
       ),
     );
   }
@@ -400,8 +348,7 @@ class _StatsRow extends StatelessWidget {
         ),
         StatChip(
           icon: FontAwesomeIcons.clock,
-          label: Duration(seconds: (trailDisplayDuration(trail) ?? 0).toInt())
-              .pretty(abbreviated: true, tersity: DurationTersity.minute),
+          label: formatDurationSeconds(trailDisplayDuration(trail)),
         ),
         StatChip(
           icon: FontAwesomeIcons.arrowTrendUp,

@@ -1,7 +1,7 @@
 import { POCKETBASE_PROXY_SECRET } from "$app/env/private";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-const PREFIX = "wanderer-app";
+const PREFIX = "hiiko-app";
 export const APP_STATE_TTL_SECONDS = 600;
 
 // The proxy secret is the one secret every deployment shares between replicas.

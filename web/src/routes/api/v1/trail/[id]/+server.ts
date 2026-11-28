@@ -1,8 +1,8 @@
 import { TrailUpdateSchema } from '#lib/models/api/trail_schema.ts';
 import type { Trail } from "#lib/models/trail.ts";
 import { Collection, handleError, remove, update } from "#lib/util/api_util.ts";
+import { truncateTrailDates } from "#lib/util/date_util.ts";
 import type { RequestEvent } from "@sveltejs/kit";
-import type PocketBase from "pocketbase";
 import { acceptsActivityPub, activityPubObject } from "#lib/server/activitypub_objects.ts";
 
 /**
@@ -48,7 +48,7 @@ export async function GET(event: RequestEvent) {
             fetch: event.fetch,
         })
 
-        await enrichRecord(event.locals.pb, trail);
+        truncateTrailDates(trail);
         trail.expand?.waypoints_via_trail?.sort((a, b) => (a.distance_from_start ?? 0) - (b.distance_from_start ?? 0))
         return Response.json(trail, { headers: { vary: "Accept" } })
     } catch (e: any) {
@@ -59,7 +59,7 @@ export async function GET(event: RequestEvent) {
 export async function POST(event: RequestEvent) {
     try {
         const r = await update<Trail>(event, TrailUpdateSchema, Collection.trails)
-        await enrichRecord(event.locals.pb, r)
+        truncateTrailDates(r);
         return Response.json(r);
     } catch (e: any) {
         return handleError(e)
@@ -72,14 +72,5 @@ export async function DELETE(event: RequestEvent) {
         return Response.json(r);
     } catch (e: any) {
         return handleError(e)
-    }
-}
-
-
-
-async function enrichRecord(pb: PocketBase, r: Trail) {
-    r.date = r.date?.substring(0, 10) ?? "";
-    for (const log of r.expand?.summit_logs_via_trail ?? []) {
-        log.date = log.date.substring(0, 10);
     }
 }

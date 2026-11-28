@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
+
+	"pocketbase/util"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -12,7 +13,7 @@ import (
 
 // NodeInfo handles GET /.well-known/nodeinfo — returns the JRD discovery document.
 func NodeInfo(e *core.RequestEvent) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -75,10 +76,10 @@ func buildNodeInfo21(app core.App) (map[string]any, error) {
 	payload := map[string]any{
 		"version": "2.1",
 		"software": map[string]any{
-			"name":       "wanderer",
+			"name":       "hiiko",
 			"version":    "dev",
-			"homepage":   "https://wanderer.to",
-			"repository": "https://github.com/Flomp/wanderer",
+			"homepage":   util.OriginOrDefault(),
+			"repository": util.OriginOrDefault(),
 		},
 		"protocols": []string{"activitypub"},
 		"services": map[string]any{

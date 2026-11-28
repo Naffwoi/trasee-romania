@@ -1,0 +1,17 @@
+{
+  "code": "bad_request",
+  "data": {
+    "name": {
+      "code": "validation_required",
+      "message": "Cannot be blank."
+    }
+  },
+  "details": {
+    "name": {
+      "code": "validation_required",
+      "message": "Cannot be blank."
+    }
+  },
+  "error": "bad_request",
+  "message": "Failed to create record."
+}

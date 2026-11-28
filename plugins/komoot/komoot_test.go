@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/open-wanderer/wanderer/plugins/sdk"
+	"hiiko.ro/plugins/sdk"
 )
 
 func TestAcceptLanguageFromLocale(t *testing.T) {

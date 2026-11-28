@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/map/map_marker_gestures.dart';
-import 'package:wanderer/components/map/screen_marker_layer.dart';
-import 'package:wanderer/models/route_anchor.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
+import 'package:hiiko/components/map/map_marker_gestures.dart';
+import 'package:hiiko/components/map/screen_marker_layer.dart';
+import 'package:hiiko/models/route_anchor.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
 
 /// Interactive route-anchor markers rendered as Flutter widgets over the
 /// native map via a single [ScreenMarkerLayer]: numbered, draggable markers
@@ -228,7 +229,7 @@ Widget _buildNumberedMarker(
 }) {
   final accent = Theme.of(context).brightness == Brightness.dark
       ? const Color(0xff3E435B)
-      : const Color(0xff242734);
+      : HiikoTokens.ink;
 
   return Container(
     decoration: BoxDecoration(

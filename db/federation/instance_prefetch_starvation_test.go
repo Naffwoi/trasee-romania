@@ -23,11 +23,11 @@ const (
 	starvationContentFlood   = 301
 	starvationLifecycleFlood = 31
 	starvationVariantFlood   = 60
-	// canonical path of a Wanderer instance actor
+	// canonical path of a hiiko instance actor
 	starvationInstancePath = "/api/v1/activitypub/instance"
 )
 
-// newPeer is a Wanderer instance that is not a peer yet: it is reachable as
+// newPeer is a hiiko instance that is not a peer yet: it is reachable as
 // http://newpeer.example on the default port and serves its instance actor only
 // at the canonical path and only once ready is set.
 type newPeer struct {

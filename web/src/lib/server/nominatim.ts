@@ -96,7 +96,7 @@ export async function fetchNominatim(event: RequestEvent, path: string, params: 
             const timeout = setTimeout(() => controller.abort(), NOMINATIM_TIMEOUT_MS);
             try {
                 const headers: Record<string, string> = {
-                    "User-Agent": `wanderer/${version}`,
+                    "User-Agent": `hiiko/${version}`,
                 };
                 if (acceptLanguage) {
                     headers["Accept-Language"] = acceptLanguage;

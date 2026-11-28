@@ -508,7 +508,7 @@ func TestProcessDeleteTrailActivity(t *testing.T) {
 }
 
 // A reply from other ActivityPub software is accepted as a comment although
-// its id is not a Wanderer comment IRI. Its Delete has to be understood the
+// its id is not a hiiko comment IRI. Its Delete has to be understood the
 // same way, or the comment outlives the post.
 func TestProcessDeleteForeignCommentActivity(t *testing.T) {
 	setup := func(t *testing.T) (*trailDeleteFixture, *core.Collection) {

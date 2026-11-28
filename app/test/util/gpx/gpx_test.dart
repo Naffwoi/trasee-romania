@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
 import 'package:gpx/gpx.dart';
 
 void main() {

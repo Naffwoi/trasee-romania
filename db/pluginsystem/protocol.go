@@ -191,11 +191,6 @@ type ResponseExpect struct {
 	MaxBytes     int64    `json:"maxBytes,omitempty"`
 }
 
-type TrackTransferPlan struct {
-	Format   string          `json:"format"`
-	Transfer HostRequestSpec `json:"transfer"`
-}
-
 type TrailSendPlan struct {
 	Request HostRequestSpec `json:"request"`
 }

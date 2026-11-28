@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 
-/// The oldest wanderer server version this app works with, as reported in
+/// The oldest hiiko server version this app works with, as reported in
 /// `software.version` of the server's NodeInfo 2.1 document.
 ///
 /// NodeInfo itself is the first gate: it ships only with app-compatible
@@ -8,26 +8,6 @@ import 'package:dio/dio.dart';
 /// the app branch). A server without it is too old regardless of version.
 /// Raise this when the app starts depending on a newer server.
 const List<int> kMinimumServerVersion = [0, 21, 2];
-
-/// Thrown when signing in to a server whose wanderer version the app cannot
-/// talk to — the backstop for a sign-in started before
-/// [checkServerCompatibility] had answered for the selected server.
-///
-/// Without this check such a server fails somewhere inside the sign-in
-/// round-trips — typically as a parse error on a response shape the app does
-/// not know — which tells the user nothing about the actual cause.
-class IncompatibleServerException implements Exception {
-  /// The server's wanderer version, when it reports one. Servers predating
-  /// NodeInfo do not.
-  final String? serverVersion;
-
-  const IncompatibleServerException([this.serverVersion]);
-
-  @override
-  String toString() =>
-      'IncompatibleServerException: server version ${serverVersion ?? 'unknown'} '
-      'is older than ${kMinimumServerVersion.join('.')}';
-}
 
 /// Parses the `major.minor.patch` prefix of [version], ignoring any
 /// pre-release or build suffix. Returns null when there is none.
@@ -47,16 +27,16 @@ bool _isAtLeast(List<int> version, List<int> minimum) {
 /// Whether a NodeInfo 2.1 answer comes from a compatible server: `true` or
 /// `false` when that can be told, `null` when it cannot.
 ///
-/// - A wanderer document decides by its `software.version`. One that does not
+/// - A hiiko document decides by its `software.version`. One that does not
 ///   parse (a development build) is given the benefit of the doubt: having
 ///   NodeInfo at all already rules out the servers this check exists for.
-/// - Any other successful answer, or a 404, is incompatible: a wanderer
-///   server from before NodeInfo, or not a wanderer server.
+/// - Any other successful answer, or a 404, is incompatible: a hiiko
+///   server from before NodeInfo, or not a hiiko server.
 /// - Any other status is undecided: a server or proxy error says nothing
 ///   about the version behind it.
 bool? isCompatibleNodeInfo(int? statusCode, Object? data) {
   final software = data is Map ? data['software'] : null;
-  if (software is Map && software['name'] == 'wanderer') {
+  if (software is Map && software['name'] == 'hiiko') {
     final raw = software['version'];
     final version = raw is String ? _parseVersion(raw) : null;
     return version == null || _isAtLeast(version, kMinimumServerVersion);
@@ -74,7 +54,7 @@ class ServerCompatibility {
   /// (the server was unreachable or answered with an error).
   final bool? isCompatible;
 
-  /// The server's wanderer version, when it reports one. Servers predating
+  /// The server's hiiko version, when it reports one. Servers predating
   /// NodeInfo do not.
   final String? serverVersion;
 
@@ -83,10 +63,10 @@ class ServerCompatibility {
   bool get isIncompatible => isCompatible == false;
 }
 
-/// Checks whether the wanderer server at [serverUrl] is compatible with the
+/// Checks whether the hiiko server at [serverUrl] is compatible with the
 /// app, by its NodeInfo 2.1 document.
 ///
-/// Reads the document straight from its fixed wanderer path instead of
+/// Reads the document straight from its fixed hiiko path instead of
 /// following the `/.well-known/nodeinfo` discovery link: that link is built
 /// from the server's `ORIGIN`, which need not be the address the app reaches
 /// it under (a LAN IP, a second domain).

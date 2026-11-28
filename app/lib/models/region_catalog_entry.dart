@@ -1,5 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:wanderer/models/region_status.dart';
+import 'package:hiiko/models/region_status.dart';
 
 part 'region_catalog_entry.freezed.dart';
 part 'region_catalog_entry.g.dart';

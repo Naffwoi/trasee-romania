@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	sdkgpx "github.com/open-wanderer/wanderer/plugins/sdk/gpx"
-	"github.com/open-wanderer/wanderer/plugins/sdk/polyline"
+	sdkgpx "hiiko.ro/plugins/sdk/gpx"
+	"hiiko.ro/plugins/sdk/polyline"
 )
 
 func TestUserIDFromJWT(t *testing.T) {
@@ -68,7 +68,7 @@ func TestProportionalIndex(t *testing.T) {
 }
 
 func TestGPXBytesEscapesTrackName(t *testing.T) {
-	data, err := sdkgpx.Track("wanderer Hammerhead plugin", "A & B", []sdkgpx.Point{{Lat: 46.1, Lon: 8.2}})
+	data, err := sdkgpx.Track("hiiko Hammerhead plugin", "A & B", []sdkgpx.Point{{Lat: 46.1, Lon: 8.2}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

@@ -46,15 +46,16 @@ export function isVideoURL(url: string) {
 }
 
 export function saveAs(data: Blob, fileName: string) {
-    var a = document.createElement("a") as HTMLAnchorElement;
+    const a = document.createElement("a");
     a.setAttribute("style", "display: none");
     document.body.appendChild(a);
     const url = window.URL.createObjectURL(data);
     a.href = url;
     a.download = fileName;
     a.click();
+    a.remove();
     window.URL.revokeObjectURL(url);
-};
+}
 
 function buildFormData(
     formData: FormData,
@@ -118,7 +119,7 @@ export function objectToFormData(data: Object, exclude?: string[]) {
     return formData;
 }
 
-const GPX_CACHE_NAME = "wanderer-gpx-v1";
+const GPX_CACHE_NAME = "hiiko-gpx-v1";
 
 export async function fetchGPX(
     trail: { gpx?: string } & Record<string, any>,

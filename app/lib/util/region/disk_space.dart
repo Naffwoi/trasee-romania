@@ -109,12 +109,17 @@ Future<int?> freeDiskSpaceBytes([String? forPath]) {
 /// [safetyMultiplier] is a tunable heuristic, not a
 /// fixed guarantee: it accounts for the coexisting `.part` file during a
 /// resumed download (twice the declared size, momentarily) plus a margin for
-/// the OS's own reserved space. Defaults to `1.75`.
+/// the OS's own reserved space. Defaults to `1.75` for single-region archive
+/// downloads (strict `>`). Callers with their own contract margin (e.g.
+/// `MassifOfflinePackService`'s `1.15x` inclusive `>=` guard) pass explicit
+/// [safetyMultiplier] and [inclusive] values.
 bool hasEnoughSpace({
   required int? freeBytes,
   required int declaredSizeBytes,
   double safetyMultiplier = 1.75,
+  bool inclusive = false,
 }) {
   if (freeBytes == null) return false;
-  return freeBytes > declaredSizeBytes * safetyMultiplier;
+  final required = declaredSizeBytes * safetyMultiplier;
+  return inclusive ? freeBytes >= required.ceil() : freeBytes > required;
 }

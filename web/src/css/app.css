@@ -32,7 +32,23 @@
     --color-footer-background: rgba(var(--footer-background));
     --color-separator: rgba(var(--separator));
 
-    --font-sans: "IBMPlexSans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    /* hiiko palette */
+    --color-forest: #1F5A4E;
+    --color-forest-hover: #17443B;
+    --color-ink: #142420;
+    --color-cabinet: #4A9183;
+    --color-sage: #F4F6F3;
+    --color-mint: #E3EEE9;
+    --color-text-secondary: #3E514B;
+    --color-text-muted: #5E6F69;
+    --color-border: #E1E7E3;
+    --color-border-strong: #D5DDD8;
+    --color-sos: #B62F24;
+    --color-record: #E35A4C;
+    --color-danger-bg: #F8E5E2;
+    --color-danger-text: #8F2219;
+
+    --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, sans-serif;
 
     --fa-width: auto;
 }
@@ -48,52 +64,93 @@
     }
 }
 
+/* Figtree — latin-ext + latin (OFL) */
 @font-face {
-    font-family: "IBMPlexSans";
-    src:
-        url("/fonts/IBMPlexSans/IBMPlexSans-Regular.woff2") format("woff2"),
-        url("/fonts/IBMPlexSans/IBMPlexSans-Regular.ttf") format("truetype");
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-Regular-latin-ext.woff2") format("woff2");
     font-weight: 400;
     font-style: normal;
     font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 @font-face {
-    font-family: "IBMPlexSans";
-    src:
-        url("/fonts/IBMPlexSans/IBMPlexSans-Italic.woff2") format("woff2"),
-        url("/fonts/IBMPlexSans/IBMPlexSans-Italic.ttf") format("truetype");
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-Regular-latin.woff2") format("woff2");
     font-weight: 400;
-    font-style: italic;
+    font-style: normal;
     font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @font-face {
-    font-family: "IBMPlexSans";
-    src:
-        url("/fonts/IBMPlexSans/IBMPlexSans-Medium.woff2") format("woff2"),
-        url("/fonts/IBMPlexSans/IBMPlexSans-Medium.ttf") format("truetype");
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-Medium-latin-ext.woff2") format("woff2");
     font-weight: 500;
     font-style: normal;
     font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 @font-face {
-    font-family: "IBMPlexSans";
-    src:
-        url("/fonts/IBMPlexSans/IBMPlexSans-SemiBold.woff2") format("woff2"),
-        url("/fonts/IBMPlexSans/IBMPlexSans-SemiBold.ttf") format("truetype");
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-Medium-latin.woff2") format("woff2");
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-SemiBold-latin-ext.woff2") format("woff2");
     font-weight: 600;
     font-style: normal;
     font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 @font-face {
-    font-family: "IBMPlexSans";
-    src:
-        url("/fonts/IBMPlexSans/IBMPlexSans-Bold.woff2") format("woff2"),
-        url("/fonts/IBMPlexSans/IBMPlexSans-Bold.ttf") format("truetype");
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-SemiBold-latin.woff2") format("woff2");
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-Bold-latin-ext.woff2") format("woff2");
     font-weight: 700;
     font-style: normal;
     font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-Bold-latin.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-ExtraBold-latin-ext.woff2") format("woff2");
+    font-weight: 800;
+    font-style: normal;
+    font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Figtree";
+    src: url("/fonts/Figtree/Figtree-ExtraBold-latin.woff2") format("woff2");
+    font-weight: 800;
+    font-style: normal;
+    font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }

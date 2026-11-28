@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -184,6 +186,86 @@ func isPrivateOrReservedIP(ip net.IP) bool {
 	}
 
 	return false
+}
+
+// IsPublicHTTPSURL reports whether raw is an absolute https URL without
+// credentials whose host is a public DNS name or a public IP literal. It is a
+// syntactic gate for client-supplied URLs (e.g. Web Push endpoints): private,
+// loopback, link-local and reserved IP literals, "localhost" and single-label
+// hosts such as internal service names are refused. Names are not resolved
+// here; publicDialContext still vets every resolved address at dial time.
+func IsPublicHTTPSURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u == nil {
+		return false
+	}
+	if !strings.EqualFold(u.Scheme, "https") || u.User != nil || u.Opaque != "" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if host == "" {
+		return false
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return !isPrivateOrReservedIP(net.IP(addr.AsSlice()))
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return false
+	}
+	return strings.Contains(host, ".")
+}
+
+// IsAllowedWebPushEndpoint reports whether raw is a Web Push endpoint on a known
+// browser push service: a public https URL (see IsPublicHTTPSURL) with no
+// credentials, an empty or 443 port, and a host that is exactly
+// fcm.googleapis.com or web.push.apple.com, or a non-empty subdomain of
+// push.services.mozilla.com, notify.windows.com or push.apple.com. Anything else
+// (including lookalikes and IP literals) is refused so client-supplied endpoints
+// can never turn SOS fan-out into requests to arbitrary hosts.
+func IsAllowedWebPushEndpoint(raw string) bool {
+	if !IsPublicHTTPSURL(raw) {
+		return false
+	}
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.User != nil {
+		return false
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if _, err := netip.ParseAddr(host); err == nil {
+		return false
+	}
+	switch host {
+	case "fcm.googleapis.com", "web.push.apple.com":
+		return true
+	}
+	for _, parent := range []string{"push.services.mozilla.com", "notify.windows.com", "push.apple.com"} {
+		if hasStrictSubdomain(host, parent) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasStrictSubdomain reports whether host is "<label(s)>.parent" with a
+// non-empty, well-formed subdomain part (no empty labels).
+func hasStrictSubdomain(host, parent string) bool {
+	suffix := "." + parent
+	if !strings.HasSuffix(host, suffix) {
+		return false
+	}
+	sub := strings.TrimSuffix(host, suffix)
+	if sub == "" {
+		return false
+	}
+	for _, label := range strings.Split(sub, ".") {
+		if label == "" {
+			return false
+		}
+	}
+	return true
 }
 
 // publicDialContext resolves the host once, refuses private or reserved addresses,

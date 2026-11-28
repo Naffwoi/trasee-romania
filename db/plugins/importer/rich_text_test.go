@@ -12,7 +12,7 @@ import (
 )
 
 func TestImportTrailSanitizesRichTextBeforeFieldValidation(t *testing.T) {
-	t.Setenv("ORIGIN", "https://wanderer.example.test")
+	t.Setenv("ORIGIN", "https://hiiko.example.test")
 	app, err := tests.NewTestApp(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

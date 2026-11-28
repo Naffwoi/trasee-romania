@@ -5,6 +5,7 @@ import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maplibre/maplibre.dart' as ml;
@@ -12,29 +13,49 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:quick_actions/quick_actions.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
-import 'package:wanderer/components/toast_overlay.dart';
-import 'package:wanderer/entities/active_navigation_entity.dart';
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/cookie_jar_provider.dart';
-import 'package:wanderer/models/navigate_response.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/region/tile_proxy_provider.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
-import 'package:wanderer/services/tile_proxy_server.dart';
-import 'package:wanderer/services/user_ca_trust.dart';
-import 'package:wanderer/util/image_cache.dart';
-import 'package:wanderer/provider/account_scope_invalidation.dart';
-import 'package:wanderer/store/active_navigation_store.dart' as active_nav;
-import 'package:wanderer/store/breadcrumb_slab_store.dart';
-import 'package:wanderer/store/local_photo_store.dart';
-import 'package:wanderer/store/local_trail_store.dart';
-import 'package:wanderer/actions/launch_navigation.dart';
-import 'package:wanderer/services/app_shortcuts.dart';
-import 'package:wanderer/services/session_gap_backfill.dart';
-import 'package:wanderer/services/tracelet_position_source.dart';
+import 'package:hiiko/components/toast_overlay.dart';
+import 'package:hiiko/entities/active_navigation_entity.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/cookie_jar_provider.dart';
+import 'package:hiiko/models/navigate_response.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/region/tile_proxy_provider.dart';
+import 'package:hiiko/provider/smart_outdoor_prefs_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/provider/welcome/welcome_seen_provider.dart';
+import 'package:hiiko/routes/incoming_sos_screen.dart';
+import 'package:hiiko/services/tile_proxy_server.dart';
+import 'package:hiiko/services/user_ca_trust.dart';
+import 'package:hiiko/util/account_routes.dart';
+import 'package:hiiko/util/app_config.dart';
+import 'package:hiiko/util/image_cache.dart';
+import 'package:hiiko/util/server_url.dart';
+import 'package:hiiko/provider/account_scope_invalidation.dart';
+import 'package:hiiko/store/active_navigation_store.dart' as active_nav;
+import 'package:hiiko/store/breadcrumb_slab_store.dart';
+import 'package:hiiko/store/local_photo_store.dart';
+import 'package:hiiko/store/local_trail_store.dart';
+import 'package:hiiko/actions/launch_navigation.dart';
+import 'package:hiiko/services/app_shortcuts.dart';
+import 'package:hiiko/services/local_notifications_bootstrap.dart';
+import 'package:hiiko/services/offline_auto_update_coordinator.dart';
+import 'package:hiiko/services/outbox/live_outbox.dart';
+import 'package:hiiko/services/session_gap_backfill.dart';
+import 'package:hiiko/services/ble/ble_mesh_engine.dart';
+import 'package:hiiko/services/navigation/active_navigation_host.dart';
+import 'package:hiiko/services/navigation/nav_session_persistence.dart'
+    show ActiveRouteOverrideStore, NavSessionValidator;
+import 'package:hiiko/services/sos/incoming_sos_bus.dart';
+import 'package:hiiko/services/sos/sos_controller.dart';
+import 'package:hiiko/services/sos/sos_passive_listen.dart';
+import 'package:hiiko/services/tracelet_position_source.dart';
+import 'package:hiiko/util/crash_log.dart';
+import 'package:hiiko/util/crash_loop_guard.dart';
+import 'package:hiiko/util/navigation/smart_outdoor_prefs_store.dart';
 
 import 'i18n/app_localizations.dart';
 import 'objectbox.g.dart';
@@ -48,6 +69,9 @@ import 'util/inbound_uri_guard.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Wave F E1/E0b: before anything that can crash (store, proxy, restore).
+  await installCrashLogging();
+  await CrashLoopGuard.instance.onLaunch();
 
   // On Android, dart:io trusts only system CAs, so self-hosted instances
   // behind a user-installed private root CA fail TLS (#1255). This must run
@@ -72,7 +96,13 @@ void main() async {
     storage: FileStorage(cookiePath),
     ignoreExpires: false,
   );
-  WandererImageCacheManager.cookieJar = jar;
+  HiikoImageCacheManager.cookieJar = jar;
+
+  // Existing installs that were signed in to a different server than the fixed
+  // kDefaultServerUrl are reset to signed-out guest state so no request is
+  // ever issued to another host. Release any unsynced captures to guest BEFORE
+  // removing the stale UserEntity so recorded hikes are never stranded.
+  await resetStaleServerUsers(store, jar);
 
   // Fire-and-forget: the setting persists in MapLibre's own database, and a
   // map surfacing before it lands only misses caching for the first tiles.
@@ -80,6 +110,11 @@ void main() async {
 
   final appSupportDir = await getApplicationSupportDirectory();
   final breadcrumbSlabStore = BreadcrumbSlabStore.forDirectory(appSupportDir);
+  final welcomeSeenStore = WelcomeSeenStore.forDirectory(appSupportDir);
+  final smartOutdoorPrefsStore = SmartOutdoorPrefsStore(
+    directory: () async => appSupportDir,
+  );
+  final initialSmartOutdoorPrefs = await smartOutdoorPrefsStore.load();
 
   runApp(
     ProviderScope(
@@ -90,10 +125,180 @@ void main() async {
         tileProxyServerProvider.overrideWithValue(proxyServer),
         cookieJarProvider.overrideWithValue(jar),
         breadcrumbSlabStoreProvider.overrideWithValue(breadcrumbSlabStore),
+        welcomeSeenStoreProvider.overrideWithValue(welcomeSeenStore),
+        smartOutdoorPrefsStoreProvider.overrideWithValue(
+          smartOutdoorPrefsStore,
+        ),
+        initialSmartOutdoorPrefsProvider.overrideWithValue(
+          initialSmartOutdoorPrefs,
+        ),
       ],
       child: MainApp(),
     ),
   );
+}
+
+/// Releases unsynced local captures of any cached [UserEntity] whose server URL
+/// differs from [kDefaultServerUrl] to guest (`owner = null`) before deleting
+/// the stale user rows and clearing cookies.
+@visibleForTesting
+Future<void> resetStaleServerUsers(
+  Store store,
+  CookieJar jar, {
+  Future<int> Function(Store store, String ownerAccountId)? releaseToGuest,
+}) async {
+  final userBox = store.box<UserEntity>();
+  final staleUsers = userBox
+      .getAll()
+      .where(
+        (u) =>
+            (normalizeServerUrl(u.serverUrl) ?? u.serverUrl) !=
+            kDefaultServerUrl,
+      )
+      .toList();
+  if (staleUsers.isEmpty) return;
+
+  final release =
+      releaseToGuest ??
+      (s, ownerAccountId) async =>
+          releaseUnsyncedTrailsToGuest(s, ownerAccountId);
+  for (final user in staleUsers) {
+    await release(store, user.id);
+  }
+  userBox.removeMany(staleUsers.map((u) => u.obxId).toList());
+  await jar.deleteAll();
+}
+
+/// Whether [uri] is a gated auth screen (`/login?gate=1` or `/register?gate=1`)
+/// that pops back to its caller instead of running the post-auth redirect.
+bool _isGatedAuthUri(Uri uri) {
+  final path = uri.path;
+  return uri.queryParameters['gate'] == '1' &&
+      (path == AccountRoutes.login || path == AccountRoutes.register);
+}
+
+/// Whether [uri] is a cold-start or non-gated auth route whose router redirect
+/// will pick up a pending external import/shortcut automatically.
+@visibleForTesting
+bool isRedirectHandledOutsideUri(Uri uri) {
+  if (_isGatedAuthUri(uri)) return false;
+  final path = uri.path;
+  return path == '' ||
+      path == '/' ||
+      path == AccountRoutes.login ||
+      path == AccountRoutes.register ||
+      path == AccountRoutes.welcome;
+}
+
+Uri _effectiveTopUri(GoRouter router) {
+  final config = router.routerDelegate.currentConfiguration;
+  final topMatch = config.matches.lastOrNull;
+  return topMatch is ImperativeRouteMatch ? topMatch.matches.uri : config.uri;
+}
+
+/// Opens [location] on [router] for an inbound external intent (file share or
+/// app shortcut). Returns `true` when the router redirect will handle it, or
+/// `false` when handled directly here.
+///
+/// When a gated auth route (`/login?gate=1` or `/register?gate=1`) is on top,
+/// waits for that gate route to pop before pushing [location] so the pending
+/// import/shortcut is never suppressed and never interrupts an active sign-in.
+@visibleForTesting
+bool openLocationFromOutside(
+  GoRouter router,
+  String location, {
+  void Function(VoidCallback detach)? onAttachGateWaiter,
+}) {
+  final effectiveUri = _effectiveTopUri(router);
+  if (isRedirectHandledOutsideUri(effectiveUri)) return true;
+
+  if (_isGatedAuthUri(effectiveUri)) {
+    void onRouteChange() {
+      final latestUri = _effectiveTopUri(router);
+      if (_isGatedAuthUri(latestUri)) return;
+      router.routerDelegate.removeListener(onRouteChange);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final afterPopUri = _effectiveTopUri(router);
+        if (afterPopUri.path != location) {
+          router.push(location);
+        }
+      });
+    }
+
+    router.routerDelegate.addListener(onRouteChange);
+    onAttachGateWaiter?.call(
+      () => router.routerDelegate.removeListener(onRouteChange),
+    );
+    return false;
+  }
+
+  if (effectiveUri.path != location) {
+    router.push(location);
+  }
+  return false;
+}
+
+/// Consumes the one-time [sessionExpiredProvider] flag at the app root and
+/// displays `session_expired_message` via [ToastOverlay]'s root `SnackBar`.
+class SessionExpiredListener extends ConsumerStatefulWidget {
+  const SessionExpiredListener({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<SessionExpiredListener> createState() =>
+      _SessionExpiredListenerState();
+}
+
+class _SessionExpiredListenerState
+    extends ConsumerState<SessionExpiredListener> {
+  ProviderSubscription<bool>? _sub;
+  bool _scheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = ref.listenManual<bool>(sessionExpiredProvider, (_, expired) {
+      if (expired) _scheduleToast();
+    }, fireImmediately: true);
+  }
+
+  void _scheduleToast() {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (!mounted) return;
+      if (!ref.read(sessionExpiredProvider)) return;
+      final l10n = AppLocalizations.of(context);
+      // No localizations above this widget yet: keep the flag for the next
+      // frame instead of showing a hard-coded string.
+      if (l10n == null) {
+        _scheduleToast();
+        return;
+      }
+      ref.read(sessionExpiredProvider.notifier).consume();
+      final message = l10n.session_expired_message;
+      ref
+          .read(toastProvider.notifier)
+          .add(
+            ToastMessage(
+              type: ToastType.warning,
+              icon: FontAwesomeIcons.circleExclamation,
+              text: message,
+            ),
+          );
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Global provider retry policy, replacing Riverpod's default of 10 attempts
@@ -138,6 +343,132 @@ Future<void> _raiseAmbientTileCacheSize() async {
   }
 }
 
+/// Coordinates the app-root upload-drain and session-validation retry hooks:
+/// - `sessionValidatedProvider` false→true edge: kicks `drainIfOnline()` once
+///   a cached session finishes background validation (or re-validates after an
+///   offline startup).
+/// - `onlineStatusProvider` false→true edge: kicks `drainIfOnline()` when
+///   already validated (otherwise `Auth` retries validation first, and the
+///   resulting `sessionValidatedProvider` false→true edge kicks the drain).
+/// - `AppLifecycleState.resumed`: retries pending validation if unvalidated,
+///   else kicks `drainIfOnline()`.
+/// - Cold-start auth settlement: only kicks when `sessionValidatedProvider` is
+///   already true (otherwise waits for the false→true edge above).
+@visibleForTesting
+class AppSyncDrainController {
+  AppSyncDrainController._({
+    required bool Function() readSessionValidated,
+    required UserEntity? Function() readAuthUser,
+    required Future<void> Function() triggerDrain,
+    required Future<void> Function() retryPendingValidation,
+    required Future<void> Function() triggerOfflineAutoUpdate,
+    required ProviderSubscription<bool> Function(
+      void Function(bool? prev, bool next) listener,
+    )
+    listenSessionValidated,
+    required ProviderSubscription<bool> Function(
+      void Function(bool? prev, bool next) listener,
+    )
+    listenOnlineStatus,
+  }) : _readSessionValidated = readSessionValidated,
+       _readAuthUser = readAuthUser,
+       _triggerDrain = triggerDrain,
+       _retryPendingValidation = retryPendingValidation,
+       _triggerOfflineAutoUpdate = triggerOfflineAutoUpdate {
+    _sessionValidatedSub = listenSessionValidated((bool? prev, bool next) {
+      if (prev == false && next == true && _readAuthUser() != null) {
+        _coldStartDrainKicked = true;
+        unawaited(_triggerDrain());
+      }
+    });
+    _onlineStatusSub = listenOnlineStatus((bool? prev, bool next) {
+      if (prev == false && next == true) {
+        unawaited(_triggerOfflineAutoUpdate());
+        if (_readSessionValidated()) {
+          unawaited(_triggerDrain());
+        }
+      }
+    });
+  }
+
+  static Future<void> _runOfflineAutoUpdateSafe(
+    Future<OfflineAutoUpdateResult> Function() runner,
+  ) async {
+    try {
+      await runner();
+    } catch (_) {}
+  }
+
+  factory AppSyncDrainController.forWidgetRef(WidgetRef ref) =>
+      AppSyncDrainController._(
+        readSessionValidated: () => ref.read(sessionValidatedProvider),
+        readAuthUser: () => ref.read(authProvider).value,
+        triggerDrain: () =>
+            ref.read(trailSyncProvider.notifier).drainIfOnline(),
+        retryPendingValidation: () =>
+            ref.read(authProvider.notifier).retryPendingValidation(),
+        triggerOfflineAutoUpdate: () => _runOfflineAutoUpdateSafe(
+          () => ref.read(offlineAutoUpdateCoordinatorProvider).runIfEligible(),
+        ),
+        listenSessionValidated: (listener) =>
+            ref.listenManual<bool>(sessionValidatedProvider, listener),
+        listenOnlineStatus: (listener) =>
+            ref.listenManual<bool>(onlineStatusProvider, listener),
+      );
+
+  factory AppSyncDrainController.forContainer(ProviderContainer container) =>
+      AppSyncDrainController._(
+        readSessionValidated: () => container.read(sessionValidatedProvider),
+        readAuthUser: () => container.read(authProvider).value,
+        triggerDrain: () =>
+            container.read(trailSyncProvider.notifier).drainIfOnline(),
+        retryPendingValidation: () =>
+            container.read(authProvider.notifier).retryPendingValidation(),
+        triggerOfflineAutoUpdate: () => _runOfflineAutoUpdateSafe(
+          () => container
+              .read(offlineAutoUpdateCoordinatorProvider)
+              .runIfEligible(),
+        ),
+        listenSessionValidated: (listener) =>
+            container.listen<bool>(sessionValidatedProvider, listener),
+        listenOnlineStatus: (listener) =>
+            container.listen<bool>(onlineStatusProvider, listener),
+      );
+
+  final bool Function() _readSessionValidated;
+  final UserEntity? Function() _readAuthUser;
+  final Future<void> Function() _triggerDrain;
+  final Future<void> Function() _retryPendingValidation;
+  final Future<void> Function() _triggerOfflineAutoUpdate;
+
+  late final ProviderSubscription<bool> _sessionValidatedSub;
+  late final ProviderSubscription<bool> _onlineStatusSub;
+  bool _coldStartDrainKicked = false;
+
+  void onAuthSettled(UserEntity? user) {
+    if (user == null) return;
+    if (!_readSessionValidated()) return;
+    if (!_coldStartDrainKicked) {
+      _coldStartDrainKicked = true;
+      unawaited(_triggerDrain());
+    }
+  }
+
+  void onAppResumed() {
+    unawaited(_triggerOfflineAutoUpdate());
+    if (!_readSessionValidated()) {
+      unawaited(_retryPendingValidation());
+      return;
+    }
+    unawaited(_triggerDrain());
+  }
+
+  void dispose() {
+    _sessionValidatedSub.close();
+    _onlineStatusSub.close();
+  }
+}
+
 class MainApp extends ConsumerStatefulWidget {
   const MainApp({super.key});
 
@@ -155,23 +486,26 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
   String? _lastAuthUserId;
   bool _authSeen = false;
 
-  // The deferred-upload drain's three triggers. Cold start needs its
-  // own one-shot kick because `AppLifecycleState.resumed` never fires on a
-  // fresh launch; `_syncDrainColdStartKicked` keeps a later auth
-  // re-emission from re-firing it (the drain's own re-entrancy guard would
-  // make a duplicate harmless anyway, but the one-shot keeps intent legible).
-  // The connectivity half lives in its own `listenManual` subscription,
-  // closed alongside `_authSub` in [dispose].
-  bool _syncDrainColdStartKicked = false;
-  ProviderSubscription? _onlineStatusSub;
+  // Coordinates the deferred-upload drain triggers (sessionValidatedProvider
+  // false->true edge, onlineStatusProvider false->true edge, cold-start when
+  // already validated, and AppLifecycleState.resumed). Closed in [dispose].
+  late final AppSyncDrainController _syncDrainController;
 
   StreamSubscription<List<SharedMediaFile>>? _shareSub;
+
+  /// Puts the incoming-SOS page on screen (Wave F D2).
+  late final IncomingSosPresenter _sosPresenter;
+
+  /// Keeps the Bluetooth radio in its passive scan while the app is in the
+  /// foreground, so a nearby SOS is heard without a hike (amendments AM-5).
+  late final SosPassiveListen _sosPassiveListen;
 
   final _quickActions = const QuickActions();
   Locale? _shortcutsLocale;
 
   VoidCallback? _resumeRouteWaiter;
   GoRouter? _resumeRouteWaiterRouter;
+  VoidCallback? _outsideGateWaiterDetach;
 
   @override
   void initState() {
@@ -190,21 +524,43 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
     // work; independent of the drain kicks below.
     final store = ref.read(objectBoxProvider);
     unawaited(
-      sweepOrphanedUnsyncedPhotos(keepLocalIds: unsyncedLocalIds(store)),
+      Future(
+        () => sweepOrphanedUnsyncedPhotos(keepLocalIds: unsyncedLocalIds(store)),
+      ),
     );
 
-    // The connectivity-regained trigger: fires only on a false-to-true
-    // transition. `listenManual` with no `fireImmediately` never calls this
-    // for the provider's baseline value, so there is no separate guard
-    // needed for that case. Closed alongside `_authSub` in [dispose].
-    _onlineStatusSub = ref.listenManual<bool>(onlineStatusProvider, (
-      bool? prev,
-      bool next,
-    ) {
-      if (prev == false && next == true) {
-        unawaited(ref.read(trailSyncProvider.notifier).drainIfOnline());
-      }
-    });
+    // Attach session-validation, connectivity-regained, cold-start, and
+    // foreground-resume upload-drain triggers. Closed in [dispose].
+    _syncDrainController = AppSyncDrainController.forWidgetRef(ref);
+
+    // Initialize the generic live/offline outbox on startup so queued reports,
+    // votes, and trail edits flush once online and maintain periodic retries.
+    ref.read(liveOutboxProvider);
+
+    // Bluetooth SOS packets reach the incoming-SOS bus from every screen, not
+    // only from navigation (the radio itself still runs only while a feature
+    // holds it).
+    ref.read(incomingSosBleBridgeProvider);
+    _sosPresenter = IncomingSosPresenter(
+      bus: ref.read(incomingSosBusProvider),
+      router: () => ref.read(routerProvider),
+    );
+    // A saved hike is reopened after the splash: the SOS page waits for it,
+    // so navigation never opens on top of the page.
+    if (active_nav.read(store) != null) _sosPresenter.holdColdStart();
+    _sosPresenter.attach(initialState: WidgetsBinding.instance.lifecycleState);
+    final bleEngine = ref.read(bleMeshEngineProvider);
+    _sosPassiveListen = SosPassiveListen(
+      hasPermission: bleEngine.checkPermissions,
+      retain: () => bleEngine.retainFeature(BleRadioFeature.appSosListen),
+      release: () => bleEngine.releaseFeature(BleRadioFeature.appSosListen),
+    );
+    // First frame counts as resumed, as in the SOS presenter.
+    unawaited(
+      _sosPassiveListen.onLifecycle(
+        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed,
+      ),
+    );
 
     // One-shot resume check that waits for auth to settle so the GoRouter
     // redirect (which bounces unauthenticated users to /welcome) does not
@@ -227,21 +583,10 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
       _authSeen = true;
       _lastAuthUserId = userId;
 
-      if (next.value != null) {
-        // The cold-start trigger: `AppLifecycleState.resumed` never
-        // fires on a fresh launch, so the drain needs its own kick once a
-        // signed-in user has settled. One-shot — a later auth re-emission
-        // (e.g. a token refresh) must not re-fire it.
-        if (!_syncDrainColdStartKicked) {
-          _syncDrainColdStartKicked = true;
-          unawaited(ref.read(trailSyncProvider.notifier).drainIfOnline());
-        }
-      }
+      _syncDrainController.onAuthSettled(next.value);
 
       if (_resumeHandled) return;
       _resumeHandled = true;
-      final user = next.value;
-      if (user == null) return;
       WidgetsBinding.instance.addPostFrameCallback((_) => _maybeResume());
     }, fireImmediately: true);
 
@@ -280,8 +625,17 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
   // The foreground trigger.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _sosPresenter.onLifecycle(state);
+    unawaited(_sosPassiveListen.onLifecycle(state));
     if (state == AppLifecycleState.resumed) {
-      unawaited(ref.read(trailSyncProvider.notifier).drainIfOnline());
+      if (!ref.read(onlineStatusProvider)) {
+        unawaited(ref.read(onlineStatusProvider.notifier).refresh());
+      }
+      _syncDrainController.onAppResumed();
+      // The wall clock may have been corrected while away: the SOS owner
+      // checks it before anything is judged by a local age.
+      unawaited(ref.read(mySosProvider.notifier).onAppResumed());
+      unawaited(ref.read(liveOutboxProvider.notifier).onAppResumed());
     }
   }
 
@@ -290,9 +644,13 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
     InboundGroupLinkHandler.onGroupCode = null;
     WidgetsBinding.instance.removeObserver(this);
     _authSub?.close();
-    _onlineStatusSub?.close();
+    _syncDrainController.dispose();
     _shareSub?.cancel();
     _detachResumeRouteWaiter();
+    _outsideGateWaiterDetach?.call();
+    _outsideGateWaiterDetach = null;
+    _sosPresenter.dispose();
+    unawaited(_sosPassiveListen.dispose());
     super.dispose();
   }
 
@@ -337,24 +695,20 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
     // usually a cold start, and making the target wait out a ~700ms animation
     // is exactly the splash flash it exists to avoid. Signed out, the hold
     // stays, so the reveal is not cut short only to land on /welcome.
-    final hasSession =
+    final canBypassSplash =
+        ref.read(welcomeSeenProvider) ||
         ref.read(authProvider).value != null ||
         ref.read(objectBoxProvider).box<UserEntity>().getAll().isNotEmpty;
-    if (hasSession) ref.read(splashRevealProvider.notifier).complete();
+    if (canBypassSplash) ref.read(splashRevealProvider.notifier).complete();
 
-    const redirectHandled = {
-      '',
-      '/',
-      '/login',
-      '/register',
-      '/welcome',
-      '/select-server',
-    };
     final router = ref.read(routerProvider);
-    final current = router.routerDelegate.currentConfiguration.uri.path;
-    if (redirectHandled.contains(current)) return true;
-    if (current != location) router.push(location);
-    return false;
+    _outsideGateWaiterDetach?.call();
+    _outsideGateWaiterDetach = null;
+    return openLocationFromOutside(
+      router,
+      location,
+      onAttachGateWaiter: (detach) => _outsideGateWaiterDetach = detach,
+    );
   }
 
   /// Registers the app shortcuts, titled in the current language. Called from
@@ -404,23 +758,25 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
       active_nav.clear(store);
       ref.read(breadcrumbSlabStoreProvider)?.clear();
       unawaited(TraceletPositionSource.stopOrphanedTracking());
+      _sosPresenter.releaseColdStart();
       return;
     }
 
     // The session's own copy first: it exists for any navigated trail, while
     // the trail cache exists only for one this account downloaded. The cache
     // is the fallback for rows written before sessions carried their route.
-    final response =
-        readSessionNav(row) ?? readCachedNav(store, row.trailId!);
+    final response = readSessionNav(row) ?? readCachedNav(store, row.trailId!);
     if (response == null ||
         response.maneuvers.isEmpty ||
-        response.shape.isEmpty) {
+        response.shape.isEmpty ||
+        !NavSessionValidator.isUsableRoute(response)) {
       // No route to navigate by, from either source — the row predates
       // navResponseJson and the trail was never downloaded, or both copies are
       // corrupt. Silently drop, no dialog.
       active_nav.clear(store);
       ref.read(breadcrumbSlabStoreProvider)?.clear();
       unawaited(TraceletPositionSource.stopOrphanedTracking());
+      _sosPresenter.releaseColdStart();
       return;
     }
 
@@ -444,6 +800,23 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
     NavigateResponse response,
     String trailName,
   ) async {
+    // C7 / E0b: the two previous launches died within 30 s — ask instead of
+    // reopening the hike silently.
+    if (CrashLoopGuard.instance.isSafeStart) {
+      final keep = await _askContinueAfterCrashes();
+      if (keep == null) {
+        // No navigator yet: leave the row, ask on the next launch.
+        _sosPresenter.releaseColdStart();
+        return;
+      }
+      if (!keep) {
+        await _clearSavedSessionAfterCrashes(store);
+        return;
+      }
+      await _pushNavigationResume(row, response);
+      return;
+    }
+
     if (await TraceletPositionSource.isTracking()) {
       await _pushNavigationResume(row, response);
       return;
@@ -452,7 +825,10 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
     // Read after the await — the navigator context can change while the
     // tracking state is being fetched.
     final ctx = navigatorKey.currentContext;
-    if (ctx == null || !ctx.mounted) return;
+    if (ctx == null || !ctx.mounted) {
+      _sosPresenter.releaseColdStart();
+      return;
+    }
 
     showDialog<bool>(
       context: ctx,
@@ -479,7 +855,9 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
         // survived termination for it (stopOnTerminate: false).
         active_nav.clear(store);
         ref.read(breadcrumbSlabStoreProvider)?.clear();
+        ActiveRouteOverrideStore.clearDocumentsInBackground();
         unawaited(TraceletPositionSource.stopOrphanedTracking());
+        _sosPresenter.releaseColdStart();
       }
     });
   }
@@ -507,7 +885,11 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
 
     ref.read(splashRevealProvider.notifier).complete();
 
-    const authRoutes = {'/login', '/register', '/welcome', '/select-server'};
+    const authRoutes = {
+      AccountRoutes.login,
+      AccountRoutes.register,
+      AccountRoutes.welcome,
+    };
     final router = ref.read(routerProvider);
 
     void attempt() {
@@ -515,7 +897,10 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
       if (location == '/') return; // Still on the splash — keep waiting.
 
       _detachResumeRouteWaiter();
-      if (authRoutes.contains(location)) return;
+      if (authRoutes.contains(location)) {
+        _sosPresenter.releaseColdStart();
+        return;
+      }
 
       unawaited(action());
     }
@@ -563,6 +948,7 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
       // its first tracelet fix.
       extra: (response, row, null),
     );
+    _sosPresenter.releaseColdStart();
   }
 
   /// Reopens a recording session. Re-probes connectivity for the same reason
@@ -578,6 +964,7 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
       slabStore: ref.read(breadcrumbSlabStoreProvider),
     );
     navigatorKey.currentContext?.push('/record', extra: row);
+    _sosPresenter.releaseColdStart();
   }
 
   /// Readies tracelet's native SDK so [backfillSessionGap] can read its store.
@@ -611,6 +998,21 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
     Store store,
     ActiveNavigationEntity row,
   ) async {
+    // C7 / E0b: same crash-loop question as for a navigation session.
+    if (CrashLoopGuard.instance.isSafeStart) {
+      final keep = await _askContinueAfterCrashes();
+      if (keep == null) {
+        _sosPresenter.releaseColdStart();
+        return;
+      }
+      if (!keep) {
+        await _clearSavedSessionAfterCrashes(store);
+        return;
+      }
+      await _pushRecordingResume(row);
+      return;
+    }
+
     if (await TraceletPositionSource.isTracking()) {
       await _pushRecordingResume(row);
       return;
@@ -618,7 +1020,10 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
 
     // Read after the await — see [_maybeResume].
     final ctx = navigatorKey.currentContext;
-    if (ctx == null || !ctx.mounted) return;
+    if (ctx == null || !ctx.mounted) {
+      _sosPresenter.releaseColdStart();
+      return;
+    }
 
     showDialog<bool>(
       context: ctx,
@@ -644,13 +1049,57 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
         active_nav.clear(store);
         ref.read(breadcrumbSlabStoreProvider)?.clear();
         unawaited(TraceletPositionSource.stopOrphanedTracking());
+        _sosPresenter.releaseColdStart();
       }
     });
+  }
+
+  /// „Continui tura?” — shown instead of a silent resume when the two
+  /// previous launches died within 30 s (CrashLoopGuard, C-7). Null when
+  /// there is no navigator to ask on.
+  Future<bool?> _askContinueAfterCrashes() async {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return null;
+    return showDialog<bool>(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        final l10n = AppLocalizations.of(dialogCtx)!;
+        return AlertDialog(
+          title: Text(l10n.nav_continue_session_title),
+          content: Text(l10n.nav_continue_session_body),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: Text(l10n.nav_continue_session_no),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              child: Text(l10n.nav_continue_session_yes),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// „Nu”: drop the saved session completely (no reinstall needed).
+  Future<void> _clearSavedSessionAfterCrashes(Store store) async {
+    active_nav.clear(store);
+    ref.read(breadcrumbSlabStoreProvider)?.clear();
+    ActiveRouteOverrideStore.clearDocumentsInBackground();
+    unawaited(TraceletPositionSource.stopOrphanedTracking());
+    await CrashLoopGuard.instance.markSessionCleared();
+    _sosPresenter.releaseColdStart();
   }
 
   @override
   Widget build(BuildContext context) {
     final goRouter = ref.watch(routerProvider);
+    final chosenLocale = ref.watch(localeProvider);
+    final configuredThemeMode = ref.watch(themeModeProvider);
+    final sunMode = ref.watch(sunModeProvider);
+    setLocalNotificationsAppLocale(chosenLocale);
 
     return MaterialApp.router(
       localizationsDelegates: const [
@@ -662,16 +1111,22 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.createTheme(Brightness.light),
-      darkTheme: AppTheme.createTheme(Brightness.dark),
-      themeMode: ref.watch(themeModeProvider),
-      locale: ref.watch(localeProvider),
+      theme: AppTheme.createTheme(Brightness.light, sunMode: sunMode),
+      darkTheme: sunMode
+          ? AppTheme.sunTheme
+          : AppTheme.createTheme(Brightness.dark),
+      themeMode: sunMode ? ThemeMode.light : configuredThemeMode,
+      locale: chosenLocale,
 
       routerConfig: goRouter,
 
       builder: (context, child) {
         _registerShortcuts(context);
-        return ToastOverlay(child: child!);
+        return ToastOverlay(
+          child: SessionExpiredListener(
+            child: ActiveNavigationHost(child: child!),
+          ),
+        );
       },
     );
   }

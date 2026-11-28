@@ -2,17 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/components/async_loader.dart';
-import 'package:wanderer/components/base/wanderer_empty_state.dart';
-import 'package:wanderer/components/base/wanderer_no_results.dart';
-import 'package:wanderer/components/base/wanderer_searchbar.dart';
-import 'package:wanderer/components/list/list_list_item.dart';
-import 'package:wanderer/components/list/list_quick_filter_bar.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/paged_load_more.dart';
-import 'package:wanderer/provider/profile/profile_lists_provider.dart';
-import 'package:wanderer/util/format.dart';
+import 'package:hiiko/components/async_loader.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_empty_state.dart';
+import 'package:hiiko/components/base/hiiko_no_results.dart';
+import 'package:hiiko/components/base/hiiko_searchbar.dart';
+import 'package:hiiko/components/list/list_list_item.dart';
+import 'package:hiiko/components/list/list_quick_filter_bar.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/paged_load_more.dart';
+import 'package:hiiko/provider/profile/profile_lists_provider.dart';
+import 'package:hiiko/util/format.dart';
 
 class ProfileListScreen extends ConsumerStatefulWidget {
   final String handle;
@@ -61,16 +62,15 @@ class _ProfileListScreenState extends ConsumerState<ProfileListScreen> {
     final isOwn = ownUsername != null && widget.handle == '@$ownUsername';
 
     return Scaffold(
-      appBar: AppBar(
-        scrolledUnderElevation: 0,
-        leading: BackButton(onPressed: () => context.pop()),
-        title: Text(AppLocalizations.of(context)!.list(2)),
+      appBar: HiikoPageHeader(
+        onBack: () => context.pop(),
+        titleText: AppLocalizations.of(context)!.list(2),
       ),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: WandererSearchBar(
+            child: HiikoSearchBar(
               hintText: AppLocalizations.of(context)!.search,
               onChanged: (q) {
                 setState(() => _query = q.trim());
@@ -100,7 +100,7 @@ class _ProfileListScreenState extends ConsumerState<ProfileListScreen> {
                     ref.invalidate(profileListsProvider(widget.handle)),
                 child: state.lists.isEmpty
                     ? (_query.isNotEmpty
-                          ? WandererNoResults(query: _query)
+                          ? HiikoNoResults(query: _query)
                           : _EmptyState(
                               isOwn: isOwn,
                               username: usernameFromHandle(widget.handle),
@@ -147,7 +147,7 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return WandererEmptyState(
+    return HiikoEmptyState(
       icon: FontAwesomeIcons.layerGroup,
       title: isOwn
           ? l10n.profile_lists_empty_own_title

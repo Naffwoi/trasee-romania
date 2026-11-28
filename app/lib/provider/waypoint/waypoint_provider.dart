@@ -3,8 +3,12 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/api_provider.dart';
+import 'package:hiiko/models/api_error.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/store/local_trail_store.dart'
+    show isLocalPhotoOnServer;
+import 'package:hiiko/util/local/id.dart';
 
 part 'waypoint_provider.g.dart';
 
@@ -46,34 +50,108 @@ class WaypointSave extends _$WaypointSave {
     Waypoint waypoint, {
     required String authorId,
     required String trailId,
+    String? clientId,
+    String Function()? onIdTakenRemint,
+    void Function(Waypoint created, {required bool alreadyExisted})?
+    onRecordCreated,
+    Future<List<String>> Function(String serverWaypointId)?
+    fetchExistingServerPhotos,
+    void Function(String uploadedLocalPath, Waypoint updated)? onPhotoUploaded,
   }) async {
     final api = ref.read(apiProvider);
+    var effectiveClientId = clientId;
+    late Waypoint created;
+    var alreadyExisted = false;
 
-    final body = waypoint.toJson()
-      ..remove('id')
-      ..remove('collectionId')
-      ..remove('collectionName')
-      ..remove('created')
-      ..remove('updated')
-      ..['author'] = authorId
-      ..['trail'] = trailId;
+    for (var idAttempt = 0; idAttempt < 2; idAttempt++) {
+      final body = waypoint.toJson()
+        ..remove('id')
+        ..remove('collectionId')
+        ..remove('collectionName')
+        ..remove('created')
+        ..remove('updated')
+        ..['author'] = authorId
+        ..['trail'] = trailId;
+      if (effectiveClientId != null && effectiveClientId.isNotEmpty) {
+        body['id'] = effectiveClientId;
+      }
 
-    final response = await api.put('/waypoint', data: body);
-    final created = Waypoint.fromJson(response.data);
+      try {
+        final response = await api.put('/waypoint', data: body);
+        created = Waypoint.fromJson(response.data);
+        break;
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 409) {
+          final envelope = ApiErrorEnvelope.fromDio(e);
+          if (envelope?.code == 'already_exists') {
+            final detailId = envelope?.details?['id'];
+            final resolvedId = (detailId is String && detailId.isNotEmpty)
+                ? detailId
+                : (effectiveClientId ?? '');
+            created = waypoint.copyWith(
+              id: resolvedId,
+              author: authorId,
+              trail: trailId,
+            );
+            alreadyExisted = true;
+            break;
+          }
+          if (envelope?.code == 'id_taken' &&
+              idAttempt == 0 &&
+              onIdTakenRemint != null) {
+            effectiveClientId = onIdTakenRemint();
+            continue;
+          }
+        }
+        rethrow;
+      }
+    }
+
+    onRecordCreated?.call(created, alreadyExisted: alreadyExisted);
 
     if (waypoint.localPhotos.isEmpty) return created;
 
-    // Past this line the record EXISTS server-side. Any failure below must
-    // therefore surface the created record rather than looking like "the
-    // waypoint was never created" -- see [WaypointPhotoUploadException].
+    List<String>? knownServerPhotos;
+    if (alreadyExisted && fetchExistingServerPhotos != null) {
+      knownServerPhotos = await fetchExistingServerPhotos(created.id);
+    }
+
+    return uploadWaypointPhotos(
+      created,
+      newPhotos: waypoint.localPhotos,
+      knownServerPhotos: knownServerPhotos,
+      onPhotoUploaded: onPhotoUploaded,
+    );
+  }
+
+  /// Uploads [newPhotos] for an already-created server [waypoint] one photo
+  /// per request (`photos+`), wrapping any transport/file error in
+  /// [WaypointPhotoUploadException] with the most recent server [Waypoint].
+  Future<Waypoint> uploadWaypointPhotos(
+    Waypoint waypoint, {
+    required List<String> newPhotos,
+    List<String>? knownServerPhotos,
+    void Function(String uploadedLocalPath, Waypoint updated)? onPhotoUploaded,
+  }) async {
+    var current = waypoint;
+    final seededPhotos = <String>[
+      ...waypoint.photos,
+      ...?knownServerPhotos,
+    ];
     try {
-      return await _uploadPhotos(
-        created,
-        newPhotos: waypoint.localPhotos,
+      current = await _uploadPhotos(
+        current,
+        newPhotos: newPhotos,
         removedFilenames: const [],
+        knownServerPhotos: seededPhotos,
+        onPhotoUploaded: (localPath, updated) {
+          current = updated;
+          onPhotoUploaded?.call(localPath, updated);
+        },
       );
+      return current;
     } catch (e) {
-      throw WaypointPhotoUploadException(created, e);
+      throw WaypointPhotoUploadException(current, e);
     }
   }
 
@@ -119,28 +197,68 @@ class WaypointSave extends _$WaypointSave {
     Waypoint waypoint, {
     required List<String> newPhotos,
     required List<String> removedFilenames,
+    List<String>? knownServerPhotos,
+    void Function(String uploadedLocalPath, Waypoint updated)? onPhotoUploaded,
   }) async {
-    final formData = FormData();
-    for (final path in newPhotos) {
-      formData.files.add(
-        MapEntry(
-          'photos',
-          await MultipartFile.fromFile(
-            path,
-            filename: File(path).uri.pathSegments.last,
-          ),
-        ),
+    final api = ref.read(apiProvider);
+    final safeId = recordIdDirSegment(waypoint.id);
+    var current = waypoint;
+    final activeServerPhotos = <String>[
+      ...waypoint.photos,
+      if (knownServerPhotos != null)
+        for (final name in knownServerPhotos)
+          if (name.isNotEmpty && !waypoint.photos.contains(name)) name,
+    ];
+
+    if (removedFilenames.isNotEmpty) {
+      final removeForm = FormData();
+      for (final filename in removedFilenames) {
+        removeForm.fields.add(
+          MapEntry('photos-', filename.split(RegExp(r'[\\/]')).last),
+        );
+      }
+      final removeRes = await api.post(
+        '/waypoint/$safeId/file',
+        data: removeForm,
       );
-    }
-    for (final filename in removedFilenames) {
-      formData.fields.add(
-        MapEntry('photos-', filename.split(RegExp(r'[\\/]')).last),
-      );
+      current = Waypoint.fromJson(removeRes.data);
+      activeServerPhotos
+        ..clear()
+        ..addAll(current.photos);
     }
 
-    final response = await ref
-        .read(apiProvider)
-        .post('/waypoint/${waypoint.id}/file', data: formData);
-    return Waypoint.fromJson(response.data);
+    for (final path in newPhotos) {
+      if (knownServerPhotos != null &&
+          isLocalPhotoOnServer(path, activeServerPhotos)) {
+        current = current.copyWith(photos: List<String>.from(activeServerPhotos));
+        onPhotoUploaded?.call(path, current);
+        continue;
+      }
+
+      final formData = FormData()
+        ..files.add(
+          MapEntry(
+            'photos+',
+            await MultipartFile.fromFile(
+              path,
+              filename: File(path).uri.pathSegments.last,
+            ),
+          ),
+        );
+
+      final response = await api.post(
+        '/waypoint/$safeId/file',
+        data: formData,
+      );
+      current = Waypoint.fromJson(response.data);
+      for (final name in current.photos) {
+        if (name.isNotEmpty && !activeServerPhotos.contains(name)) {
+          activeServerPhotos.add(name);
+        }
+      }
+      onPhotoUploaded?.call(path, current);
+    }
+
+    return current;
   }
 }

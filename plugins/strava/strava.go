@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/open-wanderer/wanderer/plugins/sdk"
+	"hiiko.ro/plugins/sdk"
 )
 
 const stravaDownloadMaxBytes int64 = 16 * 1024 * 1024

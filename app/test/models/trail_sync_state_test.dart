@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
 
 void main() {
   group('resolveSyncDisplayState', () {

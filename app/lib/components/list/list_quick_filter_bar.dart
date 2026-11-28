@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wanderer/components/base/wanderer_sort_chip_group.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/list.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/list/list_filter_provider.dart';
+import 'package:hiiko/components/base/hiiko_sort_chip_group.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/list.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/list/list_filter_provider.dart';
 
 class ListQuickFilterBar extends ConsumerWidget {
   final String filterId;
@@ -66,7 +66,7 @@ class ListQuickFilterBar extends ConsumerWidget {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        WandererSortChipGroup(
+                        HiikoSortChipGroup(
                           options: sortOptions,
                           currentSort: currentFilter.sort,
                           sortOrder: currentFilter.sortOrder,

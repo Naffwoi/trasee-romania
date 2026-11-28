@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/server_compatibility.dart';
+import 'package:hiiko/util/server_compatibility.dart';
 
 Map<String, dynamic> nodeInfo({
   Object? version = '0.21.0',
-  String name = 'wanderer',
+  String name = 'hiiko',
 }) => {
   'version': '2.1',
   'software': {'name': name, 'version': version},

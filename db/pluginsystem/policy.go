@@ -223,11 +223,6 @@ func ValidateConnectorRedirect(connector ResolvedConnectorTarget, initial *url.U
 	return ValidateConnectorURL(connector, redirected)
 }
 
-func ValidateConnectorStorageRedirect(connector ResolvedConnectorTarget, initial *url.URL, redirected *url.URL) error {
-	_, err := ConnectorStorageRedirectOrigin(connector, initial, redirected)
-	return err
-}
-
 func ConnectorStorageRedirectOrigin(connector ResolvedConnectorTarget, initial *url.URL, redirected *url.URL) (ResolvedConnectorOrigin, error) {
 	if !connector.SupportsStorageRedirects {
 		return ResolvedConnectorOrigin{}, fmt.Errorf("connector storage redirects are not supported")

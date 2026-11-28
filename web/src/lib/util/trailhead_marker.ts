@@ -8,7 +8,7 @@ import type * as M from "maplibre-gl";
 const MARKER_SIZE = 34;
 const ICON_SIZE = 15;
 const BORDER_WIDTH = 2.2;
-const MARKER_COLOR = "#242734";
+const MARKER_COLOR = "#1F5A4E";
 
 export function trailheadImageName(icon: string): string {
     return `trailhead-${icon}`;

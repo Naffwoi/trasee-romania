@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/util/trail/own_trails_merge.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/util/trail/own_trails_merge.dart';
 
 // ---------------------------------------------------------------------------
 // Pure-function tests for own_trails_merge.dart. No Store, no provider

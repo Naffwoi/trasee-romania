@@ -4,13 +4,13 @@ import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
-import 'package:wanderer/components/base/wanderer_button.dart';
-import 'package:wanderer/components/base/wanderer_text_field.dart';
+import 'package:hiiko/components/base/hiiko_button.dart';
+import 'package:hiiko/components/base/hiiko_text_field.dart';
 import 'package:dio/dio.dart';
-import 'package:wanderer/models/api_error.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/actions/guard_online.dart';
+import 'package:hiiko/models/api_error.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/actions/guard_online.dart';
 
 import '/i18n/app_localizations.dart';
 
@@ -124,7 +124,7 @@ class _PasswordChangeSheetState extends ConsumerState<PasswordChangeSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 16,
             children: [
-              WandererTextField(
+              HiikoTextField(
                 name: 'currentPassword',
                 label: l10n.current_password,
                 isPassword: true,
@@ -132,7 +132,7 @@ class _PasswordChangeSheetState extends ConsumerState<PasswordChangeSheet> {
                 textInputAction: TextInputAction.next,
                 validator: FormBuilderValidators.required(),
               ),
-              WandererTextField(
+              HiikoTextField(
                 name: 'newPassword',
                 label: l10n.new_password,
                 isPassword: true,
@@ -140,7 +140,7 @@ class _PasswordChangeSheetState extends ConsumerState<PasswordChangeSheet> {
                 textInputAction: TextInputAction.next,
                 validator: FormBuilderValidators.required(),
               ),
-              WandererTextField(
+              HiikoTextField(
                 name: 'confirmNewPassword',
                 label: l10n.password_confirm,
                 isPassword: true,
@@ -157,7 +157,7 @@ class _PasswordChangeSheetState extends ConsumerState<PasswordChangeSheet> {
                   },
                 ]),
               ),
-              WandererButton(
+              HiikoButton(
                 primary: true,
                 large: true,
                 loading: _isLoading,

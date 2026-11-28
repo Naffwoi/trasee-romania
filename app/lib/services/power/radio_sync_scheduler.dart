@@ -28,7 +28,7 @@ class RadioSyncScheduler {
   }) : _clock = clock ?? DateTime.now,
        _rng = random ?? math.Random();
 
-  final Future<bool> Function(RadioBurstContext context) onCoalescedBurst;
+  final Future<bool?> Function(RadioBurstContext context) onCoalescedBurst;
   final DateTime Function() _clock;
   final math.Random _rng;
   final double jitterFactor;
@@ -56,7 +56,12 @@ class RadioSyncScheduler {
     required bool expeditionMode,
   }) {
     if (sosActive) return const Duration(seconds: 10);
-    if (isStationary) return const Duration(seconds: 300);
+    if (isStationary) {
+      // B4: peers need our position for the group consensus; 1/min at rest.
+      return (hasActiveGroup && !expeditionMode)
+          ? const Duration(seconds: 60)
+          : const Duration(seconds: 300);
+    }
     if (hasActiveGroup) {
       return (uiForeground && !expeditionMode)
           ? const Duration(seconds: 15)
@@ -235,14 +240,17 @@ class RadioSyncScheduler {
           includeHeartbeat: includeHb,
         ),
       );
-      if (ok) {
+      if (ok == true) {
         _consecutiveFailures = 0;
         if (includeHb) {
           _lastHeartbeatAt = now;
         }
-      } else {
+      } else if (ok == false) {
         _consecutiveFailures = math.min(10, _consecutiveFailures + 1);
       }
+      // ok == null (neutral / nothing to send): leave _consecutiveFailures and
+      // _lastHeartbeatAt untouched so empty bursts never trigger backoff or
+      // suppress the next real heartbeat.
     } catch (_) {
       _consecutiveFailures = math.min(10, _consecutiveFailures + 1);
     } finally {

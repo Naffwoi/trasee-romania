@@ -50,11 +50,13 @@ import {
 	GROUP_CODE_RE,
 	hasVotedOnReport,
 	isReportVisibleOnMap,
+	isValidGroupCode,
 	joinLiveGroup,
 	leaveLiveGroup,
 	mergeGroupMemberIntoList,
 	mergeReportIntoList,
 	mergeSosIntoList,
+	normalizeGroupCode,
 	normalizeSosDto,
 	pingLiveGroup,
 	removeGroupMemberFromList,
@@ -110,16 +112,16 @@ describe("live_client device token, categories, and report lifecycle", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("generates and persists a 64-char hex wanderer_device_token", () => {
+	it("generates and persists a 64-char hex hiiko_device_token", () => {
 		const token1 = getOrCreateDeviceToken();
 		expect(token1).toMatch(/^[0-9a-f]{64}$/);
-		expect(store.wanderer_device_token).toBe(token1);
+		expect(store.hiiko_device_token).toBe(token1);
 
 		const token2 = getOrCreateDeviceToken();
 		expect(token2).toBe(token1);
 	});
 
-	it("exposes all 5 temporary categories (including positive green deer) and 3 permanent landmarks", () => {
+	it("exposes all 6 temporary categories (including snow and positive green deer) and 3 permanent landmarks", () => {
 		const temp = REPORT_CATEGORIES.filter((c) => !c.isPermanent);
 		const perm = REPORT_CATEGORIES.filter((c) => c.isPermanent);
 		expect(temp.map((c) => c.category)).toEqual([
@@ -127,9 +129,14 @@ describe("live_client device token, categories, and report lifecycle", () => {
 			"shepherd_dogs",
 			"fallen_tree_terrain",
 			"ice_mud",
+			"snow",
 			"deer",
 		]);
 		expect(perm.map((c) => c.category)).toEqual(["spring", "viewpoint", "shelter"]);
+
+		const snowMeta = getReportCategoryMeta("snow");
+		expect(snowMeta.kind).toBe("hazard");
+		expect(snowMeta.isPermanent).toBe(false);
 
 		const deerMeta = getReportCategoryMeta("deer");
 		expect(deerMeta.kind).toBe("wildlife_good");
@@ -703,8 +710,50 @@ describe("live_client groups API, SSE group events, localStorage persistence, an
 		vi.restoreAllMocks();
 	});
 
-	it("creates, joins, fetches, pings, and leaves live groups, enforces /^[A-HJ-NP-Z2-9]{6}$/, and persists saved session", async () => {
-		expect(GROUP_CODE_RE.source).toBe("^[A-HJ-NP-Z2-9]{6}$");
+	it("validates 6-char and 8-char unambiguous group codes and rejects 7-char or invalid codes", () => {
+		expect(GROUP_CODE_RE.source).toBe("^[A-HJ-NP-Z2-9]{6}([A-HJ-NP-Z2-9]{2})?$");
+
+		// Valid 6-char codes
+		expect(isValidGroupCode("K7M9P2")).toBe(true);
+		expect(isValidGroupCode("ABCDEF")).toBe(true);
+		expect(isValidGroupCode("234567")).toBe(true);
+		expect(normalizeGroupCode("  k7m9p2  ")).toBe("K7M9P2");
+
+		// Valid 8-char codes
+		expect(isValidGroupCode("K7M9P2Q4")).toBe(true);
+		expect(isValidGroupCode("ABCDEFGH")).toBe(true);
+		expect(isValidGroupCode("23456789")).toBe(true);
+		expect(normalizeGroupCode("  k7m9p2q4  ")).toBe("K7M9P2Q4");
+
+		// Reject 7-char, too short, and too long
+		expect(isValidGroupCode("K7M9P2Q")).toBe(false);
+		expect(normalizeGroupCode("k7m9p2q")).toBeNull();
+		expect(isValidGroupCode("K7M9P")).toBe(false);
+		expect(isValidGroupCode("K7M9P2Q4R")).toBe(false);
+
+		// Reject ambiguous/invalid chars (0, 1, I, O, lowercase, symbols)
+		for (const bad of [
+			"AB0234",
+			"AB1234",
+			"ABI234",
+			"ABO234",
+			"K7M9P20Q",
+			"K7M9P21Q",
+			"K7M9P2IQ",
+			"K7M9P2OQ",
+			"k7m9p2",
+			"k7m9p2q4",
+			"K7M9P2-Q",
+			"K7M9_2",
+		]) {
+			expect(isValidGroupCode(bad)).toBe(false);
+		}
+		expect(normalizeGroupCode("K7M9P20Q")).toBeNull();
+		expect(normalizeGroupCode("K7M9P2IQ")).toBeNull();
+	});
+
+	it("creates, joins, fetches, pings, and leaves live groups, enforces 6- or 8-char GROUP_CODE_RE, and persists saved session", async () => {
+		expect(GROUP_CODE_RE.source).toBe("^[A-HJ-NP-Z2-9]{6}([A-HJ-NP-Z2-9]{2})?$");
 
 		const calls: Array<{ url: string; method: string; body: unknown }> = [];
 		globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1096,7 +1145,7 @@ describe("live_client groups API, SSE group events, localStorage persistence, an
 		expect(markerAny.element.textContent).toBe("DI");
 		expect(markerAny.element.style.cssText).toContain("width:34px");
 		expect(markerAny.element.style.cssText).toContain("height:34px");
-		expect(markerAny.element.style.cssText).toContain("#242734");
+		expect(markerAny.element.style.cssText).toContain("#142420");
 		expect(markerAny.element.style.cssText).toContain("2px solid #ffffff");
 		expect(markerAny.element.title).toContain("+95 m");
 

@@ -5,10 +5,11 @@ import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/cookie_jar_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/util/connectivity.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/cookie_jar_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/util/app_config.dart';
+import 'package:hiiko/util/connectivity.dart';
 
 /// In-memory cookie storage — `cookie_jar` ships only a `FileStorage`, and
 /// these tests must not touch disk. Only exists to satisfy the
@@ -102,7 +103,6 @@ ProviderContainer _apiContainer(HttpClientAdapter adapter) {
       ),
     ],
   );
-  container.read(apiProvider.notifier).updateBaseUrl('https://server.example');
   container.read(apiProvider).httpClientAdapter = adapter;
   return container;
 }
@@ -116,9 +116,7 @@ void main() {
   group('isConnectionFailure', () {
     test('true for connectionError', () {
       expect(
-        isConnectionFailure(
-          _exception(type: DioExceptionType.connectionError),
-        ),
+        isConnectionFailure(_exception(type: DioExceptionType.connectionError)),
         isTrue,
       );
     });
@@ -157,10 +155,7 @@ void main() {
       test('false for badResponse at $status — a server answered', () {
         expect(
           isConnectionFailure(
-            _exception(
-              type: DioExceptionType.badResponse,
-              statusCode: status,
-            ),
+            _exception(type: DioExceptionType.badResponse, statusCode: status),
           ),
           isFalse,
         );
@@ -169,9 +164,7 @@ void main() {
 
     test('false for badCertificate', () {
       expect(
-        isConnectionFailure(
-          _exception(type: DioExceptionType.badCertificate),
-        ),
+        isConnectionFailure(_exception(type: DioExceptionType.badCertificate)),
         isFalse,
       );
     });
@@ -202,31 +195,17 @@ void main() {
       expect(container.read(onlineStatusProvider), isTrue);
     });
 
-    test(
-      'refresh() does not probe (or report offline) while the api client is '
-      'still on the placeholder host',
-      () async {
-        final container = ProviderContainer(
-          overrides: [
-            cookieJarProvider.overrideWithValue(
-              PersistCookieJar(storage: _MemoryCookieStorage()),
-            ),
-          ],
-        );
-        addTearDown(container.dispose);
+    test('refresh() probes the configured backend and updates onlineStatusProvider', () async {
+      final container = _apiContainer(_StatusAdapter(200));
+      addTearDown(container.dispose);
 
-        // The cold-start ordering: main.dart seeds the status before
-        // Auth.build() has applied a real server URL. Probing here would hit a
-        // host that cannot resolve and mark the app offline on every launch.
-        expect(container.read(apiProvider.notifier).isConfigured, isFalse);
-
-        await expectLater(
-          container.read(onlineStatusProvider.notifier).refresh(),
-          completion(isTrue),
-        );
-        expect(container.read(onlineStatusProvider), isTrue);
-      },
-    );
+      container.read(onlineStatusProvider.notifier).markOffline();
+      await expectLater(
+        container.read(onlineStatusProvider.notifier).refresh(),
+        completion(isTrue),
+      );
+      expect(container.read(onlineStatusProvider), isTrue);
+    });
 
     test('isBackendReachable: 200 is online', () async {
       expect(await isBackendReachable(_probeDio(_StatusAdapter(200))), isTrue);
@@ -269,18 +248,15 @@ void main() {
       });
     }
 
-    test(
-      'isBackendReachable: badCertificate is online — a TLS handshake means '
-      'the far end responded',
-      () async {
-        expect(
-          await isBackendReachable(
-            _probeDio(_FailingAdapter(DioExceptionType.badCertificate)),
-          ),
-          isTrue,
-        );
-      },
-    );
+    test('isBackendReachable: badCertificate is online — a TLS handshake means '
+        'the far end responded', () async {
+      expect(
+        await isBackendReachable(
+          _probeDio(_FailingAdapter(DioExceptionType.badCertificate)),
+        ),
+        isTrue,
+      );
+    });
   });
 
   group('online-status interceptor host gating', () {
@@ -335,56 +311,10 @@ void main() {
         expect(container.read(onlineStatusProvider), isFalse);
       },
     );
-
-    test(
-      'a failure against the placeholder host leaves the status alone',
-      () async {
-        final container = ProviderContainer(
-          overrides: [
-            cookieJarProvider.overrideWithValue(
-              PersistCookieJar(storage: _MemoryCookieStorage()),
-            ),
-          ],
-        );
-        addTearDown(container.dispose);
-        // No updateBaseUrl: still on kUnconfiguredApiHost, as on a cold start
-        // before Auth.build() applies the real server URL.
-        container.read(apiProvider).httpClientAdapter = _FailingAdapter(
-          DioExceptionType.connectionError,
-        );
-
-        await expectLater(
-          container.read(apiProvider).get('/trail'),
-          throwsA(isA<DioException>()),
-        );
-        expect(container.read(onlineStatusProvider), isTrue);
-      },
-    );
   });
 
   group('OnlineStatus api client', () {
-    test(
-      'updateBaseUrl accepts a bare host — Dio throws on a hostless baseUrl, '
-      'which is what left the instance picker refusing to close',
-      () {
-        final container = ProviderContainer(
-          overrides: [
-            cookieJarProvider.overrideWithValue(
-              PersistCookieJar(storage: _MemoryCookieStorage()),
-            ),
-          ],
-        );
-        addTearDown(container.dispose);
-
-        container.read(apiProvider.notifier).updateBaseUrl('wanderer.to');
-        expect(
-          container.read(apiProvider).options.baseUrl,
-          'https://wanderer.to/api/v1',
-        );
-      },
-    );
-
-    test('updateBaseUrl keeps a non-default port', () {
+    test('apiProvider starts configured at kDefaultServerUrl', () {
       final container = ProviderContainer(
         overrides: [
           cookieJarProvider.overrideWithValue(
@@ -394,31 +324,11 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      container
-          .read(apiProvider.notifier)
-          .updateBaseUrl('https://example.com:8443');
       expect(
         container.read(apiProvider).options.baseUrl,
-        'https://example.com:8443/api/v1',
+        '$kDefaultServerUrl/api/v1',
       );
-      expect(container.read(apiProvider.notifier).isConfigured, isTrue);
-    });
-
-    test('isConfigured flips once a real server URL is applied', () {
-      final container = ProviderContainer(
-        overrides: [
-          cookieJarProvider.overrideWithValue(
-            PersistCookieJar(storage: _MemoryCookieStorage()),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      final api = container.read(apiProvider.notifier);
-      expect(api.isConfigured, isFalse);
-
-      api.updateBaseUrl('https://wanderer.example');
-      expect(api.isConfigured, isTrue);
+      expect(container.read(apiProvider.notifier).serverUrl, kDefaultServerUrl);
     });
   });
 }

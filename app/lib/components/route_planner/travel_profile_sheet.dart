@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/models/route_travel_bucket.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/models/route_travel_bucket.dart';
 
 /// Presents the travel-profile entry-point bottom sheet: a 5-option picker
 /// (Hiking, Biking/Hybrid, Biking/Mountain, Biking/Cross, Biking/Road)
@@ -25,6 +26,7 @@ Future<RouteTravelBucket?> showTravelProfileSheet(BuildContext context) {
       return Consumer(
         builder: (context, ref, _) {
           final categories = ref.watch(categoryProvider).value ?? const [];
+          final l10n = AppLocalizations.of(context);
 
           // Modal opens on the root navigator above the shell's bottom bar, so
           // standard safe-area bottom inset padding is sufficient.
@@ -45,8 +47,12 @@ Future<RouteTravelBucket?> showTravelProfileSheet(BuildContext context) {
                       categories,
                       ref.watch(subcategoryProvider),
                     ),
-                    title: bucket.label,
-                    description: bucket.description,
+                    title: l10n != null
+                        ? bucket.localizedLabel(l10n)
+                        : bucket.label,
+                    description: l10n != null
+                        ? bucket.localizedDescription(l10n)
+                        : bucket.description,
                     onTap: () => Navigator.pop(context, bucket),
                   ),
                   const SizedBox(height: 8),

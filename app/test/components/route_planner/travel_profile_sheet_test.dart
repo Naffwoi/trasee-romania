@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/route_planner/travel_profile_sheet.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/models/route_travel_bucket.dart';
+import 'package:hiiko/components/route_planner/travel_profile_sheet.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/models/route_travel_bucket.dart';
 
 /// A `CategoryNotifier` fake returning an empty list synchronously — avoids
 /// hitting the network or ObjectBox in this widget test.
@@ -123,5 +124,33 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(captured, isNull);
+  });
+
+  testWidgets('renders Romanian localized labels when locale is ro', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          categoryProvider.overrideWith(() => _FakeCategoryNotifier()),
+          subcategoryProvider.overrideWith(() => _FakeSubcategoryNotifier()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('ro'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: _Host(onResult: (_) {}),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final roL10n = lookupAppLocalizations(const Locale('ro'));
+    for (final bucket in RouteTravelBucket.values) {
+      expect(find.text(bucket.localizedLabel(roL10n)), findsOneWidget);
+      expect(find.text(bucket.localizedDescription(roL10n)), findsOneWidget);
+    }
   });
 }

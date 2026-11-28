@@ -1,4 +1,4 @@
-import * as M from "maplibre-gl";
+import type * as M from "maplibre-gl";
 
 
 interface ValhallaCostingOptions {

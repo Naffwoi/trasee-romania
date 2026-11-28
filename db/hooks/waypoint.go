@@ -2,9 +2,9 @@ package hooks
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/pocketbase/pocketbase/core"
+	"pocketbase/util"
 )
 
 func CreateWaypointHandler() func(e *core.RecordRequestEvent) error {
@@ -15,7 +15,7 @@ func CreateWaypointHandler() func(e *core.RecordRequestEvent) error {
 		}
 
 		// add local iri
-		origin := os.Getenv("ORIGIN")
+		origin := util.Origin()
 		if origin == "" {
 			return fmt.Errorf("ORIGIN not set")
 		}

@@ -2,28 +2,36 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:wanderer/entities/active_navigation_entity.dart';
-import 'package:wanderer/actions/request_background_location.dart';
+import 'package:hiiko/entities/active_navigation_entity.dart';
+import 'package:hiiko/actions/request_background_location.dart';
+import 'package:hiiko/components/navigation/trail_start_photo_prompt_sheet.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/navigate_response.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/foreground_position_stream_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/store/current_account.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/services/tracelet_position_source.dart';
-import 'package:wanderer/util/navigation/trail_maneuver_synthesizer.dart';
-import 'package:wanderer/util/route/valhalla.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/navigate_response.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/foreground_position_stream_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/provider/trail/trail_download_state_provider.dart';
+import 'package:hiiko/provider/trail/trail_library_provider.dart';
+import 'package:hiiko/store/current_account.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/services/navigation/active_navigation_host.dart';
+import 'package:hiiko/services/tracelet_position_source.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart'
+    show extractNavTrackPoints;
+import 'package:hiiko/util/navigation/trail_maneuver_synthesizer.dart';
+import 'package:hiiko/util/route/valhalla.dart';
 
 /// Reads the cached [NavigateResponse] for [trailId] from ObjectBox, or null
 /// if not found/decodable. Also used by `main.dart`'s launch-time resume flow.
@@ -98,6 +106,53 @@ Future<void> _recacheNav(
   }
 }
 
+/// Shows the approximate-location dialog when the phone only shares a coarse
+/// position. "Enable precise location" asks iOS for temporary full accuracy
+/// (purpose key `NavigationPreciseLocation` in Info.plist) or opens the app
+/// settings on Android; "Continue anyway" and dismissing both carry on, so the
+/// warning never blocks a hike. Platforms that cannot report accuracy skip it.
+Future<void> _warnIfApproximateLocation(BuildContext context) async {
+  LocationAccuracyStatus accuracy;
+  try {
+    accuracy = await Geolocator.getLocationAccuracy();
+  } catch (_) {
+    return;
+  }
+  if (accuracy != LocationAccuracyStatus.reduced || !context.mounted) return;
+
+  final l10n = AppLocalizations.of(context)!;
+  final enable = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(l10n.approx_location_title),
+      content: Text(l10n.approx_location_body),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.approx_location_continue),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(l10n.approx_location_enable),
+        ),
+      ],
+    ),
+  );
+  if (enable != true) return;
+
+  try {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      await Geolocator.requestTemporaryFullAccuracy(
+        purposeKey: 'NavigationPreciseLocation',
+      );
+    } else if (defaultTargetPlatform == TargetPlatform.android) {
+      await Geolocator.openAppSettings();
+    }
+  } catch (_) {
+    // Best-effort: navigation still starts with whatever accuracy we have.
+  }
+}
+
 /// Launches turn-by-turn navigation for [trail]. Requests a route from
 /// Valhalla; on network failure falls back to a cached [NavigateResponse]
 /// from ObjectBox if one exists, otherwise shows an error toast. Does not
@@ -145,21 +200,12 @@ Future<void> launchNavigation({
     permission = await requestBackgroundLocation(context, ref, permission);
   }
 
-  // Best-effort: seed the live marker so it doesn't sit blank through
-  // tracelet's own cold GPS acquisition in NavigationScreen. The OS's
-  // cached last-known position is the primary source — it returns near-
-  // instantly (no new GPS callback required), which is exactly what
-  // Geolocator's own docs recommend pairing with a live fix. Waiting on a
-  // brand-new tick from the foreground stream instead (the previous
-  // approach) fails far more often than it succeeds: a stationary device
-  // (the common case — read the trail, then tap Navigate) never produces a
-  // new callback at all under the stream's 10m distance filter, so that
-  // wait almost always just burned its timeout. The live-stream fallback
-  // below only matters when no cached position exists yet at all (e.g.
-  // location was never resolved on this device before). Swallowed failure
-  // either way — unlike `_openRecorder`'s blocking fetch, a miss here must
-  // never delay or block starting navigation, since the tracelet fix will
-  // still arrive shortly.
+  // Navigation guides by exact position: an "approximate" grant (iOS reduced
+  // accuracy) can be kilometres off. Offer the upgrade, but never block.
+  if (context.mounted) {
+    await _warnIfApproximateLocation(context);
+  }
+
   Position? seedFix;
   try {
     seedFix = await Geolocator.getLastKnownPosition();
@@ -201,6 +247,23 @@ Future<void> launchNavigation({
     return;
   }
 
+  // MPL-6: Optional non-blocking prompt at the trailhead (<= 80 m) to capture
+  // a trail start photo. Safe in headless/unit tests where auth or camera
+  // services are not wired.
+  if (context.mounted) {
+    try {
+      await maybePromptForTrailStartPhoto(
+        context: context,
+        ref: ref,
+        trail: trail,
+        seedFix: seedFix,
+      );
+    } catch (_) {
+      // Never block or fail navigation startup on prompt errors.
+    }
+  }
+  if (!context.mounted) return;
+
   // Shared with downloadTrail so cache and live costing match.
   final costing = costingForTrail(
     trail,
@@ -211,12 +274,16 @@ Future<void> launchNavigation({
   final shape = buildNavShape(points);
 
   NavigateResponse? fallbackNav() {
-    final store = ref.read(objectBoxProvider);
-    final cached = readCachedNav(store, trail.id);
-    if (cached != null &&
-        cached.maneuvers.isNotEmpty &&
-        cached.shape.isNotEmpty) {
-      return cached;
+    try {
+      final store = ref.read(objectBoxProvider);
+      final cached = readCachedNav(store, trail.id);
+      if (cached != null &&
+          cached.maneuvers.isNotEmpty &&
+          cached.shape.isNotEmpty) {
+        return cached;
+      }
+    } catch (_) {
+      // ObjectBox store unavailable (e.g. headless test); synthesize from GPX.
     }
     final synthesized = TrailManeuverSynthesizer.fromGpx(
       gpx,
@@ -237,16 +304,18 @@ Future<void> launchNavigation({
       '/trail/${trail.id}/navigate',
       extra: (navResponse, null, seedFix),
     );
-  }
-
-  if (!ref.read(apiProvider.notifier).isConfigured) {
-    final fallback = fallbackNav();
-    if (fallback != null) {
-      launchWith(fallback);
-      return;
+    if (trail.id.isNotEmpty) {
+      final alreadyDownloaded = ref
+          .read(trailLibraryProvider)
+          .any((t) => t.id == trail.id);
+      if (!alreadyDownloaded) {
+        unawaited(
+          ref
+              .read(downloadingTrailIdsProvider.notifier)
+              .download(trail, silent: true),
+        );
+      }
     }
-    showError(l10n.couldnt_start_navigation);
-    return;
   }
 
   try {
@@ -274,8 +343,12 @@ Future<void> launchNavigation({
     if (!context.mounted) return;
     launchWith(response);
 
-    final store = ref.read(objectBoxProvider);
-    unawaited(_recacheNav(store, trail.id, response));
+    try {
+      final store = ref.read(objectBoxProvider);
+      unawaited(_recacheNav(store, trail.id, response));
+    } catch (_) {
+      // Best-effort cache write.
+    }
   } on DioException catch (_) {
     if (!context.mounted) return;
     final fallback = fallbackNav();
@@ -292,5 +365,92 @@ Future<void> launchNavigation({
       return;
     }
     showError(l10n.couldnt_start_navigation);
+  }
+}
+
+/// What the main button of a trail page does while the app runs.
+enum TrailPageNavAction { start, returnToHike, switchTrail }
+
+TrailPageNavAction trailPageNavAction({
+  required NavHostState hostState,
+  required ActiveNavSession? session,
+  required String trailId,
+}) {
+  if (hostState == NavHostState.none || session == null) {
+    return TrailPageNavAction.start;
+  }
+  // A free recording has no trail to switch from; an unsynced trail has no
+  // id the navigation stack can key on: both just go back to the hike.
+  if (session.isRecordingOnly || trailId.isEmpty || session.trailId == trailId) {
+    return TrailPageNavAction.returnToHike;
+  }
+  return TrailPageNavAction.switchTrail;
+}
+
+/// G6.4 „Schimbă pe traseul ăsta”: confirm, then continue the running hike
+/// on [trail]. Failures are explained by the navigation screen's toasts.
+Future<void> switchActiveNavigationToTrail({
+  required BuildContext context,
+  required WidgetRef ref,
+  required Trail trail,
+}) async {
+  final l10n = AppLocalizations.of(context)!;
+
+  void showError(String text) => ref
+      .read(toastProvider.notifier)
+      .add(
+        ToastMessage(
+          type: ToastType.error,
+          icon: FontAwesomeIcons.triangleExclamation,
+          text: text,
+        ),
+      );
+
+  final gpx = trail.expand?.gpx;
+  if (gpx == null || trail.id.isEmpty) {
+    showError(l10n.trail_switch_failed);
+    return;
+  }
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(l10n.trail_switch_confirm_title),
+      content: Text(l10n.trail_switch_confirm_body),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.trail_switch_confirm_no),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(l10n.trail_switch_confirm_yes),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+
+  final points = extractNavTrackPoints(gpx);
+  if (points.length < 2) {
+    showError(l10n.trail_switch_failed);
+    return;
+  }
+
+  final ok = await ref
+      .read(activeNavigationHostProvider.notifier)
+      .switchTrail(trailId: trail.id, trailName: trail.name, trailPoints: points);
+  if (!ok) return;
+
+  // Same as launchWith: keep the new trail available offline.
+  final alreadyDownloaded = ref
+      .read(trailLibraryProvider)
+      .any((t) => t.id == trail.id);
+  if (!alreadyDownloaded) {
+    unawaited(
+      ref
+          .read(downloadingTrailIdsProvider.notifier)
+          .download(trail, silent: true),
+    );
   }
 }

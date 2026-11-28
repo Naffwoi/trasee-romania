@@ -4,7 +4,7 @@
 Produces clean GPX 1.1 files (`gpx/<rel_id>.gpx`), a `manifest.jsonl` index with
 normalized Romanian tourist markings (`Bandă Roșie`, `Cruce Albastră`, etc.),
 and a compressed tarball (`romania_trails_bundle.tar.gz`) ready for import into
-Wanderer's PocketBase + Meilisearch backend.
+hiiko's PocketBase + Meilisearch backend.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import math
 import os
 import re
 import tarfile
+import unicodedata
 import xml.sax.saxutils as saxutils
 from pathlib import Path
 from typing import Any, Iterable
@@ -28,14 +29,44 @@ except ImportError:
     osmium = None  # type: ignore[assignment]
     _SimpleHandlerBase = object
 
+from _geo_io import (
+    fold_diacritics as _fold_diacritics,
+    haversine_m as _haversine_latlon_m,
+)
 from dem_elevation import DemTileCache, enrich_segments_with_elevation
+from romania_geo import (
+    infer_romania_massif,
+    is_foreign_trail,
+    is_non_hiking_junk,
+    is_pilgrimage_trail,
+    is_polluted_location,
+    normalize_trail_name,
+)
 
 RO_LAT_MIN, RO_LAT_MAX = 43.4, 48.5
 RO_LON_MIN, RO_LON_MAX = 20.0, 30.0
 MIN_DISTANCE_METERS = 400.0
+MAX_DAY_HIKE_SECONDS = 12 * 3600  # DE-3: longer routes are multi-day and are not imported
 STITCH_GAP_METERS = 35.0
+MAX_SEGMENT_GAP_METERS = 300.0
+MIN_MAIN_CHAIN_SHARE = 0.7
 DOWNSAMPLE_STEP_METERS = 10.0
 MAX_RAIL_ACCESS_METERS = 2000.0
+MAX_GAZETTEER_ORIENT_METERS = 3000.0
+GAZETTEER_PLACES = {"city", "town", "village", "hamlet", "locality"}
+GAZETTEER_TOURISM = {"alpine_hut", "wilderness_hut", "chalet"}
+GAZETTEER_NATURAL = {"peak", "saddle"}
+GAZETTEER_PREFIXES = (
+    "cabana ",
+    "varful ",
+    "vf. ",
+    "vf ",
+    "saua ",
+    "gara cfr ",
+    "gara ",
+    "halta ",
+    "statia ",
+)
 GORGE_NAME_RE = re.compile(
     r"\b(cheile|canionul|canion|defileul|vale[ai]\s+cernei|vale[ai]\s+lui\s+stan)\b",
     re.IGNORECASE,
@@ -95,13 +126,9 @@ NETWORK_LABELS = {
 
 
 def haversine_meters(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
-    r = 6371000.0
-    phi1 = math.radians(lat1)
-    phi2 = math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlambda = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2.0) ** 2
-    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+    # Callers in this script store coordinates as (lon, lat) tuples; delegate
+    # to the canonical (lat, lon) helper in _geo_io.
+    return _haversine_latlon_m(lat1, lon1, lat2, lon2)
 
 
 def normalize_station_name(raw_name: str) -> str:
@@ -112,6 +139,57 @@ def normalize_station_name(raw_name: str) -> str:
         flags=re.IGNORECASE,
     ).strip()
     return cleaned or raw_name.strip()
+
+
+def fold_diacritics(text: str) -> str:
+    return _fold_diacritics(text, normalize_whitespace=True)
+
+
+def gazetteer_keys_for_name(raw_name: str) -> list[str]:
+    folded = fold_diacritics(raw_name)
+    if not folded:
+        return []
+    no_parens = re.sub(r"\s*\([^)]*\)\s*$", "", folded).strip()
+    bases = [folded]
+    if no_parens and no_parens != folded:
+        bases.append(no_parens)
+    keys: list[str] = []
+    for base in bases:
+        if base and base not in keys:
+            keys.append(base)
+        for prefix in GAZETTEER_PREFIXES:
+            if base.startswith(prefix):
+                stripped = base[len(prefix) :].strip()
+                if stripped and stripped not in keys:
+                    keys.append(stripped)
+    return keys
+
+
+def add_gazetteer_place(
+    gazetteer: dict[str, list[tuple[float, float]]],
+    raw_name: str,
+    lon: float,
+    lat: float,
+) -> None:
+    pt = (round(lon, 6), round(lat, 6))
+    for key in gazetteer_keys_for_name(raw_name):
+        bucket = gazetteer.setdefault(key, [])
+        if not bucket or bucket[-1] != pt:
+            bucket.append(pt)
+
+
+def is_gazetteer_feature(tags: dict[str, str]) -> bool:
+    if not (tags.get("name:ro") or tags.get("name") or "").strip():
+        return False
+    if tags.get("place", "").strip().lower() in GAZETTEER_PLACES:
+        return True
+    if tags.get("tourism", "").strip().lower() in GAZETTEER_TOURISM:
+        return True
+    if tags.get("natural", "").strip().lower() in GAZETTEER_NATURAL:
+        return True
+    if tags.get("mountain_pass", "").strip().lower() == "yes":
+        return True
+    return is_valid_passenger_rail_stop(tags)
 
 
 def is_valid_passenger_rail_stop(tags: dict[str, str]) -> bool:
@@ -202,7 +280,7 @@ def parse_osmc_marking(osmc: str | None) -> str | None:
 
 def stitch_ways(way_coords_list: list[list[tuple[float, float]]]) -> list[list[tuple[float, float]]]:
     segments: list[list[tuple[float, float]]] = []
-    single_way_segment = False
+    first_way_only = False
 
     for raw_pts in way_coords_list:
         if len(raw_pts) < 2:
@@ -210,7 +288,7 @@ def stitch_ways(way_coords_list: list[list[tuple[float, float]]]) -> list[list[t
         pts = list(raw_pts)
         if not segments:
             segments.append(pts)
-            single_way_segment = True
+            first_way_only = True
             continue
 
         cur = segments[-1]
@@ -224,33 +302,223 @@ def stitch_ways(way_coords_list: list[list[tuple[float, float]]]) -> list[list[t
 
         if d_end_start <= STITCH_GAP_METERS:
             cur.extend(pts[1:] if d_end_start < 1.0 else pts)
-            single_way_segment = False
+            first_way_only = False
             continue
         if d_end_end <= STITCH_GAP_METERS:
             rev = list(reversed(pts))
             cur.extend(rev[1:] if d_end_end < 1.0 else rev)
-            single_way_segment = False
+            first_way_only = False
             continue
 
-        if single_way_segment:
-            d_start_start = haversine_meters(cur_start[0], cur_start[1], p_start[0], p_start[1])
-            d_start_end = haversine_meters(cur_start[0], cur_start[1], p_end[0], p_end[1])
-            if d_start_start <= STITCH_GAP_METERS:
-                cur.reverse()
+        d_start_end = haversine_meters(cur_start[0], cur_start[1], p_end[0], p_end[1])
+        d_start_start = haversine_meters(cur_start[0], cur_start[1], p_start[0], p_start[1])
+        if first_way_only and (
+            d_start_start <= STITCH_GAP_METERS or d_start_end <= STITCH_GAP_METERS
+        ):
+            cur.reverse()
+            if d_start_start <= d_start_end:
                 cur.extend(pts[1:] if d_start_start < 1.0 else pts)
-                single_way_segment = False
-                continue
-            if d_start_end <= STITCH_GAP_METERS:
-                cur.reverse()
+            else:
                 rev = list(reversed(pts))
                 cur.extend(rev[1:] if d_start_end < 1.0 else rev)
-                single_way_segment = False
-                continue
+            first_way_only = False
+            continue
+        if d_start_end <= STITCH_GAP_METERS:
+            segments[-1] = (pts[:-1] if d_start_end < 1.0 else pts) + cur
+            first_way_only = False
+            continue
+        if d_start_start <= STITCH_GAP_METERS:
+            rev = list(reversed(pts))
+            segments[-1] = (rev[:-1] if d_start_start < 1.0 else rev) + cur
+            first_way_only = False
+            continue
 
         segments.append(pts)
-        single_way_segment = True
+        first_way_only = False
+
+    changed = True
+    while changed and len(segments) > 1:
+        changed = False
+        for i in range(len(segments)):
+            for j in range(i + 1, len(segments)):
+                seg_a = segments[i]
+                seg_b = segments[j]
+                d_ae_bs = haversine_meters(seg_a[-1][0], seg_a[-1][1], seg_b[0][0], seg_b[0][1])
+                if d_ae_bs <= STITCH_GAP_METERS:
+                    seg_a.extend(seg_b[1:] if d_ae_bs < 1.0 else seg_b)
+                    segments.pop(j)
+                    changed = True
+                    break
+                d_ae_be = haversine_meters(seg_a[-1][0], seg_a[-1][1], seg_b[-1][0], seg_b[-1][1])
+                if d_ae_be <= STITCH_GAP_METERS:
+                    rev = list(reversed(seg_b))
+                    seg_a.extend(rev[1:] if d_ae_be < 1.0 else rev)
+                    segments.pop(j)
+                    changed = True
+                    break
+                d_as_be = haversine_meters(seg_a[0][0], seg_a[0][1], seg_b[-1][0], seg_b[-1][1])
+                if d_as_be <= STITCH_GAP_METERS:
+                    segments[i] = (seg_b[:-1] if d_as_be < 1.0 else seg_b) + seg_a
+                    segments.pop(j)
+                    changed = True
+                    break
+                d_as_bs = haversine_meters(seg_a[0][0], seg_a[0][1], seg_b[0][0], seg_b[0][1])
+                if d_as_bs <= STITCH_GAP_METERS:
+                    rev = list(reversed(seg_b))
+                    segments[i] = (rev[:-1] if d_as_bs < 1.0 else rev) + seg_a
+                    segments.pop(j)
+                    changed = True
+                    break
+            if changed:
+                break
 
     return segments
+
+
+def keep_main_chain(
+    segments: list[list[tuple[float, float]]],
+) -> list[list[tuple[float, float]]] | None:
+    if len(segments) <= 1:
+        return segments
+    remaining = [list(seg) for seg in segments]
+    chains: list[list[list[tuple[float, float]]]] = []
+    while remaining:
+        chain = [remaining.pop(0)]
+        grew = True
+        while grew:
+            grew = False
+            tail = chain[-1][-1]
+            head = chain[0][0]
+            for i, seg in enumerate(remaining):
+                d_tail_start = haversine_meters(tail[0], tail[1], seg[0][0], seg[0][1])
+                d_tail_end = haversine_meters(tail[0], tail[1], seg[-1][0], seg[-1][1])
+                d_head_end = haversine_meters(head[0], head[1], seg[-1][0], seg[-1][1])
+                d_head_start = haversine_meters(head[0], head[1], seg[0][0], seg[0][1])
+                best_gap = min(d_tail_start, d_tail_end, d_head_end, d_head_start)
+                if best_gap > MAX_SEGMENT_GAP_METERS:
+                    continue
+                picked = remaining.pop(i)
+                if best_gap == d_tail_start:
+                    chain.append(picked)
+                elif best_gap == d_tail_end:
+                    chain.append(list(reversed(picked)))
+                elif best_gap == d_head_end:
+                    chain.insert(0, picked)
+                else:
+                    chain.insert(0, list(reversed(picked)))
+                grew = True
+                break
+        chains.append(chain)
+
+    lengths = [sum(segment_distance(seg) for seg in chain) for chain in chains]
+    total_len = sum(lengths)
+    if total_len <= 0.0:
+        return None
+    best_idx = max(range(len(chains)), key=lengths.__getitem__)
+    if lengths[best_idx] / total_len < MIN_MAIN_CHAIN_SHARE:
+        return None
+    return chains[best_idx]
+
+
+def _lookup_gazetteer_candidates(
+    raw_name: str | None,
+    gazetteer: dict[str, list[tuple[float, float]]] | None,
+) -> list[tuple[float, float]]:
+    if not raw_name or not gazetteer:
+        return []
+    out: list[tuple[float, float]] = []
+    seen: set[tuple[float, float]] = set()
+    for key in gazetteer_keys_for_name(raw_name):
+        for pt in gazetteer.get(key) or ():
+            if pt not in seen:
+                seen.add(pt)
+                out.append(pt)
+    return out
+
+
+ORIENT_LOOP_METERS = 200.0
+ORIENT_MIN_MARGIN_METERS = 500.0
+ORIENT_MIN_MARGIN_RATIO = 0.30
+
+
+def _orient_route_with_status(
+    points: Any,
+    from_name: str | None = "",
+    to_name: str | None = "",
+    gazetteer: dict[str, list[tuple[float, float]]] | None = None,
+    max_m: float = MAX_GAZETTEER_ORIENT_METERS,
+) -> tuple[Any, str]:
+    if not points:
+        return points, "unmatched"
+    is_nested = isinstance(points[0], list)
+    if is_nested:
+        start_pt = points[0][0]
+        end_pt = points[-1][-1]
+    else:
+        if len(points) < 2:
+            return list(points), "unmatched"
+        start_pt = points[0]
+        end_pt = points[-1]
+
+    def _reverse_points() -> Any:
+        if is_nested:
+            return [list(reversed(seg)) for seg in reversed(points)]
+        return list(reversed(points))
+
+    # A near-loop has no meaningful direction.
+    if haversine_meters(start_pt[0], start_pt[1], end_pt[0], end_pt[1]) < ORIENT_LOOP_METERS:
+        return list(points), "unmatched"
+
+    def _decide(cands: list[tuple[float, float]]) -> str | None:
+        """Return 'near_start' / 'near_end' when one end clearly sits at the place."""
+        d_start = min(haversine_meters(start_pt[0], start_pt[1], c[0], c[1]) for c in cands)
+        d_end = min(haversine_meters(end_pt[0], end_pt[1], c[0], c[1]) for c in cands)
+        start_ok = d_start <= max_m
+        end_ok = d_end <= max_m
+        if start_ok and not end_ok:
+            return "near_start"
+        if end_ok and not start_ok:
+            return "near_end"
+        if start_ok and end_ok:
+            near, far = min(d_start, d_end), max(d_start, d_end)
+            if far - near >= max(ORIENT_MIN_MARGIN_METERS, ORIENT_MIN_MARGIN_RATIO * far):
+                return "near_start" if d_start < d_end else "near_end"
+        return None
+
+    from_cands = _lookup_gazetteer_candidates(from_name, gazetteer)
+    if from_cands:
+        verdict = _decide(from_cands)
+        if verdict == "near_end":
+            return _reverse_points(), "reversed"
+        if verdict == "near_start":
+            return list(points), "kept"
+
+    to_cands = _lookup_gazetteer_candidates(to_name, gazetteer)
+    if to_cands:
+        verdict = _decide(to_cands)
+        if verdict == "near_start":
+            return _reverse_points(), "reversed"
+        if verdict == "near_end":
+            return list(points), "kept"
+
+    return list(points), "unmatched"
+
+
+def orient_route(
+    points: Any,
+    from_name: str | None = "",
+    to_name: str | None = "",
+    gazetteer: dict[str, list[tuple[float, float]]] | None = None,
+    max_m: float = MAX_GAZETTEER_ORIENT_METERS,
+) -> Any:
+    oriented, _ = _orient_route_with_status(
+        points,
+        from_name=from_name,
+        to_name=to_name,
+        gazetteer=gazetteer,
+        max_m=max_m,
+    )
+    return oriented
 
 
 def downsample_segment(pts: list[tuple[float, float]], min_step_m: float = DOWNSAMPLE_STEP_METERS) -> list[tuple[float, float]]:
@@ -282,7 +550,7 @@ def build_gpx_xml(name: str, desc: str, segments: list[list[tuple[float, float, 
     safe_desc = saxutils.escape(desc)
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        '<gpx version="1.1" creator="Wanderer Romania OSM Extractor" xmlns="http://www.topografix.com/GPX/1/1">',
+        '<gpx version="1.1" creator="Hiiko Romania OSM Extractor" xmlns="http://www.topografix.com/GPX/1/1">',
         "  <metadata>",
         f"    <name>{safe_name}</name>",
         f"    <desc>{safe_desc}</desc>",
@@ -333,6 +601,7 @@ class WayGeometryCollector(_SimpleHandlerBase):
         self.ways: dict[int, list[tuple[float, float]]] = {}
         self.rail_stops: list[dict[str, Any]] = []
         self.gorge_pts: list[tuple[float, float]] = []
+        self.gazetteer: dict[str, list[tuple[float, float]]] = {}
 
     def node(self, n: Any) -> None:
         if not n.tags or not n.location.valid():
@@ -349,13 +618,19 @@ class WayGeometryCollector(_SimpleHandlerBase):
             })
         elif tags.get("natural") in ("gorge", "canyon"):
             self.gorge_pts.append((lon, lat))
+        if is_gazetteer_feature(tags):
+            for k in ("name:ro", "name"):
+                val = (tags.get(k) or "").strip()
+                if val:
+                    add_gazetteer_place(self.gazetteer, val, lon, lat)
 
     def way(self, w: Any) -> None:
         wid = int(w.id)
         tags = {t.k: t.v for t in w.tags} if w.tags else {}
         is_rail = is_valid_passenger_rail_stop(tags)
         is_gorge = tags.get("natural") in ("gorge", "canyon")
-        if wid not in self.needed_ways and not is_rail and not is_gorge:
+        is_gaz = is_gazetteer_feature(tags)
+        if wid not in self.needed_ways and not is_rail and not is_gorge and not is_gaz:
             return
         coords: list[tuple[float, float]] = []
         for n in w.nodes:
@@ -375,6 +650,12 @@ class WayGeometryCollector(_SimpleHandlerBase):
             })
         if is_gorge and coords:
             self.gorge_pts.extend(coords[::max(1, len(coords) // 5)])
+        if is_gaz and coords:
+            mid = coords[len(coords) // 2]
+            for k in ("name:ro", "name"):
+                val = (tags.get(k) or "").strip()
+                if val:
+                    add_gazetteer_place(self.gazetteer, val, mid[0], mid[1])
 
 
 def build_trail_record(
@@ -383,16 +664,43 @@ def build_trail_record(
     dem: DemTileCache,
     rail_stops: list[dict[str, Any]] | None = None,
     gorge_pts: list[tuple[float, float]] | None = None,
+    stats: dict[str, int] | None = None,
+    gazetteer: dict[str, list[tuple[float, float]]] | None = None,
+    *,
+    include_mtb: bool = False,
 ) -> tuple[dict[str, Any], str] | None:
     rel_id: int = rel["id"]
     tags: dict[str, str] = rel["tags"]
     route_type = tags.get("route", "hiking")
+    if route_type == "mtb" and not include_mtb:
+        if stats is not None:
+            stats["skipped_mtb"] = stats.get("skipped_mtb", 0) + 1
+        return None
 
     way_coords = [ways[wid] for wid in rel["way_ids"] if wid in ways]
     if not way_coords:
         return None
 
     raw_segments = stitch_ways(way_coords)
+    before_chain_count = len(raw_segments)
+    raw_segments = keep_main_chain(raw_segments)
+    if raw_segments is None:
+        if stats is not None:
+            stats["broken_relations"] = stats.get("broken_relations", 0) + 1
+        return None
+    if len(raw_segments) < before_chain_count and stats is not None:
+        stats["dropped_fragments"] = stats.get("dropped_fragments", 0) + (
+            before_chain_count - len(raw_segments)
+        )
+    from_tag = tags.get("from", "").strip()
+    to_tag = tags.get("to", "").strip()
+    raw_segments, orient_status = _orient_route_with_status(
+        raw_segments,
+        from_name=from_tag,
+        to_name=to_tag,
+        gazetteer=gazetteer,
+    )
+
     segments_2d = [downsample_segment(seg) for seg in raw_segments if len(seg) >= 2]
     if not segments_2d:
         return None
@@ -410,8 +718,6 @@ def build_trail_record(
     end_ele = int(ele_metrics["end_ele"])
 
     marking = parse_osmc_marking(tags.get("osmc:symbol"))
-    from_tag = tags.get("from", "").strip()
-    to_tag = tags.get("to", "").strip()
     ref_tag = tags.get("ref", "").strip()
     name = (tags.get("name:ro") or tags.get("name") or "").strip()
     if not name:
@@ -424,6 +730,7 @@ def build_trail_record(
         else:
             return None
 
+    name = normalize_trail_name(name)
     # Truncate overly long names safely for UI readability
     if len(name) > 180:
         name = name[:177].rstrip() + "..."
@@ -458,8 +765,35 @@ def build_trail_record(
     else:
         hours = (distance_m / 4000.0) + (elevation_gain / 600.0)
     duration_s = max(60, int(round(hours * 3600.0)))
+    if duration_s > MAX_DAY_HIKE_SECONDS:
+        return None
+    if stats is not None:
+        if orient_status == "reversed":
+            stats["reversed_by_from_to"] = stats.get("reversed_by_from_to", 0) + 1
+        elif orient_status == "unmatched":
+            stats["no_from_to_match"] = stats.get("no_from_to_match", 0) + 1
 
     all_pts = [pt for seg in segments_2d for pt in seg]
+    all_pts_latlon = [(p[1], p[0]) for p in all_pts]
+
+    is_foreign, _ = is_foreign_trail(name, all_pts_latlon)
+    if is_foreign:
+        if stats is not None:
+            stats["skipped_foreign"] = stats.get("skipped_foreign", 0) + 1
+        return None
+
+    if is_pilgrimage_trail(name):
+        if stats is not None:
+            stats["skipped_pilgrimage"] = stats.get("skipped_pilgrimage", 0) + 1
+        return None
+
+    if not include_mtb:
+        is_junk, _ = is_non_hiking_junk(name, "Biking" if route_type == "mtb" else "Hiking")
+        if is_junk:
+            if stats is not None:
+                stats["skipped_non_hiking"] = stats.get("skipped_non_hiking", 0) + 1
+            return None
+
     lons = [p[0] for p in all_pts]
     lats = [p[1] for p in all_pts]
     start_lon, start_lat = segments_2d[0][0]
@@ -474,13 +808,14 @@ def build_trail_record(
         trail_tags.append("Cu trenul")
     is_water_gorge = detect_water_gorge(name, tags, all_pts, gorge_pts or [])
 
-    location = (
+    raw_location = (
         tags.get("addr:city")
         or tags.get("is_in:county")
         or tags.get("is_in")
         or from_tag
-        or "România"
+        or ""
     ).strip()
+    location = infer_romania_massif(start_lat, start_lon) if is_polluted_location(raw_location) else raw_location
     if len(location) > 120:
         location = location[:117] + "..."
 
@@ -559,6 +894,11 @@ def main() -> None:
     parser.add_argument("--out-dir", required=True, help="Output directory for GPX + manifest")
     parser.add_argument("--dem-dir", required=False, help="Cache directory for SRTM .hgt DEM tiles")
     parser.add_argument("--tarball", required=False, help="Optional .tar.gz output path")
+    parser.add_argument(
+        "--include-mtb",
+        action="store_true",
+        help="Also export MTB/bicycle relations (omitted by default)",
+    )
     args = parser.parse_args()
 
     pbf_path = Path(args.pbf).resolve()
@@ -578,7 +918,8 @@ def main() -> None:
     print(
         f"[Pass 2] Resolved {len(way_collector.ways)} ways, "
         f"{len(way_collector.rail_stops)} passenger rail stops, "
-        f"{len(way_collector.gorge_pts)} gorge nodes."
+        f"{len(way_collector.gorge_pts)} gorge nodes, "
+        f"{len(way_collector.gazetteer)} gazetteer names."
     )
 
     tiles_needed: set[tuple[int, int]] = set()
@@ -591,6 +932,12 @@ def main() -> None:
     manifest_path = out_dir / "manifest.jsonl"
     exported = 0
     skipped = 0
+    stats = {
+        "dropped_fragments": 0,
+        "broken_relations": 0,
+        "reversed_by_from_to": 0,
+        "no_from_to_match": 0,
+    }
 
     with manifest_path.open("w", encoding="utf-8") as mf:
         for rel in rel_collector.relations:
@@ -600,6 +947,9 @@ def main() -> None:
                 dem,
                 way_collector.rail_stops,
                 way_collector.gorge_pts,
+                stats=stats,
+                gazetteer=way_collector.gazetteer,
+                include_mtb=bool(args.include_mtb),
             )
             if res is None:
                 skipped += 1
@@ -610,7 +960,14 @@ def main() -> None:
             mf.write(json.dumps(record, ensure_ascii=False) + "\n")
             exported += 1
 
-    print(f"[Done] Exported {exported} Romanian trails to {out_dir} (skipped {skipped} <400m/unnamed/out-of-bounds).")
+    print(
+        f"[Done] Exported {exported} Romanian trails to {out_dir} "
+        f"(skipped {skipped} <400m/unnamed/out-of-bounds/multi-day; "
+        f"fragments dropped: {stats['dropped_fragments']}; "
+        f"relations rejected as broken: {stats['broken_relations']}; "
+        f"routes reversed by from/to: {stats['reversed_by_from_to']}; "
+        f"no from/to match: {stats['no_from_to_match']})."
+    )
 
     if args.tarball:
         tar_path = Path(args.tarball).resolve()

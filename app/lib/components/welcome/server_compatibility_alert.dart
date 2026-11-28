@@ -1,28 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/welcome/server_compatibility_provider.dart';
-import 'package:wanderer/provider/welcome/server_selection_provider.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/welcome/server_compatibility_provider.dart';
 
-final Uri _updateDocsUrl = Uri.parse(
-  'https://wanderer.to/run/backend-configuration/mobile-app',
-);
-
-/// Persistent alert below the server selector, shown while the selected
-/// server is known to be incompatible with the app. Sits on every screen that
-/// lets the server be changed, so it stays in view for as long as the
-/// sign-in buttons are blocked; renders nothing otherwise.
+/// Persistent alert shown while the configured server is known to be
+/// incompatible with the app; renders nothing otherwise.
 class ServerCompatibilityAlert extends ConsumerWidget {
   const ServerCompatibilityAlert({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final url = ref.watch(serverSelectionProvider).value?.selectedServer?.url;
-    if (url == null) return const SizedBox.shrink();
-
-    final compatibility = ref.watch(serverCompatibilityProvider(url)).value;
+    final compatibility = ref.watch(serverCompatibilityProvider).value;
     if (compatibility == null || !compatibility.isIncompatible) {
       return const SizedBox.shrink();
     }
@@ -78,23 +67,6 @@ class ServerCompatibilityAlert extends ConsumerWidget {
                         color: theme.colorScheme.onErrorContainer,
                       ),
                     ),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(0, 36),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      foregroundColor: theme.colorScheme.onErrorContainer,
-                      textStyle: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        decoration: TextDecoration.underline,
-                      ),
-                    ),
-                    onPressed: () => launchUrl(
-                      _updateDocsUrl,
-                      mode: LaunchMode.externalApplication,
-                    ),
-                    child: Text(l10n.server_incompatible_docs),
-                  ),
                 ],
               ),
             ),

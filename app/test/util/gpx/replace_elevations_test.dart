@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/util/gpx/replace_elevations.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/util/gpx/replace_elevations.dart';
 
 /// A recorded track with per-point time, a sensor extension and a name.
 const _recording =
@@ -19,7 +19,7 @@ const _recording =
 /// A drawn route as the web stores it: one segment, B marked.
 const _webRoute =
     '<?xml version="1.0" encoding="UTF-8"?>'
-    '<gpx version="1.1" creator="wanderer" xmlns="http://www.topografix.com/GPX/1/1" '
+    '<gpx version="1.1" creator="hiiko" xmlns="http://www.topografix.com/GPX/1/1" '
     'xmlns:wanderer="https://wanderer.to/xmlns/gpx/1"><trk><trkseg>'
     '<trkpt lat="1" lon="1"><ele>10</ele></trkpt>'
     '<trkpt lat="2" lon="2"><ele>20</ele></trkpt>'

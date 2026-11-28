@@ -1,23 +1,27 @@
-import 'package:wanderer/components/map/map_ui_controls.dart';
+import 'package:hiiko/components/map/map_ui_controls.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/base/platform_view_pop_guard.dart';
-import 'package:wanderer/components/base/wanderer_attribution.dart';
-import 'package:wanderer/components/map/location_follow_controller.dart';
-import 'package:wanderer/components/map/location_marker_layer.dart';
-import 'package:wanderer/components/map/salvamont_map_layer.dart';
-import 'package:wanderer/components/map/trail_layer.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/location_tracking_mode_provider.dart';
-import 'package:wanderer/provider/map_style_json_provider.dart';
-import 'package:wanderer/provider/region/tile_proxy_provider.dart';
-import 'package:wanderer/util/map/reliable_fit_bounds.dart';
-import 'package:wanderer/util/region/proxy_style_rewriter.dart';
+import 'package:hiiko/components/base/platform_view_pop_guard.dart';
+import 'package:hiiko/components/base/hiiko_attribution.dart';
+import 'package:hiiko/components/map/location_follow_controller.dart';
+import 'package:hiiko/components/map/location_marker_layer.dart';
+import 'package:hiiko/components/map/salvamont_map_layer.dart';
+import 'package:hiiko/components/map/trail_layer.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/location_tracking_mode_provider.dart';
+import 'package:hiiko/provider/map_style_json_provider.dart';
+import 'package:hiiko/provider/region/tile_proxy_provider.dart';
+import 'package:hiiko/util/map/overlay_style_diff.dart';
+import 'package:hiiko/util/map/reliable_fit_bounds.dart';
+import 'package:hiiko/util/map/romania_bounds.dart';
+import 'package:hiiko/util/map/safe_camera.dart';
+import 'package:hiiko/util/map/zoom_step.dart';
+import 'package:hiiko/util/region/proxy_style_rewriter.dart';
 
 /// Native MapLibre GL map host for a single [Trail]. Swaps light/dark styles
 /// live via [ml.MapController.setStyle] (no remount/flash) and hosts the
@@ -89,6 +93,14 @@ class _TrailMapState extends ConsumerState<TrailMap>
   /// Last resolved style JSON, cached so a provider refresh (theme toggle)
   /// swaps in place via [ml.MapController.setStyle] instead of remounting.
   String? _lastStyleJson;
+  String? _appliedStyleJson;
+
+  /// Memoization key + derived attributions for [_composeStyle] (bounded to
+  /// 1 entry, invalidated whenever baseJson / proxyBaseUrl / brightness changes).
+  String? _composedBaseJson;
+  String? _composedProxyBaseUrl;
+  bool? _composedDark;
+  List<String> _cachedOverlayAttributions = const <String>[];
 
   /// Cached [ml.MapOptions] + the `disabled` value it was built for --
   /// see the build-site comment.
@@ -100,7 +112,9 @@ class _TrailMapState extends ConsumerState<TrailMap>
     // Swap the style in place on theme toggle — no remount, no flash. Region
     // coverage is resolved by the loopback tile proxy per-tile,
     // so no separate region-change listener is needed here.
-    ref.listen(mapStyleJsonProvider, (_, _) => _swapStyle());
+    ref.listen(mapStyleJsonProvider, (_, next) {
+      if (next.hasValue && !next.isLoading) _swapStyle();
+    });
 
     final baseAsync = ref.watch(mapStyleJsonProvider);
     final baseJson = baseAsync.value;
@@ -117,6 +131,13 @@ class _TrailMapState extends ConsumerState<TrailMap>
       return ColoredBox(color: Theme.of(context).colorScheme.surface);
     }
 
+    if (_controller != null &&
+        composed != null &&
+        composed != _appliedStyleJson) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _swapStyle();
+      });
+    }
     return _buildMap(context, styleJson);
   }
 
@@ -129,15 +150,39 @@ class _TrailMapState extends ConsumerState<TrailMap>
   /// tiles once the radio returns, with no widget-level mode to flip.
   String? _composeStyle(String? baseJson) {
     if (baseJson == null) return null;
+    final proxyBaseUrl = ref.read(tileProxyBaseUrlProvider);
+    Brightness? platformBrightness;
+    try {
+      platformBrightness = ref.read(platformBrightnessProvider);
+    } catch (_) {
+      platformBrightness = null;
+    }
+    final dark =
+        effectiveBrightness(ref.read(themeModeProvider), platformBrightness) ==
+        Brightness.dark;
+    if (_lastStyleJson != null &&
+        (identical(baseJson, _composedBaseJson) ||
+            baseJson == _composedBaseJson) &&
+        proxyBaseUrl == _composedProxyBaseUrl &&
+        dark == _composedDark) {
+      return _lastStyleJson;
+    }
     try {
       final decoded = jsonDecode(baseJson) as Map<String, dynamic>;
       final offlineStyle = rewriteStyleForProxy(
         decoded,
-        proxyBaseUrl: ref.read(tileProxyBaseUrlProvider),
-        dark:
-            effectiveBrightness(ref.read(themeModeProvider)) == Brightness.dark,
+        proxyBaseUrl: proxyBaseUrl,
+        dark: dark,
+        mutateInPlace: true,
       );
-      return jsonEncode(offlineStyle);
+      final encoded = jsonEncode(offlineStyle);
+      _composedBaseJson = baseJson;
+      _composedProxyBaseUrl = proxyBaseUrl;
+      _composedDark = dark;
+      _cachedOverlayAttributions = overlayAttributionsFromStyleMap(
+        offlineStyle,
+      );
+      return encoded;
     } catch (e) {
       debugPrint('TrailMap: offline style rewrite failed — $e');
       return null;
@@ -149,7 +194,8 @@ class _TrailMapState extends ConsumerState<TrailMap>
     if (controller == null) return;
     final baseJson = ref.read(mapStyleJsonProvider).value;
     final json = _composeStyle(baseJson);
-    if (json != null && json != _lastStyleJson) {
+    if (json != null && json != _appliedStyleJson) {
+      _appliedStyleJson = json;
       _lastStyleJson = json;
       controller.setStyle(json);
     }
@@ -164,9 +210,12 @@ class _TrailMapState extends ConsumerState<TrailMap>
       return ColoredBox(color: Theme.of(context).colorScheme.surface);
     }
 
-    final center = ml.Geographic(
-      lat: widget.trail.lat ?? 0,
-      lon: widget.trail.lon ?? 0,
+    final center = safeInitCenter(
+      [
+        if (widget.trail.lat != null && widget.trail.lon != null)
+          ml.Geographic(lat: widget.trail.lat!, lon: widget.trail.lon!),
+      ],
+      fallback: const ml.Geographic(lat: 45.9, lon: 25.0),
     );
 
     // Rebuilt only when `disabled` flips: `MapOptions` has no value
@@ -177,10 +226,13 @@ class _TrailMapState extends ConsumerState<TrailMap>
     // post-creation option change that must still propagate.
     if (_mapOptions == null || _mapOptionsDisabled != widget.disabled) {
       _mapOptionsDisabled = widget.disabled;
+      _appliedStyleJson ??= styleJson;
       _mapOptions = ml.MapOptions(
         initStyle: styleJson,
         initCenter: center,
         initZoom: 18,
+        minZoom: widget.disabled ? 0 : kRomaniaMinZoom,
+        maxBounds: widget.disabled ? null : romaniaCameraBounds(),
         gestures: widget.disabled
             ? const ml.MapGestures.none()
             : const ml.MapGestures.all(),
@@ -231,6 +283,9 @@ class _TrailMapState extends ConsumerState<TrailMap>
           _pendingStyle = null;
           _onStyleLoaded(pending);
         }
+        if (_lastStyleJson != null && _lastStyleJson != _appliedStyleJson) {
+          _swapStyle();
+        }
       },
       onStyleLoaded: (style) {
         if (_controller == null) {
@@ -241,6 +296,17 @@ class _TrailMapState extends ConsumerState<TrailMap>
       },
       onEvent: (event) {
         widget.onMapEvent?.call(event);
+        if (event is ml.MapEventDoubleClick && !widget.disabled) {
+          final c = _controller;
+          if (c != null) {
+            c.safeAnimateCamera(
+              center: event.point,
+              zoom: nextZoom(c.getCamera().zoom, zoomIn: true),
+              nativeDuration: kZoomTapDuration,
+              tag: 'trail_map_double_tap',
+            );
+          }
+        }
         if (event is ml.MapEventClick) {
           widget.onTap?.call(event.point);
         }
@@ -269,12 +335,13 @@ class _TrailMapState extends ConsumerState<TrailMap>
         if (widget.trackingMode != null)
           LocationFollowController(trackingMode: widget.trackingMode!),
 
-        if (!widget.embedded) const WandererMapScalebar(alignment: Alignment.topLeft),
-        WandererAttribution(
+        if (!widget.embedded) const HiikoMapScalebar(alignment: Alignment.topLeft),
+        HiikoAttribution(
           alignment: widget.embedded ? Alignment.bottomLeft : Alignment.topLeft,
           padding: widget.embedded
               ? const EdgeInsets.symmetric(horizontal: 8, vertical: 8)
               : const EdgeInsets.symmetric(horizontal: 10, vertical: 44),
+          extraAttributions: _cachedOverlayAttributions,
         ),
 
         Align(
@@ -352,12 +419,13 @@ class _TrailMapState extends ConsumerState<TrailMap>
         nativeDuration: const Duration(milliseconds: 1),
       );
     } else {
-      await controller.moveCamera(
+      await controller.safeMoveCamera(
         center: ml.Geographic(
           lat: widget.trail.lat ?? 0,
           lon: widget.trail.lon ?? 0,
         ),
         zoom: 18,
+        tag: 'trail_map',
       );
     }
   }

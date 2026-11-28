@@ -1,13 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/tag.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/store/current_account.dart';
-import 'package:wanderer/util/trail/offline_filter_bounds.dart';
+import 'package:hiiko/models/tag.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/store/current_account.dart';
+import 'package:hiiko/util/trail/offline_filter_bounds.dart';
 
 part 'trail_filter_provider.g.dart';
 

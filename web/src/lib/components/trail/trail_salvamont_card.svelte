@@ -50,21 +50,21 @@
 {#if summary}
 	<div
 		data-testid="trail-salvamont-card"
-		class="my-4 rounded-2xl bg-menu-background/94 backdrop-blur-md border border-input-border/60 p-3.5 text-content shadow-xs"
+		class="rounded-2xl bg-white dark:bg-menu-background border border-border dark:border-input-border p-4 text-ink dark:text-content space-y-3"
 	>
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			<div class="flex items-center gap-2">
+		<div class="flex flex-wrap items-start justify-between gap-2">
+			<div class="flex items-start gap-2.5">
 				<span
-					class="w-7 h-7 rounded-lg bg-[#242734] text-white flex items-center justify-center text-xs font-extrabold shrink-0"
+					class="w-8 h-8 rounded-full bg-forest text-white flex items-center justify-center text-sm font-extrabold shrink-0"
 					aria-hidden="true"
 				>
 					+
 				</span>
 				<div>
-					<h5 class="text-xs font-extrabold tracking-tight text-content">
-						{isRo ? "Acoperire Salvamont pe traseu" : "Mountain Rescue (Salvamont)"}
+					<h5 class="text-sm font-extrabold tracking-tight text-ink dark:text-content">
+						{isRo ? "Acoperire Salvamont" : "Mountain Rescue (Salvamont)"}
 					</h5>
-					<p class="text-[11px] text-content/70">
+					<p class="text-xs text-text-muted dark:text-content/70 tabular-nums mt-0.5">
 						{summary.nearestBase.point.name} · {formatDistance(
 							Math.round(summary.nearestBase.distanceM),
 							{ compact: true },
@@ -81,26 +81,30 @@
 
 			{#if summary.isRidgeBorderTrail}
 				<span
-					class="px-2 py-0.5 rounded-full bg-content/[0.07] text-[10.5px] font-bold text-content/80"
+					class="px-2.5 py-0.5 rounded-full bg-mint text-forest dark:bg-secondary-hover dark:text-primary text-[11px] font-semibold"
 				>
-					{isRo ? "Traseu pe graniță montană" : "Multi-jurisdiction ridge"}
+					{isRo ? "Graniță montană" : "Multi-jurisdiction ridge"}
 				</span>
 			{/if}
 		</div>
 
-		<div class="mt-2.5 flex flex-wrap items-center gap-2">
+		<div class="flex flex-wrap items-center gap-2">
 			<a
 				href="tel:112"
-				class="inline-flex items-center gap-1.5 px-3 min-h-11 sm:min-h-9 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+				class="inline-flex items-center gap-1.5 px-3.5 min-h-10 rounded-full bg-sos hover:opacity-90 text-white text-xs font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sos transition-opacity"
 			>
-				<i class="fa-solid fa-phone text-[11px]" aria-hidden="true"></i>
+				<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+				</svg>
 				<span>112</span>
 			</a>
 			<a
 				href="tel:+40725826668"
-				class="inline-flex items-center gap-1.5 px-3 min-h-11 sm:min-h-9 rounded-full bg-[#242734] hover:opacity-90 text-white text-xs font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+				class="inline-flex items-center gap-1.5 px-3.5 min-h-10 rounded-full bg-ink hover:bg-ink/90 text-white text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest transition-colors"
 			>
-				<i class="fa-solid fa-shield-halved text-[11px]" aria-hidden="true"></i>
+				<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+				</svg>
 				<span>0-SALVAMONT (0725 826 668)</span>
 			</a>
 			{#if summary.services.length > 0}
@@ -108,28 +112,39 @@
 					type="button"
 					aria-expanded={showLocalDispatches}
 					onclick={() => (showLocalDispatches = !showLocalDispatches)}
-					class="inline-flex items-center gap-1.5 px-3 min-h-11 sm:min-h-9 rounded-full bg-content/[0.06] hover:bg-content/[0.11] border border-input-border/60 text-content text-xs font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+					class="inline-flex items-center gap-1.5 px-3.5 min-h-10 rounded-full bg-sage hover:bg-border border border-border dark:bg-secondary-hover dark:border-input-border text-ink dark:text-content text-xs font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest transition-colors"
 				>
 					<span>
 						{isRo
 							? `Dispecerate locale (${summary.services.length})`
 							: `Local dispatches (${summary.services.length})`}
 					</span>
-					<i
-						class={`fa-solid ${showLocalDispatches ? "fa-chevron-up" : "fa-chevron-down"} text-[10px]`}
+					<svg
+						class="w-3.5 h-3.5 transition-transform {showLocalDispatches ? 'rotate-180' : ''}"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
 						aria-hidden="true"
-					></i>
+					>
+						<path d="m6 9 6 6 6-6" />
+					</svg>
 				</button>
 			{/if}
 		</div>
+
 		{#if showLocalDispatches && summary.services.length > 0}
-			<div class="mt-2 flex flex-wrap items-center gap-1.5">
+			<div class="flex flex-wrap items-center gap-1.5 pt-1">
 				{#each summary.services as entry (entry.service.id)}
 					<a
 						href={`tel:${entry.service.primaryPhone}`}
-						class="inline-flex items-center gap-1.5 px-3 min-h-11 sm:min-h-9 rounded-full bg-content/[0.05] hover:bg-content/[0.1] border border-input-border/60 text-content text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#242734]"
+						class="inline-flex items-center gap-1.5 px-3 min-h-9 rounded-full bg-sage hover:bg-border border border-border dark:bg-secondary-hover dark:border-input-border text-ink dark:text-content text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
 					>
-						<i class="fa-solid fa-phone text-[10px] opacity-70" aria-hidden="true"></i>
+						<svg class="w-3 h-3 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+						</svg>
 						<span>{entry.service.shortName}: {formatRoPhoneDisplay(entry.service.primaryPhone)}</span>
 					</a>
 				{/each}

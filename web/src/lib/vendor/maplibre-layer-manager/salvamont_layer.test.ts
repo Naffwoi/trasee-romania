@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSalvamontDataset } from "#lib/emergency/salvamont_resolver.ts";
 import { normalizeMapState } from "./maplibre-layer-manager";
-import { buildSalvamontFeatureCollection, buildSalvamontPopupDom } from "./salvamont-layer";
+import {
+	SalvamontLayer,
+	buildSalvamontFeatureCollection,
+	buildSalvamontPopupDom,
+} from "./salvamont-layer";
 
 class FakeElement {
 	tagName: string;
@@ -123,5 +127,44 @@ describe("SalvamontLayer & MapState integration", () => {
 		expect(routeBtn).not.toBeNull();
 		routeBtn.click();
 		expect(onRoute).toHaveBeenCalledWith(balea);
+	});
+
+	it("gates bases from zoom 9 and refuges from zoom 11 with compact icon-size ramps", () => {
+		const fakeMap = { hasImage: () => true } as unknown as ConstructorParameters<
+			typeof SalvamontLayer
+		>[0];
+		const layer = new SalvamontLayer(fakeMap);
+		const bases = layer.spec.layers.find((l) => l.id === "salvamont-bases") as {
+			minzoom?: number;
+			layout?: Record<string, unknown>;
+		};
+		const refuges = layer.spec.layers.find((l) => l.id === "salvamont-refuges") as {
+			minzoom?: number;
+			layout?: Record<string, unknown>;
+		};
+
+		expect(bases.minzoom).toBe(9);
+		expect(bases.layout?.["icon-size"]).toEqual([
+			"interpolate",
+			["linear"],
+			["zoom"],
+			9,
+			0.2,
+			12,
+			0.28,
+			15,
+			0.34,
+		]);
+
+		expect(refuges.minzoom).toBe(11);
+		expect(refuges.layout?.["icon-size"]).toEqual([
+			"interpolate",
+			["linear"],
+			["zoom"],
+			11,
+			0.2,
+			14,
+			0.3,
+		]);
 	});
 });

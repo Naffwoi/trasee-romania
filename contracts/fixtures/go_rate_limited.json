@@ -1,0 +1,6 @@
+{
+  "code": "rate_limited",
+  "error": "rate_limited",
+  "message": "rate_limit_exceeded",
+  "retryAfterSec": 60
+}

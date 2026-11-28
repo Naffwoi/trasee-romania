@@ -131,7 +131,7 @@ func DownloadRemoteFile(ctx context.Context, rawURL string, maxBytes int64) (*fi
 	}
 	defer closeIdleHTTPConnections(client)
 
-	dir, err := os.MkdirTemp("", "wanderer-attachment-*")
+	dir, err := os.MkdirTemp("", "hiiko-attachment-*")
 	if err != nil {
 		return nil, noop, err
 	}

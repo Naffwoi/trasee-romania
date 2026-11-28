@@ -11,9 +11,9 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/objectbox.g.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/objectbox.g.dart';
 
 /// Three independent, null-dropped value lists, one per axis -- NOT
 /// row-aligned. `PropertyQuery<double>.find()` excludes null values unless

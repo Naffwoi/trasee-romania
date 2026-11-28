@@ -29,7 +29,7 @@ export default {
 
       },
       fontFamily: {
-        'sans': ['IBMPlexSans', 'sans'],
+        'sans': ['Figtree', 'system-ui', 'sans-serif'],
       },
     },
   },

@@ -296,7 +296,10 @@ mixin _$RouteSegment {
  List<Geographic>? get elevationProfile;/// Heights (meters), one per [elevationProfile] point. Fetched
 /// fire-and-forget so it never blocks the polyline from rendering.
 /// `null` until that fetch resolves.
- List<double>? get elevations;
+ List<double>? get elevations;/// Surface, waytype, and SAC/MTB technical difficulty spans along this
+/// segment, fetched via `/valhalla/trace-attributes` or inferred locally
+/// from geometry + elevations when offline.
+ List<RouteTypedSpan>? get typedSpans;
 /// Create a copy of RouteSegment
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -308,20 +311,20 @@ $RouteSegmentCopyWith<RouteSegment> get copyWith => _$RouteSegmentCopyWithImpl<R
 @override
 bool operator ==(Object other) {
   final _this = this as RouteSegment;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RouteSegment&&(identical(other.beforeAnchorId, _this.beforeAnchorId) || other.beforeAnchorId == _this.beforeAnchorId)&&(identical(other.afterAnchorId, _this.afterAnchorId) || other.afterAnchorId == _this.afterAnchorId)&&const DeepCollectionEquality().equals(other.polyline, _this.polyline)&&(identical(other.state, _this.state) || other.state == _this.state)&&(identical(other.durationSeconds, _this.durationSeconds) || other.durationSeconds == _this.durationSeconds)&&const DeepCollectionEquality().equals(other.elevationProfile, _this.elevationProfile)&&const DeepCollectionEquality().equals(other.elevations, _this.elevations));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RouteSegment&&(identical(other.beforeAnchorId, _this.beforeAnchorId) || other.beforeAnchorId == _this.beforeAnchorId)&&(identical(other.afterAnchorId, _this.afterAnchorId) || other.afterAnchorId == _this.afterAnchorId)&&const DeepCollectionEquality().equals(other.polyline, _this.polyline)&&(identical(other.state, _this.state) || other.state == _this.state)&&(identical(other.durationSeconds, _this.durationSeconds) || other.durationSeconds == _this.durationSeconds)&&const DeepCollectionEquality().equals(other.elevationProfile, _this.elevationProfile)&&const DeepCollectionEquality().equals(other.elevations, _this.elevations)&&const DeepCollectionEquality().equals(other.typedSpans, _this.typedSpans));
 }
 
 
 @override
 int get hashCode {
   final _this = this as RouteSegment;
-  return Object.hash(runtimeType,_this.beforeAnchorId,_this.afterAnchorId,const DeepCollectionEquality().hash(_this.polyline),_this.state,_this.durationSeconds,const DeepCollectionEquality().hash(_this.elevationProfile),const DeepCollectionEquality().hash(_this.elevations));
+  return Object.hash(runtimeType,_this.beforeAnchorId,_this.afterAnchorId,const DeepCollectionEquality().hash(_this.polyline),_this.state,_this.durationSeconds,const DeepCollectionEquality().hash(_this.elevationProfile),const DeepCollectionEquality().hash(_this.elevations),const DeepCollectionEquality().hash(_this.typedSpans));
 }
 
 @override
 String toString() {
   final _this = this as RouteSegment;
-  return 'RouteSegment(beforeAnchorId: ${_this.beforeAnchorId}, afterAnchorId: ${_this.afterAnchorId}, polyline: ${_this.polyline}, state: ${_this.state}, durationSeconds: ${_this.durationSeconds}, elevationProfile: ${_this.elevationProfile}, elevations: ${_this.elevations})';
+  return 'RouteSegment(beforeAnchorId: ${_this.beforeAnchorId}, afterAnchorId: ${_this.afterAnchorId}, polyline: ${_this.polyline}, state: ${_this.state}, durationSeconds: ${_this.durationSeconds}, elevationProfile: ${_this.elevationProfile}, elevations: ${_this.elevations}, typedSpans: ${_this.typedSpans})';
 }
 
 
@@ -332,7 +335,7 @@ abstract mixin class $RouteSegmentCopyWith<$Res>  {
   factory $RouteSegmentCopyWith(RouteSegment value, $Res Function(RouteSegment) _then) = _$RouteSegmentCopyWithImpl;
 @useResult
 $Res call({
- String beforeAnchorId, String afterAnchorId, List<Geographic> polyline, SegmentState state, double? durationSeconds, List<Geographic>? elevationProfile, List<double>? elevations
+ String beforeAnchorId, String afterAnchorId, List<Geographic> polyline, SegmentState state, double? durationSeconds, List<Geographic>? elevationProfile, List<double>? elevations, List<RouteTypedSpan>? typedSpans
 });
 
 
@@ -349,7 +352,7 @@ class _$RouteSegmentCopyWithImpl<$Res>
 
 /// Create a copy of RouteSegment
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? beforeAnchorId = null,Object? afterAnchorId = null,Object? polyline = null,Object? state = null,Object? durationSeconds = freezed,Object? elevationProfile = freezed,Object? elevations = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? beforeAnchorId = null,Object? afterAnchorId = null,Object? polyline = null,Object? state = null,Object? durationSeconds = freezed,Object? elevationProfile = freezed,Object? elevations = freezed,Object? typedSpans = freezed,}) {
   return _then(RouteSegment(
 beforeAnchorId: null == beforeAnchorId ? _self.beforeAnchorId : beforeAnchorId // ignore: cast_nullable_to_non_nullable
 as String,afterAnchorId: null == afterAnchorId ? _self.afterAnchorId : afterAnchorId // ignore: cast_nullable_to_non_nullable
@@ -358,7 +361,8 @@ as List<Geographic>,state: null == state ? _self.state : state // ignore: cast_n
 as SegmentState,durationSeconds: freezed == durationSeconds ? _self.durationSeconds : durationSeconds // ignore: cast_nullable_to_non_nullable
 as double?,elevationProfile: freezed == elevationProfile ? _self.elevationProfile : elevationProfile // ignore: cast_nullable_to_non_nullable
 as List<Geographic>?,elevations: freezed == elevations ? _self.elevations : elevations // ignore: cast_nullable_to_non_nullable
-as List<double>?,
+as List<double>?,typedSpans: freezed == typedSpans ? _self.typedSpans : typedSpans // ignore: cast_nullable_to_non_nullable
+as List<RouteTypedSpan>?,
   ));
 }
 
@@ -443,10 +447,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String beforeAnchorId,  String afterAnchorId,  List<Geographic> polyline,  SegmentState state,  double? durationSeconds,  List<Geographic>? elevationProfile,  List<double>? elevations)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String beforeAnchorId,  String afterAnchorId,  List<Geographic> polyline,  SegmentState state,  double? durationSeconds,  List<Geographic>? elevationProfile,  List<double>? elevations,  List<RouteTypedSpan>? typedSpans)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _RouteSegment() when $default != null:
-return $default(_that.beforeAnchorId,_that.afterAnchorId,_that.polyline,_that.state,_that.durationSeconds,_that.elevationProfile,_that.elevations);case _:
+return $default(_that.beforeAnchorId,_that.afterAnchorId,_that.polyline,_that.state,_that.durationSeconds,_that.elevationProfile,_that.elevations,_that.typedSpans);case _:
   return orElse();
 
 }
@@ -464,10 +468,10 @@ return $default(_that.beforeAnchorId,_that.afterAnchorId,_that.polyline,_that.st
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String beforeAnchorId,  String afterAnchorId,  List<Geographic> polyline,  SegmentState state,  double? durationSeconds,  List<Geographic>? elevationProfile,  List<double>? elevations)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String beforeAnchorId,  String afterAnchorId,  List<Geographic> polyline,  SegmentState state,  double? durationSeconds,  List<Geographic>? elevationProfile,  List<double>? elevations,  List<RouteTypedSpan>? typedSpans)  $default,) {final _that = this;
 switch (_that) {
 case _RouteSegment():
-return $default(_that.beforeAnchorId,_that.afterAnchorId,_that.polyline,_that.state,_that.durationSeconds,_that.elevationProfile,_that.elevations);case _:
+return $default(_that.beforeAnchorId,_that.afterAnchorId,_that.polyline,_that.state,_that.durationSeconds,_that.elevationProfile,_that.elevations,_that.typedSpans);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -484,10 +488,10 @@ return $default(_that.beforeAnchorId,_that.afterAnchorId,_that.polyline,_that.st
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String beforeAnchorId,  String afterAnchorId,  List<Geographic> polyline,  SegmentState state,  double? durationSeconds,  List<Geographic>? elevationProfile,  List<double>? elevations)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String beforeAnchorId,  String afterAnchorId,  List<Geographic> polyline,  SegmentState state,  double? durationSeconds,  List<Geographic>? elevationProfile,  List<double>? elevations,  List<RouteTypedSpan>? typedSpans)?  $default,) {final _that = this;
 switch (_that) {
 case _RouteSegment() when $default != null:
-return $default(_that.beforeAnchorId,_that.afterAnchorId,_that.polyline,_that.state,_that.durationSeconds,_that.elevationProfile,_that.elevations);case _:
+return $default(_that.beforeAnchorId,_that.afterAnchorId,_that.polyline,_that.state,_that.durationSeconds,_that.elevationProfile,_that.elevations,_that.typedSpans);case _:
   return null;
 
 }
@@ -499,7 +503,7 @@ return $default(_that.beforeAnchorId,_that.afterAnchorId,_that.polyline,_that.st
 
 
 class _RouteSegment extends RouteSegment {
-  const _RouteSegment({required this.beforeAnchorId, required this.afterAnchorId, required  List<Geographic> polyline, required this.state, this.durationSeconds,  List<Geographic>? elevationProfile,  List<double>? elevations}): _polyline = polyline,_elevationProfile = elevationProfile,_elevations = elevations,super._();
+  const _RouteSegment({required this.beforeAnchorId, required this.afterAnchorId, required  List<Geographic> polyline, required this.state, this.durationSeconds,  List<Geographic>? elevationProfile,  List<double>? elevations,  List<RouteTypedSpan>? typedSpans}): _polyline = polyline,_elevationProfile = elevationProfile,_elevations = elevations,_typedSpans = typedSpans,super._();
   
 
 @override final  String beforeAnchorId;
@@ -544,6 +548,21 @@ class _RouteSegment extends RouteSegment {
   return EqualUnmodifiableListView(value);
 }
 
+/// Surface, waytype, and SAC/MTB technical difficulty spans along this
+/// segment, fetched via `/valhalla/trace-attributes` or inferred locally
+/// from geometry + elevations when offline.
+ final  List<RouteTypedSpan>? _typedSpans;
+/// Surface, waytype, and SAC/MTB technical difficulty spans along this
+/// segment, fetched via `/valhalla/trace-attributes` or inferred locally
+/// from geometry + elevations when offline.
+@override List<RouteTypedSpan>? get typedSpans {
+  final value = _typedSpans;
+  if (value == null) return null;
+  if (_typedSpans is EqualUnmodifiableListView) return _typedSpans;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(value);
+}
+
 
 /// Create a copy of RouteSegment
 /// with the given fields replaced by the non-null parameter values.
@@ -555,18 +574,18 @@ _$RouteSegmentCopyWith<_RouteSegment> get copyWith => __$RouteSegmentCopyWithImp
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _RouteSegment&&(identical(other.beforeAnchorId, beforeAnchorId) || other.beforeAnchorId == beforeAnchorId)&&(identical(other.afterAnchorId, afterAnchorId) || other.afterAnchorId == afterAnchorId)&&const DeepCollectionEquality().equals(other.polyline, _polyline)&&(identical(other.state, state) || other.state == state)&&(identical(other.durationSeconds, durationSeconds) || other.durationSeconds == durationSeconds)&&const DeepCollectionEquality().equals(other.elevationProfile, _elevationProfile)&&const DeepCollectionEquality().equals(other.elevations, _elevations));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _RouteSegment&&(identical(other.beforeAnchorId, beforeAnchorId) || other.beforeAnchorId == beforeAnchorId)&&(identical(other.afterAnchorId, afterAnchorId) || other.afterAnchorId == afterAnchorId)&&const DeepCollectionEquality().equals(other.polyline, _polyline)&&(identical(other.state, state) || other.state == state)&&(identical(other.durationSeconds, durationSeconds) || other.durationSeconds == durationSeconds)&&const DeepCollectionEquality().equals(other.elevationProfile, _elevationProfile)&&const DeepCollectionEquality().equals(other.elevations, _elevations)&&const DeepCollectionEquality().equals(other.typedSpans, _typedSpans));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,beforeAnchorId,afterAnchorId,const DeepCollectionEquality().hash(_polyline),state,durationSeconds,const DeepCollectionEquality().hash(_elevationProfile),const DeepCollectionEquality().hash(_elevations));
+    return Object.hash(runtimeType,beforeAnchorId,afterAnchorId,const DeepCollectionEquality().hash(_polyline),state,durationSeconds,const DeepCollectionEquality().hash(_elevationProfile),const DeepCollectionEquality().hash(_elevations),const DeepCollectionEquality().hash(_typedSpans));
 }
 
 @override
 String toString() {
-    return 'RouteSegment(beforeAnchorId: $beforeAnchorId, afterAnchorId: $afterAnchorId, polyline: $polyline, state: $state, durationSeconds: $durationSeconds, elevationProfile: $elevationProfile, elevations: $elevations)';
+    return 'RouteSegment(beforeAnchorId: $beforeAnchorId, afterAnchorId: $afterAnchorId, polyline: $polyline, state: $state, durationSeconds: $durationSeconds, elevationProfile: $elevationProfile, elevations: $elevations, typedSpans: $typedSpans)';
 }
 
 
@@ -577,7 +596,7 @@ abstract mixin class _$RouteSegmentCopyWith<$Res> implements $RouteSegmentCopyWi
   factory _$RouteSegmentCopyWith(_RouteSegment value, $Res Function(_RouteSegment) _then) = __$RouteSegmentCopyWithImpl;
 @override @useResult
 $Res call({
- String beforeAnchorId, String afterAnchorId, List<Geographic> polyline, SegmentState state, double? durationSeconds, List<Geographic>? elevationProfile, List<double>? elevations
+ String beforeAnchorId, String afterAnchorId, List<Geographic> polyline, SegmentState state, double? durationSeconds, List<Geographic>? elevationProfile, List<double>? elevations, List<RouteTypedSpan>? typedSpans
 });
 
 
@@ -594,7 +613,7 @@ class __$RouteSegmentCopyWithImpl<$Res>
 
 /// Create a copy of RouteSegment
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? beforeAnchorId = null,Object? afterAnchorId = null,Object? polyline = null,Object? state = null,Object? durationSeconds = freezed,Object? elevationProfile = freezed,Object? elevations = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? beforeAnchorId = null,Object? afterAnchorId = null,Object? polyline = null,Object? state = null,Object? durationSeconds = freezed,Object? elevationProfile = freezed,Object? elevations = freezed,Object? typedSpans = freezed,}) {
   return _then(_RouteSegment(
 beforeAnchorId: null == beforeAnchorId ? _self.beforeAnchorId : beforeAnchorId // ignore: cast_nullable_to_non_nullable
 as String,afterAnchorId: null == afterAnchorId ? _self.afterAnchorId : afterAnchorId // ignore: cast_nullable_to_non_nullable
@@ -603,7 +622,8 @@ as List<Geographic>,state: null == state ? _self.state : state // ignore: cast_n
 as SegmentState,durationSeconds: freezed == durationSeconds ? _self.durationSeconds : durationSeconds // ignore: cast_nullable_to_non_nullable
 as double?,elevationProfile: freezed == elevationProfile ? _self._elevationProfile : elevationProfile // ignore: cast_nullable_to_non_nullable
 as List<Geographic>?,elevations: freezed == elevations ? _self._elevations : elevations // ignore: cast_nullable_to_non_nullable
-as List<double>?,
+as List<double>?,typedSpans: freezed == typedSpans ? _self._typedSpans : typedSpans // ignore: cast_nullable_to_non_nullable
+as List<RouteTypedSpan>?,
   ));
 }
 

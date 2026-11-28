@@ -3,6 +3,7 @@ import {
 	CLIENT_SOS_ID_RE,
 	forwardLiveToDb,
 	liveRateLimiters,
+	reportStalePushEndpoint,
 	resolveActorId,
 	resolveDeviceIdentity,
 	SOS_CLAIM_HASH_RE,
@@ -127,6 +128,11 @@ export async function POST(event: RequestEvent) {
 	if (typeof body.packetEpochSec === "number" && Number.isFinite(body.packetEpochSec)) {
 		payload.packetEpochSec = Math.trunc(body.packetEpochSec);
 	}
+	// Age on the uploading device's own clock: the server decides staleness from
+	// this alone, never from the phone's wall-clock stamp.
+	if (typeof body.packetAgeSec === "number" && Number.isFinite(body.packetAgeSec) && body.packetAgeSec >= 0) {
+		payload.packetAgeSec = Math.trunc(body.packetAgeSec);
+	}
 	if (typeof body.hopCount === "number" && Number.isFinite(body.hopCount) && body.hopCount >= 0) {
 		payload.hopCount = Math.trunc(body.hopCount);
 	}
@@ -171,17 +177,11 @@ export async function POST(event: RequestEvent) {
 	const pushTargets = Array.isArray(upstreamJson?.pushTargets) ? upstreamJson.pushTargets : [];
 
 	if (upstreamJson?.created === true && sos && pushTargets.length > 0) {
-		void dispatchSosPushNotifications(sos, pushTargets, async (staleEndpoint) => {
-			await forwardLiveToDb(
-				"/push/subscribe",
-				{
-					method: "DELETE",
-					body: JSON.stringify({ endpoint: staleEndpoint }),
-				},
-				identity.deviceHash,
-				actorId,
-			);
-		}).catch((err) => {
+		void dispatchSosPushNotifications(
+			sos,
+			pushTargets,
+			(endpoint) => reportStalePushEndpoint(endpoint),
+		).catch((err) => {
 			console.error("[live/sos/relay] Web Push dispatch failed:", err);
 		});
 	}

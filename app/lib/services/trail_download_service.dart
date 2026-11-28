@@ -6,15 +6,15 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/models/navigate_response.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/util/local/library_membership.dart';
-import 'package:wanderer/util/local/id.dart';
-import 'package:wanderer/util/route/valhalla.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/models/navigate_response.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/util/local/library_membership.dart';
+import 'package:hiiko/util/local/id.dart';
+import 'package:hiiko/util/route/valhalla.dart';
 
 class TrailDownloadService {
   final Store _store;
@@ -50,6 +50,7 @@ class TrailDownloadService {
     void Function(int done, int total)? onProgress,
     List<Subcategory> subcategories = const [],
     String? savedByUserId,
+    bool includePhotos = true,
   }) async {
     final box = _store.box<TrailEntity>();
     final trailId = trail.id;
@@ -63,33 +64,37 @@ class TrailDownloadService {
       p.join(appDir.path, 'library', recordIdDirSegment(trailId)),
     );
     final baseUrl = Uri.parse(_api.options.baseUrl).origin;
-    if (!await trailDir.exists()) {
+    if (includePhotos && !await trailDir.exists()) {
       await trailDir.create(recursive: true);
     }
 
-    final trailPhotoUrls = trail.photos
-        .map((p) => trail.getFileUrl(baseUrl, p))
-        .whereType<String>()
-        .toList();
+    final trailPhotoUrls = includePhotos
+        ? trail.photos
+              .map((p) => trail.getFileUrl(baseUrl, p))
+              .whereType<String>()
+              .toList()
+        : const <String>[];
 
     // Build the per-waypoint photo jobs up front so the progress total below
     // matches exactly the number of photos `_downloadPhotos` will process
     // (after the same null-URL filtering).
     final waypoints = trail.expand?.waypointsViaTrail ?? [];
     final waypointPhotoJobs = <(String, Directory, List<String>)>[];
-    for (final waypoint in waypoints) {
-      final urls = waypoint.photos
-          .map((p) => waypoint.getFileUrl(baseUrl, p))
-          .whereType<String>()
-          .toList();
-      if (urls.isEmpty) continue;
-      waypointPhotoJobs.add((
-        waypoint.id,
-        Directory(
-          p.join(trailDir.path, 'waypoints', recordIdDirSegment(waypoint.id)),
-        ),
-        urls,
-      ));
+    if (includePhotos) {
+      for (final waypoint in waypoints) {
+        final urls = waypoint.photos
+            .map((p) => waypoint.getFileUrl(baseUrl, p))
+            .whereType<String>()
+            .toList();
+        if (urls.isEmpty) continue;
+        waypointPhotoJobs.add((
+          waypoint.id,
+          Directory(
+            p.join(trailDir.path, 'waypoints', recordIdDirSegment(waypoint.id)),
+          ),
+          urls,
+        ));
+      }
     }
 
     // Download progress counts photos in fractional points per unit, so the
@@ -214,6 +219,24 @@ class TrailDownloadService {
       entity.syncNextAttemptAt = existing?.syncNextAttemptAt;
       entity.localPhotos = existing?.localPhotos ?? const [];
 
+      if (!includePhotos && existing != null) {
+        if (existing.photos.isNotEmpty) {
+          entity.photos = existing.photos;
+        }
+        if (existing.waypoints.isNotEmpty) {
+          final existingWpLocal = <String, List<String>>{
+            for (final wp in existing.waypoints)
+              if (wp.localPhotos.isNotEmpty) wp.id: wp.localPhotos,
+          };
+          for (final wp in entity.waypoints) {
+            final preserved = existingWpLocal[wp.id];
+            if (preserved != null && wp.localPhotos.isEmpty) {
+              wp.localPhotos = preserved;
+            }
+          }
+        }
+      }
+
       box.put(entity);
     });
   }
@@ -333,5 +356,57 @@ class TrailDownloadService {
       }),
     );
     return Map.fromEntries(entries);
+  }
+}
+
+/// Bounded-concurrency batch download queue + clean [CancelToken] cancellation
+/// exposed as an extension on [TrailDownloadService] so existing test fakes
+/// implementing [TrailDownloadService] remain 100% source-compatible.
+extension TrailDownloadBatchQueue on TrailDownloadService {
+  Future<int> downloadBatch(
+    List<Trail> trails, {
+    int maxConcurrent = 3,
+    CancelToken? cancelToken,
+    List<Subcategory> subcategories = const [],
+    String? savedByUserId,
+    bool includePhotos = true,
+    void Function(int completedTrails, int totalTrails, Trail lastCompleted)?
+    onTrailCompleted,
+  }) async {
+    if (trails.isEmpty) return 0;
+    final concurrency = maxConcurrent < 1
+        ? 1
+        : (maxConcurrent > trails.length ? trails.length : maxConcurrent);
+
+    var cursor = 0;
+    var completed = 0;
+
+    Future<void> worker() async {
+      while (true) {
+        if (cancelToken?.isCancelled ?? false) {
+          throw DioException.requestCancelled(
+            requestOptions: RequestOptions(path: '/batch-trails'),
+            reason: cancelToken?.cancelError,
+          );
+        }
+        if (cursor >= trails.length) return;
+        final index = cursor++;
+        final trail = trails[index];
+        await downloadTrail(
+          trail,
+          cancelToken: cancelToken,
+          subcategories: subcategories,
+          savedByUserId: savedByUserId,
+          includePhotos: includePhotos,
+        );
+        completed++;
+        onTrailCompleted?.call(completed, trails.length, trail);
+      }
+    }
+
+    await Future.wait(
+      List<Future<void>>.generate(concurrency, (_) => worker()),
+    );
+    return completed;
   }
 }

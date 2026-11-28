@@ -6,14 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/base/trail_collection_map.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/region_geometry.dart';
-import 'package:wanderer/provider/region/region_geometry_provider.dart';
-import 'package:wanderer/provider/region/region_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/util/map/reliable_fit_bounds.dart';
-import 'package:wanderer/util/region/file_path.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/trail_collection_map.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/region_geometry.dart';
+import 'package:hiiko/provider/region/region_geometry_provider.dart';
+import 'package:hiiko/provider/region/region_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/util/map/reliable_fit_bounds.dart';
+import 'package:hiiko/util/region/file_path.dart';
 
 /// Full-screen map showing a downloadable region's boundary polygon,
 /// reached from the map icon on `settings_offline_regions_screen.dart`'s
@@ -32,11 +33,33 @@ class SettingsOfflineRegionsMapScreen extends ConsumerStatefulWidget {
       _SettingsOfflineRegionsMapScreenState();
 }
 
+/// Tracks which [ml.StyleController] instance currently has the region outline
+/// source and layers attached, so a style reload (theme change / `setStyle`)
+/// re-draws the boundary on the fresh style instance.
+@visibleForTesting
+class RegionOutlineStyleTracker {
+  Object? _drawnStyle;
+
+  bool needsDrawFor(Object? style) =>
+      style != null && !identical(_drawnStyle, style);
+
+  void markDrawn(Object style) {
+    _drawnStyle = style;
+  }
+
+  void clearIfCurrent(Object style) {
+    if (identical(_drawnStyle, style)) {
+      _drawnStyle = null;
+    }
+  }
+}
+
 class _SettingsOfflineRegionsMapScreenState
     extends ConsumerState<SettingsOfflineRegionsMapScreen> {
   ml.MapController? _controller;
   ml.StyleController? _style;
-  bool _polygonAdded = false;
+  final RegionOutlineStyleTracker _outlineTracker =
+      RegionOutlineStyleTracker();
   bool _toastShown = false;
 
   /// Fits the camera to the region's LOCALLY CACHED catalog bbox — never a
@@ -73,14 +96,13 @@ class _SettingsOfflineRegionsMapScreenState
   /// order (style-before-geometry or geometry-before-style) reaches this
   /// same guarded call.
   Future<void> _maybeDrawPolygon() async {
-    if (_polygonAdded) return;
     final style = _style;
-    if (style == null) return;
+    if (style == null || !_outlineTracker.needsDrawFor(style)) return;
 
     final geometry = ref.read(regionGeometryProvider(widget.path)).value;
     if (geometry == null) return;
 
-    _polygonAdded = true;
+    _outlineTracker.markDrawn(style);
 
     try {
       await style.addSource(
@@ -115,6 +137,7 @@ class _SettingsOfflineRegionsMapScreenState
         ),
       );
     } catch (e) {
+      _outlineTracker.clearIfCurrent(style);
       debugPrint(
         'settings_offline_regions_map_screen: failed to draw region outline — $e',
       );
@@ -154,18 +177,10 @@ class _SettingsOfflineRegionsMapScreenState
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
+      appBar: HiikoPageHeader(
         backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-          style: IconButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.surface,
-          ),
-          tooltip: AppLocalizations.of(context)!.regions_map_back_label,
-        ),
+        backTooltip: AppLocalizations.of(context)!.regions_map_back_label,
+        onBack: () => context.pop(),
       ),
       body: TrailCollectionMap(
         onMapCreated: (controller) => _controller = controller,

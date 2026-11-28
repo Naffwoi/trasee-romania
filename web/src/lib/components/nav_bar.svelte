@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { goto } from "$app/navigation";
     import { page } from "$app/state";
     import { theme, toggleTheme } from "#lib/stores/theme_store.ts";
     import { currentUser, logout } from "#lib/stores/user_store.ts";
@@ -15,51 +14,58 @@
     let { user }: Props = $props();
     // `currentUser` is undefined until the client auth store has been initialised.
     const navUser = $derived($currentUser === undefined ? user : $currentUser);
+    const navUsername = $derived((navUser?.username ?? "").toLowerCase());
+    const navInitials = $derived.by(() => {
+        const raw = (navUser?.name || navUser?.username || "H").trim();
+        return raw.slice(0, 2).toUpperCase();
+    });
 
-    let createMenuOpen = $state(false);
     let profileMenuOpen = $state(false);
-    let iosInstallModalOpen = $state(false);
+    let mobileMenuOpen = $state(false);
     let navElement = $state<HTMLElement>();
     let urlImportModal: UrlImportModal;
 
-    const isStandaloneApp = $derived.by(() => {
-        if (typeof window === "undefined") return false;
-        return (
-            window.matchMedia?.("(display-mode: standalone)")?.matches === true ||
-            (navigator as unknown as { standalone?: boolean }).standalone === true
-        );
-    });
-
     const pathname = $derived(page.url.pathname);
     const activeTab = $derived.by(() => {
-        if (pathname === "/map" || pathname.startsWith("/map/trail")) return "trails";
-        if (pathname.startsWith("/lists")) return "lists";
-        if (pathname.startsWith("/trails")) return "library";
+        if (pathname === "/map") return "map";
         if (
-            pathname.startsWith("/profile") ||
-            pathname.startsWith("/settings") ||
-            pathname.startsWith("/login") ||
-            pathname.startsWith("/register")
+            pathname === "/trails" ||
+            pathname.startsWith("/trails/") ||
+            pathname.startsWith("/map/trail") ||
+            pathname.startsWith("/trail/")
         ) {
-            return "profile";
+            return "trails";
+        }
+        if (pathname === "/comunitate" || pathname.startsWith("/comunitate/")) {
+            return "community";
+        }
+        if (pathname === "/siguranta" || pathname.startsWith("/siguranta/")) {
+            return "safety";
+        }
+        if (
+            pathname === "/aplicatia" ||
+            pathname.startsWith("/aplicatia/") ||
+            pathname === "/install"
+        ) {
+            return "app";
         }
         return "";
     });
 
     function closeMenus() {
-        createMenuOpen = false;
         profileMenuOpen = false;
+        mobileMenuOpen = false;
     }
 
     function handleOutsidePointer(event: PointerEvent) {
-        if (!createMenuOpen && !profileMenuOpen) return;
+        if (!profileMenuOpen && !mobileMenuOpen) return;
         if (event.target instanceof Node && !navElement?.contains(event.target)) {
             closeMenus();
         }
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (event.key === "Escape" && (createMenuOpen || profileMenuOpen)) {
+        if (event.key === "Escape" && (profileMenuOpen || mobileMenuOpen)) {
             event.preventDefault();
             closeMenus();
         }
@@ -70,314 +76,332 @@
         void logout();
         window.location.assign("/map");
     }
+
+    const linkClass = (tab: string) =>
+        `inline-flex items-center min-h-11 border-b-2 text-[15px] font-semibold whitespace-nowrap transition-colors ${
+            activeTab === tab
+                ? "border-forest text-forest dark:border-primary dark:text-primary"
+                : "border-transparent text-content/80 hover:text-content"
+        }`;
 </script>
 
 <svelte:window onpointerdown={handleOutsidePointer} onkeydown={handleKeydown} />
 
-<nav
+<header
     bind:this={navElement}
-    aria-label="Primary navigation"
-    style="height: calc(4rem + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px);"
-    class="app-navbar fixed bottom-0 inset-x-0 z-45 bg-menu-background/98 backdrop-blur-md border-t border-input-border/50 shadow-[0_-2px_16px_rgba(0,0,0,0.08)] select-none"
+    class="sticky top-0 inset-x-0 z-45 h-[76px] bg-menu-background/95 backdrop-blur-md border-b border-input-border/70 select-none"
 >
-    <div class="max-w-3xl mx-auto h-full flex items-center justify-around px-2 relative">
-        <!-- 1. Trails (/map) -->
+    <div
+        class="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 min-w-0"
+    >
         <a
-            href="/map"
+            href="/"
             onclick={closeMenus}
-            aria-current={activeTab === "trails" ? "page" : undefined}
-            class="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-2xl transition-colors {activeTab === 'trails'
-                ? 'text-primary'
-                : 'text-content/55 hover:text-content/85'}"
+            aria-label={$_("site-nav-home-aria")}
+            class="inline-flex items-center shrink-0 min-h-11 pr-2 rounded-xl hover:opacity-90 transition-opacity text-content"
         >
-            <i class="fa-solid fa-map-location-dot text-[20px] leading-none" aria-hidden="true"></i>
-            <span class="text-[11px] font-medium leading-tight">
-                {$_("trail", { values: { n: 2 } })}
-            </span>
-        </a>
-
-        <!-- 2. Lists (/lists) -->
-        <a
-            href="/lists"
-            onclick={closeMenus}
-            aria-current={activeTab === "lists" ? "page" : undefined}
-            class="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-2xl transition-colors {activeTab === 'lists'
-                ? 'text-primary'
-                : 'text-content/55 hover:text-content/85'}"
-        >
-            <i class="fa-solid fa-list text-[20px] leading-none" aria-hidden="true"></i>
-            <span class="text-[11px] font-medium leading-tight">
-                {$_("list", { values: { n: 2 } })}
-            </span>
-        </a>
-
-        <!-- 3. Center Docked '+' FAB -->
-        <div class="relative flex items-center justify-center w-14">
-            <button
-                type="button"
-                aria-label={$_("create")}
-                aria-expanded={createMenuOpen}
-                onclick={() => {
-                    profileMenuOpen = false;
-                    createMenuOpen = !createMenuOpen;
-                }}
-                class="-mt-7 w-14 h-14 rounded-full bg-menu-background text-content border border-input-border/60 shadow-[0_4px_14px_rgba(0,0,0,0.20)] flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 transition-transform"
+            <svg
+                class="h-8 w-auto shrink-0"
+                viewBox="0 0 162 56"
+                fill="none"
+                role="img"
+                aria-label="hiiko"
             >
-                <i class="fa-solid fa-plus text-lg" aria-hidden="true"></i>
-            </button>
-
-            {#if createMenuOpen}
-                <div
-                    role="menu"
-                    class="absolute bottom-14 left-1/2 -translate-x-1/2 w-52 rounded-2xl bg-menu-background text-content border border-input-border/70 shadow-[0_10px_30px_rgba(0,0,0,0.18)] p-1.5 z-60"
+                <g
+                    stroke="currentColor"
+                    stroke-width="2.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
                 >
-                    <a
-                        href="/trail/edit/new"
-                        data-sveltekit-reload
-                        onclick={closeMenus}
-                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
-                    >
-                        <i class="fa-solid fa-route w-4 text-center text-content/70" aria-hidden="true"></i>
-                        <span>{$_("new-trail")}</span>
-                    </a>
-                    <a
-                        href="/lists/edit/new"
-                        onclick={closeMenus}
-                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
-                    >
-                        <i class="fa-solid fa-list-ul w-4 text-center text-content/70" aria-hidden="true"></i>
-                        <span>{$_("new-list")}</span>
-                    </a>
-                    {#if navUser}
-                        <div class="border-t border-input-border/50 my-1"></div>
-                        <a
-                            href="/settings/export"
-                            onclick={closeMenus}
-                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
-                        >
-                            <i class="fa-solid fa-file-import w-4 text-center text-content/70" aria-hidden="true"></i>
-                            <span>{$_("from-file")}</span>
-                        </a>
-                        <button
-                            type="button"
-                            onclick={() => {
-                                closeMenus();
-                                urlImportModal.openModal();
-                            }}
-                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-left hover:bg-secondary-hover cursor-pointer"
-                        >
-                            <i class="fa-solid fa-link w-4 text-center text-content/70" aria-hidden="true"></i>
-                            <span>{$_("from-url")}</span>
-                        </button>
-                    {/if}
-                </div>
-            {/if}
-        </div>
-
-        <!-- 4. Library (/trails) -->
-        <a
-            href="/trails"
-            onclick={closeMenus}
-            aria-current={activeTab === "library" ? "page" : undefined}
-            class="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-2xl transition-colors {activeTab === 'library'
-                ? 'text-primary'
-                : 'text-content/55 hover:text-content/85'}"
-        >
-            <i class="fa-solid fa-book-atlas text-[20px] leading-none" aria-hidden="true"></i>
-            <span class="text-[11px] font-medium leading-tight">
-                {$_("library", { default: "Library" })}
-            </span>
-        </a>
-
-        <!-- 5. Profile / Theme / Auth -->
-        <div class="relative flex items-center justify-center">
-            <button
-                type="button"
-                aria-label={navUser ? "Open user menu" : $_("profile")}
-                aria-expanded={profileMenuOpen}
-                onclick={() => {
-                    createMenuOpen = false;
-                    profileMenuOpen = !profileMenuOpen;
-                }}
-                class="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-2xl cursor-pointer transition-colors {activeTab === 'profile'
-                    ? 'text-primary'
-                    : 'text-content/55 hover:text-content/85'}"
-            >
-                {#if navUser}
-                    <img
-                        class="rounded-full w-6 h-6 object-cover border border-input-border/60"
-                        src={getFileURL(navUser, navUser.avatar, "100x100") ||
-                            `https://api.dicebear.com/7.x/initials/svg?seed=${navUser.username.toLowerCase()}&backgroundType=gradientLinear`}
-                        alt=""
+                    <path d="M16 10V44" />
+                    <path
+                        d="M16 31.5C16 25 21 23.2 26.5 23.2C32 23.2 37 25 37 31.5V39.5C37 43.2 39.4 44 42.5 44C46.8 44 50.8 41.6 54 38.5"
                     />
-                {:else}
-                    <i class="fa-solid fa-circle-user text-[21px] leading-none" aria-hidden="true"></i>
-                {/if}
-                <span class="text-[11px] font-medium leading-tight">
-                    {$_("profile")}
-                </span>
-            </button>
+                    <path
+                        d="M54 23.5V39.5C54 43.2 56.4 44 59.5 44C63.8 44 67.8 41.6 71 38.5"
+                    />
+                    <path
+                        d="M71 23.5V39.5C71 43.2 73.8 44 77.5 44C82.5 44 87.4 41.6 91 38.5"
+                    />
+                    <path d="M91 10V44" />
+                    <path d="M111.5 23.5L91 36.5" />
+                    <path
+                        d="M98.5 31.8L110.2 42.2C112.6 44.2 115.6 44.2 119.2 43.2C122.2 42.3 124.6 40.8 126.62 38.88"
+                    />
+                    <circle cx="135.5" cy="33.75" r="10.25" />
+                </g>
+                <circle cx="54" cy="14" r="2.5" fill="#1F5A4E" />
+                <circle cx="71" cy="14" r="2.5" fill="#1F5A4E" />
+            </svg>
+        </a>
 
-            {#if profileMenuOpen}
-                <div
-                    role="menu"
-                    class="absolute bottom-14 right-0 w-52 rounded-2xl bg-menu-background text-content border border-input-border/70 shadow-[0_10px_30px_rgba(0,0,0,0.18)] p-1.5 z-60"
+        <nav
+            aria-label="Navigare principală"
+            data-testid="primary-nav"
+            class="app-navbar hidden md:flex items-center justify-center gap-6 min-w-0"
+        >
+            <a
+                href="/map"
+                onclick={closeMenus}
+                aria-current={activeTab === "map" ? "page" : undefined}
+                class={linkClass("map")}
+            >
+                {$_("site-nav-map")}
+            </a>
+            <a
+                href="/trails"
+                onclick={closeMenus}
+                aria-current={activeTab === "trails" ? "page" : undefined}
+                class={linkClass("trails")}
+            >
+                {$_("site-nav-trails")}
+            </a>
+            <a
+                href="/comunitate"
+                onclick={closeMenus}
+                aria-current={activeTab === "community" ? "page" : undefined}
+                class={linkClass("community")}
+            >
+                {$_("site-nav-community")}
+            </a>
+            <a
+                href="/siguranta"
+                onclick={closeMenus}
+                aria-current={activeTab === "safety" ? "page" : undefined}
+                class={linkClass("safety")}
+            >
+                {$_("site-nav-safety")}
+            </a>
+            <a
+                href="/aplicatia"
+                onclick={closeMenus}
+                aria-current={activeTab === "app" ? "page" : undefined}
+                class={linkClass("app")}
+            >
+                {$_("site-nav-app")}
+            </a>
+        </nav>
+
+        <div class="hidden md:flex items-center gap-4 shrink-0">
+            {#if !navUser}
+                <a
+                    href="/login"
+                    onclick={closeMenus}
+                    class="inline-flex items-center min-h-10 px-2 text-sm font-semibold text-content/85 hover:text-content whitespace-nowrap transition-colors"
                 >
-                    {#if navUser}
-                        <a
-                            href="/profile/@{navUser.username.toLowerCase()}"
-                            onclick={closeMenus}
-                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
-                        >
-                            <i class="fa-solid fa-user w-4 text-center text-content/70" aria-hidden="true"></i>
-                            <span>{$_("profile")}</span>
-                        </a>
-                        <a
-                            href="/profile/@{navUser.username.toLowerCase()}/trails"
-                            onclick={closeMenus}
-                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
-                        >
-                            <i class="fa-solid fa-route w-4 text-center text-content/70" aria-hidden="true"></i>
-                            <span>{$_("my-trails")}</span>
-                        </a>
-                        <a
-                            href="/settings/profile"
-                            onclick={closeMenus}
-                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
-                        >
-                            <i class="fa-solid fa-cog w-4 text-center text-content/70" aria-hidden="true"></i>
-                            <span>{$_("settings")}</span>
-                        </a>
-                    {:else}
-                        <button
-                            type="button"
-                            onclick={() => {
-                                closeMenus();
-                                void goto("/login");
-                            }}
-                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-left hover:bg-secondary-hover cursor-pointer"
-                        >
-                            <i class="fa-solid fa-right-to-bracket w-4 text-center text-content/70" aria-hidden="true"></i>
-                            <span>{$_("login")}</span>
-                        </button>
-                    {/if}
-                    <div class="border-t border-input-border/50 my-1"></div>
-                    <a
-                        href="/install"
-                        onclick={closeMenus}
-                        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-left hover:bg-secondary-hover cursor-pointer"
-                    >
-                        <i class="fa-solid fa-mobile-screen-button w-4 text-center text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-                        <span>{$_("install-on-phone", { default: "Instalează pe telefon" })}</span>
-                    </a>
+                    {$_("site-nav-login")}
+                </a>
+                <a
+                    href="/aplicatia"
+                    onclick={closeMenus}
+                    class="inline-flex items-center justify-center min-h-10 px-4 rounded-full bg-primary hover:bg-primary-hover text-content-inverse text-sm font-semibold whitespace-nowrap transition-colors shrink-0"
+                >
+                    {$_("site-nav-get-app")}
+                </a>
+            {:else}
+                <div class="relative shrink-0">
                     <button
                         type="button"
+                        aria-label={$_("site-nav-account-menu")}
+                        aria-expanded={profileMenuOpen}
                         onclick={() => {
-                            toggleTheme();
+                            profileMenuOpen = !profileMenuOpen;
                         }}
-                        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-left hover:bg-secondary-hover cursor-pointer"
+                        class="min-h-11 inline-flex items-center gap-2 px-1.5 rounded-full hover:bg-secondary-hover transition-colors"
                     >
-                        <i
-                            class="fa-regular fa-{$theme === 'light' ? 'moon' : 'sun'} w-4 text-center text-content/70"
+                        {#if navUser.avatar}
+                            <img
+                                class="rounded-full w-8 h-8 object-cover border border-input-border/80"
+                                src={getFileURL(navUser, navUser.avatar, "100x100")}
+                                alt=""
+                            />
+                        {:else}
+                            <span
+                                class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-mint text-forest dark:bg-secondary-hover dark:text-primary text-xs font-bold border border-input-border/80"
+                            >
+                                {navInitials}
+                            </span>
+                        {/if}
+                        <svg
+                            class="w-3.5 h-3.5 text-content/70"
+                            viewBox="0 0 20 20"
+                            fill="currentColor"
                             aria-hidden="true"
-                        ></i>
-                        <span>
-                            {$theme === "light"
-                                ? $_("dark-mode", { default: "Dark mode" })
-                                : $_("light-mode", { default: "Light mode" })}
-                        </span>
-                    </button>
-                    {#if navUser}
-                        <button
-                            type="button"
-                            onclick={handleLogout}
-                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-left text-red-500 hover:bg-secondary-hover cursor-pointer"
                         >
-                            <i class="fa-solid fa-right-from-bracket w-4 text-center" aria-hidden="true"></i>
-                            <span>{$_("logout")}</span>
-                        </button>
+                            <path
+                                fill-rule="evenodd"
+                                d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                                clip-rule="evenodd"
+                            />
+                        </svg>
+                    </button>
+
+                    {#if profileMenuOpen}
+                        <div
+                            role="menu"
+                            class="absolute top-14 right-0 w-56 rounded-2xl bg-menu-background text-content border border-input-border/70 shadow-[0_12px_32px_rgba(0,0,0,0.16)] p-1.5 z-60 max-h-[calc(100dvh-5rem)] overflow-y-auto"
+                        >
+                            <a
+                                href="/profile/@{navUsername}"
+                                onclick={closeMenus}
+                                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
+                            >
+                                <span>{$_("profile")}</span>
+                            </a>
+                            <a
+                                href="/profile/@{navUsername}/trails"
+                                onclick={closeMenus}
+                                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
+                            >
+                                <span>{$_("my-trails")}</span>
+                            </a>
+                            <a
+                                href="/lists"
+                                onclick={closeMenus}
+                                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
+                            >
+                                <span>{$_("list", { values: { n: 2 } })}</span>
+                            </a>
+                            <a
+                                href="/trails"
+                                onclick={closeMenus}
+                                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
+                            >
+                                <span>{$_("library", { default: "Bibliotecă" })}</span>
+                            </a>
+
+                            <div class="border-t border-input-border/50 my-1"></div>
+
+                            <a
+                                href="/trail/edit/new"
+                                data-sveltekit-reload
+                                onclick={closeMenus}
+                                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
+                            >
+                                <span>{$_("new-trail")}</span>
+                            </a>
+                            <a
+                                href="/lists/edit/new"
+                                onclick={closeMenus}
+                                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
+                            >
+                                <span>{$_("new-list")}</span>
+                            </a>
+                            <a
+                                href="/settings/export"
+                                onclick={closeMenus}
+                                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
+                            >
+                                <span>{$_("from-file")}</span>
+                            </a>
+                            <button
+                                type="button"
+                                onclick={() => {
+                                    closeMenus();
+                                    urlImportModal.openModal();
+                                }}
+                                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-left hover:bg-secondary-hover"
+                            >
+                                <span>{$_("from-url")}</span>
+                            </button>
+
+                            <div class="border-t border-input-border/50 my-1"></div>
+
+                            <a
+                                href="/install"
+                                onclick={closeMenus}
+                                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
+                            >
+                                <span>{$_("install-on-phone")}</span>
+                            </a>
+                            <a
+                                href="/settings/profile"
+                                onclick={closeMenus}
+                                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-secondary-hover"
+                            >
+                                <span>{$_("settings")}</span>
+                            </a>
+                            <button
+                                type="button"
+                                onclick={toggleTheme}
+                                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-left hover:bg-secondary-hover"
+                            >
+                                <span>
+                                    {$theme === "light"
+                                        ? $_("dark-mode", { default: "Mod întunecat" })
+                                        : $_("light-mode", { default: "Mod luminos" })}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                onclick={handleLogout}
+                                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-left text-sos hover:bg-danger-bg/60 dark:hover:bg-secondary-hover"
+                            >
+                                <span>{$_("logout")}</span>
+                            </button>
+                        </div>
                     {/if}
                 </div>
             {/if}
         </div>
-    </div>
-</nav>
 
-{#if iosInstallModalOpen}
-    <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ios-install-title"
-        class="fixed inset-0 z-70 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-4"
-        onclick={(e) => {
-            if (e.target === e.currentTarget) iosInstallModalOpen = false;
-        }}
-        onkeydown={(e) => {
-            if (e.key === "Escape") iosInstallModalOpen = false;
-        }}
-        tabindex="-1"
-    >
-        <div
-            class="w-full max-w-md rounded-3xl bg-menu-background text-content border border-input-border/70 shadow-2xl p-5 space-y-4"
-            style="margin-bottom: env(safe-area-inset-bottom, 0px);"
-        >
-            <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-2xl bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg">
-                        <svg class="w-5 h-5 fill-current" viewBox="0 0 384 512" aria-hidden="true">
-                            <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 id="ios-install-title" class="text-base font-bold leading-tight">
-                            Instalează pe iPhone
-                        </h2>
-                        <p class="text-xs text-content/65">
-                            Aplicație full-screen cu GPS, busolă și redresare traseu
-                        </p>
-                    </div>
-                </div>
-                <button
-                    type="button"
-                    aria-label={$_("close", { default: "Close" })}
-                    onclick={() => (iosInstallModalOpen = false)}
-                    class="w-8 h-8 rounded-full bg-content/[0.07] hover:bg-secondary-hover flex items-center justify-center text-content/70 cursor-pointer"
-                >
-                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                </button>
-            </div>
-
-            {#if isStandaloneApp}
-                <div class="rounded-2xl bg-emerald-600/12 border border-emerald-500/30 p-3.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-2.5">
-                    <i class="fa-solid fa-circle-check text-base" aria-hidden="true"></i>
-                    <span>Aplicația rulează deja instalată pe ecranul principal al iPhone-ului!</span>
-                </div>
-            {:else}
-                <ol class="space-y-3 text-sm">
-                    <li class="flex items-start gap-3">
-                        <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
-                        <span>Deschide <strong>trasee.skillfy.ro</strong> în browserul <strong>Safari</strong> pe iPhone.</span>
-                    </li>
-                    <li class="flex items-start gap-3">
-                        <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
-                        <span>Apasă butonul <strong>Partajează (Share)</strong> <i class="fa-solid fa-arrow-up-from-bracket mx-1 text-blue-500" aria-hidden="true"></i> din bara de jos a Safari.</span>
-                    </li>
-                    <li class="flex items-start gap-3">
-                        <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
-                        <span>Derulează în jos și alege <strong>„Adaugă la ecranul principal”</strong> (<em>Add to Home Screen</em>) → <strong>Adaugă</strong>.</span>
-                    </li>
-                </ol>
-            {/if}
-
+        <div class="flex md:hidden items-center gap-2 shrink-0">
             <button
                 type="button"
-                onclick={() => (iosInstallModalOpen = false)}
-                class="w-full py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold cursor-pointer transition-colors"
+                aria-label={mobileMenuOpen ? $_("site-nav-close-menu") : $_("site-nav-open-menu")}
+                aria-expanded={mobileMenuOpen}
+                onclick={() => {
+                    mobileMenuOpen = !mobileMenuOpen;
+                }}
+                class="w-10 h-10 rounded-full border border-input-border/80 bg-menu-background inline-flex items-center justify-center text-content hover:bg-secondary-hover transition-colors"
             >
-                Am înțeles
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    {#if mobileMenuOpen}
+                        <path d="M6 6L18 18M18 6L6 18" />
+                    {:else}
+                        <path d="M4 7H20M4 12H20M4 17H20" />
+                    {/if}
+                </svg>
             </button>
         </div>
     </div>
-{/if}
+
+    {#if mobileMenuOpen}
+        <div
+            class="md:hidden absolute top-[76px] inset-x-0 bg-menu-background border-b border-input-border/70 px-4 py-4 shadow-lg space-y-2 z-50"
+        >
+            <nav aria-label="Navigare mobilă" class="flex flex-col gap-1">
+                <a href="/map" onclick={closeMenus} class="px-3 py-2.5 rounded-xl text-[15px] font-semibold {activeTab === 'map' ? 'bg-mint text-forest dark:bg-secondary-hover dark:text-primary' : 'text-content/85 hover:bg-secondary-hover'}">{$_("site-nav-map")}</a>
+                <a href="/trails" onclick={closeMenus} class="px-3 py-2.5 rounded-xl text-[15px] font-semibold {activeTab === 'trails' ? 'bg-mint text-forest dark:bg-secondary-hover dark:text-primary' : 'text-content/85 hover:bg-secondary-hover'}">{$_("site-nav-trails")}</a>
+                <a href="/comunitate" onclick={closeMenus} class="px-3 py-2.5 rounded-xl text-[15px] font-semibold {activeTab === 'community' ? 'bg-mint text-forest dark:bg-secondary-hover dark:text-primary' : 'text-content/85 hover:bg-secondary-hover'}">{$_("site-nav-community")}</a>
+                <a href="/siguranta" onclick={closeMenus} class="px-3 py-2.5 rounded-xl text-[15px] font-semibold {activeTab === 'safety' ? 'bg-mint text-forest dark:bg-secondary-hover dark:text-primary' : 'text-content/85 hover:bg-secondary-hover'}">{$_("site-nav-safety")}</a>
+                <a href="/aplicatia" onclick={closeMenus} class="px-3 py-2.5 rounded-xl text-[15px] font-semibold {activeTab === 'app' ? 'bg-mint text-forest dark:bg-secondary-hover dark:text-primary' : 'text-content/85 hover:bg-secondary-hover'}">{$_("site-nav-app")}</a>
+            </nav>
+
+            <div class="border-t border-input-border/50 pt-3 flex flex-col gap-2">
+                {#if !navUser}
+                    <a
+                        href="/login"
+                        onclick={closeMenus}
+                        class="w-full min-h-11 rounded-xl border border-input-border flex items-center justify-center text-sm font-semibold text-content"
+                    >
+                        {$_("site-nav-login")}
+                    </a>
+                    <a
+                        href="/aplicatia"
+                        onclick={closeMenus}
+                        class="w-full min-h-11 rounded-full bg-primary text-content-inverse flex items-center justify-center text-sm font-semibold"
+                    >
+                        {$_("site-nav-get-app")}
+                    </a>
+                {:else}
+                    <a href="/profile/@{navUsername}" onclick={closeMenus} class="px-3 py-2 rounded-xl text-sm font-medium hover:bg-secondary-hover">{$_("profile")}</a>
+                    <a href="/settings/profile" onclick={closeMenus} class="px-3 py-2 rounded-xl text-sm font-medium hover:bg-secondary-hover">{$_("settings")}</a>
+                    <button type="button" onclick={handleLogout} class="px-3 py-2 rounded-xl text-sm font-medium text-left text-sos hover:bg-danger-bg/60">{$_("logout")}</button>
+                {/if}
+            </div>
+        </div>
+    {/if}
+</header>
 
 <UrlImportModal bind:this={urlImportModal}></UrlImportModal>

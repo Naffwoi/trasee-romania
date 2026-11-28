@@ -57,18 +57,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/trail/stat_chip.dart';
-import 'package:wanderer/components/trail/sync_status_chip.dart';
-import 'package:wanderer/components/trail/sync_status_section.dart';
-import 'package:wanderer/components/trail/trail_panel.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/components/trail/page/trail_stats_row.dart';
+import 'package:hiiko/components/trail/sync_status_chip.dart';
+import 'package:hiiko/components/trail/sync_status_section.dart';
+import 'package:hiiko/components/trail/trail_panel.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/trail/trail_library_provider.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
 
 /// Copied from `trail_dropdown_menu_test.dart`'s fixture fields, but with a
 /// SYNCHRONOUS `build()` -- see this file's header comment for why.
@@ -123,6 +124,8 @@ Widget _harness(
     overrides: [
       authProvider.overrideWith(_StubAuth.new),
       unitProvider.overrideWithValue('metric'),
+      signedInGuestTrailsProvider.overrideWithValue(const []),
+      foreignGuestLocalIdsProvider.overrideWithValue(const {}),
       onlineStatusProvider.overrideWith(_StubOnline.new),
       trailSyncProvider.overrideWith(
         () => _StubTrailSync(inFlight, onRetry: onRetry),
@@ -157,7 +160,7 @@ void _expectSectionBelowStats(WidgetTester tester) {
     findsNothing,
     reason: 'The detail screen shows the section, not the title chip.',
   );
-  final statBottom = tester.getBottomLeft(find.byType(StatChip).first).dy;
+  final statBottom = tester.getBottomLeft(find.byType(TrailStatsRow)).dy;
   final sectionTop = tester.getTopLeft(find.byType(SyncStatusSection)).dy;
   expect(sectionTop, greaterThanOrEqualTo(statBottom));
 }

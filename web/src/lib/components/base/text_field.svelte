@@ -11,8 +11,9 @@
         error?: string | string[] | null;
         icon?: string;
         extraClasses?: string;
-        type?: "text" | "password" | "search" | "url";
-        autocomplete?: "on" | "off";
+        pill?: boolean;
+        type?: "text" | "password" | "search" | "url" | "email";
+        autocomplete?: AutoFill;
         onchange?: ChangeEventHandler<HTMLInputElement>;
         oninput?: FormEventHandler<HTMLInputElement>;
         onfocusin?: FocusEventHandler<HTMLInputElement>;
@@ -28,6 +29,7 @@
         error = "",
         icon = "",
         extraClasses = "",
+        pill = false,
         type = "text",
         autocomplete = "on",
         onchange,
@@ -38,11 +40,22 @@
     function typeAction(node: HTMLInputElement) {
         node.type = type;
     }
+
+    const baseClasses = $derived(
+        pill
+            ? "bg-input-background border border-border-strong dark:border-input-border rounded-full h-14 px-6 text-base text-ink dark:text-content placeholder:text-text-muted/70 transition-colors focus:border-forest dark:focus:border-input-border-focus focus:outline-none focus:ring-2 focus:ring-cabinet/30 w-full"
+            : "bg-input-background border border-input-border rounded-md p-3 transition-colors focus:border-input-border-focus focus:outline-none focus:ring-0 w-full",
+    );
 </script>
 
-<div>
+<div class="w-full">
     {#if label.length}
-        <label for={name} class="text-sm font-medium pb-1">
+        <label
+            for={name}
+            class={pill
+                ? "block text-sm font-semibold text-ink dark:text-content mb-2"
+                : "text-sm font-medium pb-1"}
+        >
             {label}
         </label>
     {/if}
@@ -53,11 +66,12 @@
             </div>
         {/if}
         <input
+            id={name || undefined}
             {name}
-            class="bg-input-background border border-input-border rounded-md p-3 transition-colors focus:border-input-border-focus focus:outline-none focus:ring-0 w-full {extraClasses}"
-            class:border-red-400={(error?.length ?? 0) > 0}
+            class="{baseClasses} {extraClasses}"
+            class:border-sos={(error?.length ?? 0) > 0}
             class:bg-input-background-error={(error?.length ?? 0) > 0}
-            class:text-gray-500={disabled}
+            class:text-text-muted={disabled}
             {disabled}
             {autocomplete}
             use:typeAction
@@ -71,7 +85,7 @@
     </div>
 
     {#if error}
-        <span class="textfield-error text-xs text-red-400">
+        <span class="textfield-error block mt-1.5 text-xs font-medium text-danger-text dark:text-record">
             {error instanceof Array ? $_(error[0]) : error}
         </span>
     {/if}

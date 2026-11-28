@@ -3,7 +3,6 @@ package hooks
 import (
 	"errors"
 	"fmt"
-	"os"
 	"pocketbase/federation"
 	"pocketbase/util"
 
@@ -21,7 +20,7 @@ func CreateCommentHandler() func(e *core.RecordRequestEvent) error {
 		}
 
 		// add local iri
-		origin := os.Getenv("ORIGIN")
+		origin := util.Origin()
 		if origin == "" {
 			return fmt.Errorf("ORIGIN not set")
 		}

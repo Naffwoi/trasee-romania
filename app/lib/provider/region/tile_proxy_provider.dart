@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart' show Provider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/services/tile_proxy_server.dart';
+import 'package:hiiko/services/tile_proxy_server.dart';
 
 part 'tile_proxy_provider.g.dart';
 

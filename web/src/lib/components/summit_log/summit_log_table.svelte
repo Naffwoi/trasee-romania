@@ -7,7 +7,7 @@
 
     import type { Trail } from "#lib/models/trail.ts";
     import { gpx2trail } from "#lib/util/gpx_util.ts";
-    import * as M from "maplibre-gl";
+    import type * as M from "maplibre-gl";
     import { _ } from "svelte-i18n";
     import MapWithElevationMaplibre from "../trail/map_with_elevation_maplibre.svelte";
     import { fetchGPX } from "#lib/stores/trail_store.ts";

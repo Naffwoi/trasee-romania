@@ -11,11 +11,11 @@ import (
 	"github.com/extism/go-pdk"
 )
 
-//go:wasmimport wanderer http_request
-func wandererHTTPRequest(uint64) uint64
+//go:wasmimport hiiko http_request
+func hiikoHTTPRequest(uint64) uint64
 
-//go:wasmimport wanderer log
-func wandererLog(uint64)
+//go:wasmimport hiiko log
+func hiikoLog(uint64)
 
 func Log(level LogLevel, message string) {
 	entry := HostLogEntry{
@@ -27,7 +27,7 @@ func Log(level LogLevel, message string) {
 		return
 	}
 	defer memory.Free()
-	wandererLog(memory.Offset())
+	hiikoLog(memory.Offset())
 }
 
 func LogDebug(message string) {
@@ -53,7 +53,7 @@ func HostRequest(spec HostRequestSpec) (HostResponse, []byte, error) {
 	}
 	defer requestMemory.Free()
 
-	responsePointer := wandererHTTPRequest(requestMemory.Offset())
+	responsePointer := hiikoHTTPRequest(requestMemory.Offset())
 	if responsePointer == 0 {
 		return HostResponse{}, nil, fmt.Errorf("host http request returned no response")
 	}

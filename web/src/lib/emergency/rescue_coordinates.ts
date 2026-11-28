@@ -1,3 +1,9 @@
+import {
+	bearingDegrees,
+	cardinalDirection,
+	haversineMeters,
+} from "#lib/navigation/geo_math.ts";
+
 const WGS84_A = 6_378_137.0;
 const WGS84_F = 1.0 / 298.257223563;
 const UTM_K0 = 0.9996;
@@ -87,27 +93,15 @@ function toRad(deg: number): number {
 }
 
 function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
-	const R = 6_371_000.0;
-	const dLat = toRad(lat2 - lat1);
-	const dLon = toRad(lon2 - lon1);
-	const a =
-		Math.sin(dLat / 2) ** 2 +
-		Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-	return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+	return haversineMeters(lat1, lon1, lat2, lon2);
 }
 
 function initialBearingDeg(lat1: number, lon1: number, lat2: number, lon2: number): number {
-	const p1 = toRad(lat1);
-	const p2 = toRad(lat2);
-	const dl = toRad(lon2 - lon1);
-	const y = Math.sin(dl) * Math.cos(p2);
-	const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
-	return (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
+	return bearingDegrees(lat1, lon1, lat2, lon2);
 }
 
 function cardinal8Ro(bearingDeg: number): string {
-	const dirs = ["N", "NE", "E", "SE", "S", "SV", "V", "NV"];
-	return dirs[Math.round((((bearingDeg % 360) + 360) % 360) / 45) % 8];
+	return cardinalDirection(bearingDeg, "ro");
 }
 
 function formatSingleDms(degVal: number, posHemi: string, negHemi: string): string {

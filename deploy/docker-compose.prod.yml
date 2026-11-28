@@ -7,7 +7,7 @@ x-env: &env
 
 services:
   search:
-    container_name: wanderer-search
+    container_name: hiiko-search
     image: getmeili/meilisearch:v1.36.0
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
@@ -17,7 +17,7 @@ services:
     ports:
       - "127.0.0.1:7700:7700"
     networks:
-      - wanderer
+      - hiiko
     volumes:
       - ../data/data.ms:/meili_data/data.ms
     mem_limit: ${SEARCH_MEM_LIMIT:-1536m}
@@ -30,7 +30,7 @@ services:
       timeout: 10s
 
   db:
-    container_name: wanderer-db
+    container_name: hiiko-db
     build:
       context: ../db
       dockerfile: ../deploy/Dockerfile.db
@@ -45,7 +45,7 @@ services:
     ports:
       - "127.0.0.1:8090:8090"
     networks:
-      - wanderer
+      - hiiko
     volumes:
       - ../data/pb_data:/pb_data
       - ../data/plugins:/data/plugins
@@ -59,7 +59,7 @@ services:
       timeout: 10s
 
   web:
-    container_name: wanderer-web
+    container_name: hiiko-web
     init: true
     build:
       context: ../web
@@ -75,12 +75,14 @@ services:
       PUBLIC_POCKETBASE_URL: http://db:8090
       UPLOAD_FOLDER: /app/uploads
       BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-512M}
+      # Caddy sets X-Real-IP from the trusted CF-Connecting-IP; SvelteKit reads the client address from it.
+      ADDRESS_HEADER: X-Real-IP
     volumes:
       - ../data/uploads:/app/uploads
     ports:
-      - "${WEB_BIND_HOST:-0.0.0.0}:3090:3000"
+      - "${WEB_BIND_HOST:-127.0.0.1}:3090:3000"
     networks:
-      - wanderer
+      - hiiko
     mem_limit: ${WEB_MEM_LIMIT:-1024m}
     restart: unless-stopped
     healthcheck:
@@ -91,5 +93,5 @@ services:
       timeout: 10s
 
 networks:
-  wanderer:
+  hiiko:
     driver: bridge

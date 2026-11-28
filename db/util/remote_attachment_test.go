@@ -54,7 +54,7 @@ func attachmentIsolatedTempDir(t *testing.T) string {
 
 func attachmentLeftovers(t *testing.T, dir string) []string {
 	t.Helper()
-	matches, err := filepath.Glob(filepath.Join(dir, "wanderer-attachment-*"))
+	matches, err := filepath.Glob(filepath.Join(dir, "hiiko-attachment-*"))
 	if err != nil {
 		t.Fatal(err)
 	}

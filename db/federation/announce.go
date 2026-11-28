@@ -3,7 +3,6 @@ package federation
 import (
 	"database/sql"
 	"fmt"
-	"os"
 	"pocketbase/util"
 	"time"
 
@@ -22,7 +21,7 @@ const (
 )
 
 func CreateAnnounceActivity(app core.App, record *core.Record, typ AnnounceType) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -108,7 +107,7 @@ func CreateAnnounceActivity(app core.App, record *core.Record, typ AnnounceType)
 
 // process incoming announce activity
 func ProcessAnnounceActivity(app core.App, actor *core.Record, activity pub.Activity) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}

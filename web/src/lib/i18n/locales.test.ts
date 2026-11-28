@@ -8,10 +8,10 @@ import {
 } from "./locales";
 
 describe("locale discovery and device resolution", () => {
-  it("registers ro in SUPPORTED_LOCALES while keeping en as fallback", () => {
+  it("registers ro in SUPPORTED_LOCALES with ro as default fallback", () => {
     expect(SUPPORTED_LOCALES).toContain("ro");
     expect(SUPPORTED_LOCALES).toContain("en");
-    expect(defaultLocale).toBe("en");
+    expect(defaultLocale).toBe("ro");
   });
 
   it("normalizes regional Romanian tags to ro", () => {
@@ -25,15 +25,15 @@ describe("locale discovery and device resolution", () => {
     expect(resolveAcceptLanguage("uk-UA,ro;q=0.8,en;q=0.7")).toBe("ro");
     expect(resolveAcceptLanguage("ro;q=0.5,de;q=0.9")).toBe("de");
     expect(resolveAcceptLanguage("ro;q=0,en;q=0.8")).toBe("en");
-    expect(resolveAcceptLanguage("ja-JP,ko-KR;q=0.8")).toBe("en");
-    expect(resolveAcceptLanguage(null)).toBe("en");
-    expect(resolveAcceptLanguage("")).toBe("en");
+    expect(resolveAcceptLanguage("ja-JP,ko-KR;q=0.8")).toBe("ro");
+    expect(resolveAcceptLanguage(null)).toBe("ro");
+    expect(resolveAcceptLanguage("")).toBe("ro");
   });
 
   it("resolves navigator.languages lists in priority order", () => {
     expect(resolveNavigatorLocale(["uk-UA", "ro-RO", "en-US"], "en-US")).toBe("ro");
     expect(resolveNavigatorLocale([], "ro-MD")).toBe("ro");
-    expect(resolveNavigatorLocale(undefined, "ja-JP")).toBe("en");
-    expect(resolveNavigatorLocale(undefined, null)).toBe("en");
+    expect(resolveNavigatorLocale(undefined, "ja-JP")).toBe("ro");
+    expect(resolveNavigatorLocale(undefined, null)).toBe("ro");
   });
 });

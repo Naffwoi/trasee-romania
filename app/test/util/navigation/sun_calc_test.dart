@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/navigation/sun_calc.dart';
+import 'package:hiiko/util/navigation/sun_calc.dart';
 
 void main() {
   group('sun_calc (Dart Meeus Ch.25 + rtsafe)', () {

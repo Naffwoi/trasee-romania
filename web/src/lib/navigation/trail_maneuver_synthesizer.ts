@@ -1,8 +1,10 @@
 import {
 	bearingDegrees,
 	cardinalDirection,
+	computeSmoothedGrades,
 	haversineMeters,
 	normalizeBearingDelta,
+	smoothFivePoint,
 } from "./geo_math";
 import type { NavManeuver } from "./types";
 
@@ -29,36 +31,6 @@ function findChordIndexForward(cumDist: readonly number[], i: number, minChordM:
 		idx++;
 	}
 	return Math.min(last, idx);
-}
-
-function smoothElevations(raw: readonly number[]): number[] {
-	const n = raw.length;
-	const out = new Array<number>(n);
-	for (let i = 0; i < n; i++) {
-		const r = Math.min(2, i, n - 1 - i);
-		let sum = 0;
-		for (let j = i - r; j <= i + r; j++) {
-			sum += raw[j];
-		}
-		out[i] = sum / (2 * r + 1);
-	}
-	return out;
-}
-
-function computeLocalGrades(cumDist: readonly number[], eles: readonly number[]): number[] {
-	const n = cumDist.length;
-	const grades = new Array<number>(n).fill(0);
-	for (let i = 0; i < n; i++) {
-		let lo = i;
-		while (lo > 0 && cumDist[i] - cumDist[lo] < 20) lo--;
-		let hi = i;
-		while (hi < n - 1 && cumDist[hi] - cumDist[i] < 20) hi++;
-		const run = cumDist[hi] - cumDist[lo];
-		if (run > 1) {
-			grades[i] = ((eles[hi] - eles[lo]) / run) * 100;
-		}
-	}
-	return grades;
 }
 
 function detectSteepRuns(
@@ -279,8 +251,12 @@ export function synthesizeTrailManeuvers(
 		const rawEles = points.map((p, idx) =>
 			p.ele !== undefined && Number.isFinite(p.ele) ? p.ele : (points[Math.max(0, idx - 1)].ele ?? 0),
 		);
-		const smoothedEles = smoothElevations(rawEles);
-		const grades = computeLocalGrades(cumDist, smoothedEles);
+		const smoothedEles = smoothFivePoint(rawEles);
+		const grades = computeSmoothedGrades(cumDist, smoothedEles, {
+			chordM: 20,
+			minRunM: 1,
+			clampPct: Infinity,
+		});
 
 		for (const climb of detectSteepRuns(cumDist, smoothedEles, grades, true)) {
 			const outIdx = findChordIndexForward(cumDist, climb.index, 25);

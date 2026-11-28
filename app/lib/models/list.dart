@@ -1,7 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:wanderer/models/list_summary.dart';
-import 'package:wanderer/models/record.dart';
-import 'package:wanderer/models/trail.dart';
+import 'package:hiiko/models/list_summary.dart';
+import 'package:hiiko/models/record.dart';
+import 'package:hiiko/models/trail.dart';
 
 import 'actor.dart';
 
@@ -24,10 +24,10 @@ abstract class ListExpand with _$ListExpand {
 }
 
 @freezed
-abstract class WandererList
-    with _$WandererList, RecordFunctions
+abstract class HiikoList
+    with _$HiikoList, RecordFunctions
     implements ListSummary {
-  const factory WandererList({
+  const factory HiikoList({
     required String id,
     @Default('lists') String collectionId,
     required String name,
@@ -40,9 +40,9 @@ abstract class WandererList
     DateTime? created,
     DateTime? updated,
     @Default('000000000000000') String author,
-  }) = _WandererList;
+  }) = _HiikoList;
 
-  const WandererList._();
+  const HiikoList._();
 
   @override
   int get trailCount => expand?.trails?.length ?? 0;
@@ -81,15 +81,15 @@ abstract class WandererList
   /// image fetch. The three trails give the header its count and stat chips
   /// and the screen a trail list to bone; `ListDetailScreen` draws a
   /// skeleton-only block where the map would go, so they never mount one.
-  factory WandererList.mock() => WandererList(
+  factory HiikoList.mock() => HiikoList(
     id: 'mock-list-id',
     name: 'Mock List Name',
     description: 'Mock list description.',
     expand: ListExpand(trails: List.generate(3, (_) => Trail.mock())),
   );
 
-  factory WandererList.fromJson(Map<String, dynamic> json) =>
-      _$WandererListFromJson(json);
+  factory HiikoList.fromJson(Map<String, dynamic> json) =>
+      _$HiikoListFromJson(json);
 }
 
 @freezed
@@ -111,6 +111,14 @@ abstract class ListFilter with _$ListFilter {
 
     if (author != null && author!.isNotEmpty) {
       filterText += 'author = $author';
+    }
+
+    if (actorId == null || actorId.isEmpty) {
+      if (filterText.isNotEmpty) {
+        filterText += ' AND ';
+      }
+      filterText += 'public = true';
+      return filterText;
     }
 
     if (public != null || shared != null) {

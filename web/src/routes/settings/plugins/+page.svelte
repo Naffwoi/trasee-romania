@@ -494,7 +494,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("settings")} | wanderer</title>
+    <title>{$_("settings")} | hiiko</title>
 </svelte:head>
 
 <h3 class="text-2xl font-semibold">{$_("plugins")}</h3>
@@ -514,15 +514,6 @@
         <p class="mx-auto mt-2 max-w-xl text-sm text-gray-500">
             {$_("plugins-empty-description")}
         </p>
-        <a
-            class="btn-secondary mt-6 inline-flex items-center justify-center gap-2"
-            href="https://wanderer.to/run/installation/plugins"
-            target="_blank"
-            rel="noreferrer"
-        >
-            <i class="fa fa-book" aria-hidden="true"></i>
-            {$_("plugins-empty-docs-link")}
-        </a>
     </div>
 {:else}
     <div class="space-y-8">

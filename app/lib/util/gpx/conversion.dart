@@ -8,11 +8,11 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 // the app.
 import 'package:gpx/gpx.dart' hide GpxReader;
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/theme/icons.dart';
-import 'package:wanderer/util/gpx/route_anchor_marks.dart';
-import 'package:wanderer/vendor/gpx/gpx_reader.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/theme/icons.dart';
+import 'package:hiiko/util/gpx/route_anchor_marks.dart';
+import 'package:hiiko/vendor/gpx/gpx_reader.dart';
 
 /// The single sanctioned parse entry point for any GPX this app did not
 /// itself produce via [GpxWriter] — imported files, shared/received tracks,

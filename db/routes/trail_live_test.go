@@ -1,15 +1,20 @@
 package routes
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/router"
 
@@ -81,14 +86,17 @@ func TestTrailLiveInternalSecretProtectionAndCollectionRules(t *testing.T) {
 	app := newRemoteRealSchemaApp(t)
 	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
 
-	// Verify all 6 collections exist and have strictly null API rules.
+	// Verify all 5 live collections exist and have strictly null API rules,
+	// and legacy dead trail_presence has been dropped.
 	expectedCollections := []string{
-		"trail_presence",
 		"trail_reports",
 		"trail_report_votes",
 		"sos_alerts",
 		"sos_responders",
 		"push_subscriptions",
+	}
+	if _, err := app.FindCollectionByNameOrId("trail_presence"); err == nil {
+		t.Fatal("legacy collection trail_presence must be dropped from migrated schema")
 	}
 	for _, name := range expectedCollections {
 		col, err := app.FindCollectionByNameOrId(name)
@@ -291,9 +299,6 @@ func TestTrailLivePresenceCountingPrivacyAndGC(t *testing.T) {
 	}
 	if gotRam := handler.memoryStore().PresenceCount(); gotRam != 1 {
 		t.Fatalf("remaining RAM presence entries after GC = %d, want 1", gotRam)
-	}
-	if dbRows, _ := app.CountRecords("trail_presence"); dbRows != 0 {
-		t.Fatalf("expected 0 SQLite trail_presence writes on RAM hot path, found %d", dbRows)
 	}
 }
 
@@ -599,10 +604,10 @@ func TestTrailLiveSosPushTargetsRespondersAndSSE(t *testing.T) {
 		dev  string
 		body string
 	}{
-		{"dev-victim", `{"endpoint":"https://push.example/victim","p256dh":"k-victim","auth":"a-victim","lat":45.4450,"lon":25.4560,"trailId":"trail-omu"}`},
-		{"dev-near", `{"endpoint":"https://push.example/near","p256dh":"k-near","auth":"a-near","lat":45.4350,"lon":25.4560,"trailId":"trail-other"}`},
-		{"dev-presence", `{"endpoint":"https://push.example/presence","p256dh":"k-pres","auth":"a-pres","lat":44.4268,"lon":26.1025,"trailId":"trail-bucharest"}`},
-		{"dev-far", `{"endpoint":"https://push.example/far","p256dh":"k-far","auth":"a-far","lat":44.4268,"lon":26.1025,"trailId":"trail-bucharest"}`},
+		{"dev-victim", `{"endpoint":"https://fcm.googleapis.com/fcm/send/victim","p256dh":"k-victim","auth":"a-victim","lat":45.4450,"lon":25.4560,"trailId":"trail-omu"}`},
+		{"dev-near", `{"endpoint":"https://fcm.googleapis.com/fcm/send/near","p256dh":"k-near","auth":"a-near","lat":45.4350,"lon":25.4560,"trailId":"trail-other"}`},
+		{"dev-presence", `{"endpoint":"https://fcm.googleapis.com/fcm/send/presence","p256dh":"k-pres","auth":"a-pres","lat":44.4268,"lon":26.1025,"trailId":"trail-bucharest"}`},
+		{"dev-far", `{"endpoint":"https://fcm.googleapis.com/fcm/send/far","p256dh":"k-far","auth":"a-far","lat":44.4268,"lon":26.1025,"trailId":"trail-bucharest"}`},
 	} {
 		st, raw := invokeLiveHandler(t, app, handler.PushSubscribe, liveCallOptions{
 			method:     http.MethodPost,
@@ -667,16 +672,16 @@ func TestTrailLiveSosPushTargetsRespondersAndSSE(t *testing.T) {
 	if len(gotEndpoints) != 2 {
 		t.Fatalf("expected exactly 2 pushTargets within 5 km, got %d: %+v", len(gotEndpoints), createSosResp.PushTargets)
 	}
-	if _, ok := gotEndpoints["https://push.example/near"]; !ok {
+	if _, ok := gotEndpoints["https://fcm.googleapis.com/fcm/send/near"]; !ok {
 		t.Fatalf("missing near pushTarget: %+v", gotEndpoints)
 	}
-	if _, ok := gotEndpoints["https://push.example/presence"]; !ok {
+	if _, ok := gotEndpoints["https://fcm.googleapis.com/fcm/send/presence"]; !ok {
 		t.Fatalf("missing presence-matched pushTarget: %+v", gotEndpoints)
 	}
-	if _, ok := gotEndpoints["https://push.example/victim"]; ok {
+	if _, ok := gotEndpoints["https://fcm.googleapis.com/fcm/send/victim"]; ok {
 		t.Fatalf("caller's own push subscription must be excluded!")
 	}
-	if _, ok := gotEndpoints["https://push.example/far"]; ok {
+	if _, ok := gotEndpoints["https://fcm.googleapis.com/fcm/send/far"]; ok {
 		t.Fatalf("25km+ push subscription must be excluded!")
 	}
 
@@ -778,18 +783,33 @@ func TestTrailLiveSosPushTargetsRespondersAndSSE(t *testing.T) {
 		t.Fatalf("owner PATCH SOS status = %d, want 200", st)
 	}
 
-	// Background stale endpoint cleanup (DELETE /live/push/subscribe called with SOS sender's deviceHash)
+	// Another device (e.g. the SOS sender) cannot delete someone else's subscription.
 	st, _ = invokeLiveHandler(t, app, handler.PushUnsubscribe, liveCallOptions{
 		method:     http.MethodDelete,
 		target:     "/live/push/subscribe",
-		body:       `{"endpoint":"https://push.example/far"}`,
+		body:       `{"endpoint":"https://fcm.googleapis.com/fcm/send/far"}`,
 		secret:     testLiveSecret,
 		deviceHash: "dev-victim",
+	})
+	if st != http.StatusForbidden {
+		t.Fatalf("foreign PushUnsubscribe status = %d, want 403", st)
+	}
+	if _, err := app.FindFirstRecordByData("push_subscriptions", "endpoint", "https://fcm.googleapis.com/fcm/send/far"); err != nil {
+		t.Fatal("foreign device must not delete another device's push subscription")
+	}
+
+	// The owning device unsubscribes its endpoint.
+	st, _ = invokeLiveHandler(t, app, handler.PushUnsubscribe, liveCallOptions{
+		method:     http.MethodDelete,
+		target:     "/live/push/subscribe",
+		body:       `{"endpoint":"https://fcm.googleapis.com/fcm/send/far"}`,
+		secret:     testLiveSecret,
+		deviceHash: "dev-far",
 	})
 	if st != http.StatusOK {
 		t.Fatalf("PushUnsubscribe status = %d, want 200", st)
 	}
-	if _, err := app.FindFirstRecordByData("push_subscriptions", "endpoint", "https://push.example/far"); err == nil {
+	if _, err := app.FindFirstRecordByData("push_subscriptions", "endpoint", "https://fcm.googleapis.com/fcm/send/far"); err == nil {
 		t.Fatal("expected stale push subscription endpoint to be deleted")
 	}
 
@@ -817,4 +837,394 @@ func TestTrailLiveSosPushTargetsRespondersAndSSE(t *testing.T) {
 	if !strings.Contains(streamOut, ": keepalive\n\n") {
 		t.Fatalf("expected SSE keepalive comment in stream output, got %q", streamOut)
 	}
+}
+
+func TestTrailLiveSnowCategoryCreateAndSummary(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	hub := live.NewTrailLiveHub()
+	handler := NewTrailLiveHandler(hub)
+	t0 := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	handler.Now = func() time.Time { return t0 }
+
+	st, createRaw := invokeLiveHandler(t, app, handler.CreateReport, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/reports",
+		body:       `{"trailId":"trail-fagaras","category":"snow","note":"Zapada mare pe creasta","lat":45.6010,"lon":24.7360}`,
+		secret:     testLiveSecret,
+		deviceHash: "hiker-snow-1",
+	})
+	if st != http.StatusOK {
+		t.Fatalf("create snow report status = %d, body = %s", st, createRaw)
+	}
+
+	var created struct {
+		Report TrailReportDto `json:"report"`
+	}
+	if err := json.Unmarshal(createRaw, &created); err != nil {
+		t.Fatalf("unmarshal create snow response: %v", err)
+	}
+	rep := created.Report
+	if rep.Category != "snow" || rep.Kind != "hazard" || rep.IsPermanent {
+		t.Fatalf("unexpected snow report metadata: %+v", rep)
+	}
+	if rep.ExpiresAt == nil {
+		t.Fatalf("expected non-nil expiresAt for snow report")
+	}
+	expTime, err := time.Parse(time.RFC3339, *rep.ExpiresAt)
+	if err != nil {
+		t.Fatalf("parse expiresAt %q: %v", *rep.ExpiresAt, err)
+	}
+	if diff := expTime.Sub(t0); diff != 72*time.Hour {
+		t.Fatalf("snow report TTL = %v, want 72h", diff)
+	}
+
+	// Verify snow report appears in TrailSummary.
+	st, sumRaw := invokeLiveHandler(t, app, handler.TrailSummary, liveCallOptions{
+		method:     http.MethodGet,
+		target:     "/live/trail/trail-fagaras/summary",
+		secret:     testLiveSecret,
+		deviceHash: "hiker-snow-2",
+		pathValues: map[string]string{"id": "trail-fagaras"},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("summary status = %d, body = %s", st, sumRaw)
+	}
+	var sum struct {
+		Reports []TrailReportDto `json:"reports"`
+	}
+	if err := json.Unmarshal(sumRaw, &sum); err != nil {
+		t.Fatalf("unmarshal summary: %v", err)
+	}
+	found := false
+	for _, r := range sum.Reports {
+		if r.ID == rep.ID && r.Category == "snow" && r.Kind == "hazard" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected snow report %s in trail summary, got %+v", rep.ID, sum.Reports)
+	}
+}
+
+func TestCreateSosAllowsNullLocationAndLastKnownAge(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	hub := live.NewTrailLiveHub()
+	handler := NewTrailLiveHandler(hub)
+	t0 := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	handler.Now = func() time.Time { return t0 }
+
+	// 1. SOS with location: null and no lat/lon must succeed (S0-2).
+	st, raw := invokeLiveHandler(t, app, handler.CreateSos, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/sos",
+		body:       `{"trailId":"trail-omu","reason":"lost","message":"Fără semnal GPS","requesterName":"Elena","location":null,"clientSosId":"0123456789abcdef","sosClaimSecret":"0123456789abcdef0123456789abcdef"}`,
+		secret:     testLiveSecret,
+		deviceHash: "dev-noloc-1",
+	})
+	if st != http.StatusOK {
+		t.Fatalf("CreateSos with location:null status = %d, want 200 (body: %s)", st, raw)
+	}
+	var resp struct {
+		Sos SosAlertDto `json:"sos"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		t.Fatalf("unmarshal CreateSos response: %v", err)
+	}
+	if resp.Sos.Status != "active" || resp.Sos.Lat != 0 || resp.Sos.Lon != 0 || resp.Sos.TrailID != "trail-omu" {
+		t.Fatalf("unexpected SOS dto for null location: %+v", resp.Sos)
+	}
+
+	// Verify it appears in TrailSummary for group/trail peers.
+	st, sumRaw := invokeLiveHandler(t, app, handler.TrailSummary, liveCallOptions{
+		method:     http.MethodGet,
+		target:     "/live/trail/trail-omu/summary",
+		secret:     testLiveSecret,
+		deviceHash: "dev-peer-1",
+		pathValues: map[string]string{"id": "trail-omu"},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("TrailSummary status = %d, body = %s", st, sumRaw)
+	}
+	var sum struct {
+		SosAlerts []SosAlertDto `json:"sosAlerts"`
+	}
+	if err := json.Unmarshal(sumRaw, &sum); err != nil {
+		t.Fatalf("unmarshal summary: %v", err)
+	}
+	if len(sum.SosAlerts) != 1 || sum.SosAlerts[0].ID != resp.Sos.ID {
+		t.Fatalf("expected null-location SOS in trail summary, got %+v", sum.SosAlerts)
+	}
+
+	// 2. SOS with nested location object + ageSec also succeeds.
+	st, raw2 := invokeLiveHandler(t, app, handler.CreateSos, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/sos",
+		body:       `{"trailId":"trail-omu","reason":"injury","location":{"lat":45.44,"lon":25.45,"ele":2100,"ageSec":600}}`,
+		secret:     testLiveSecret,
+		deviceHash: "dev-noloc-2",
+	})
+	if st != http.StatusOK {
+		t.Fatalf("CreateSos with nested location+ageSec status = %d, want 200 (body: %s)", st, raw2)
+	}
+	var resp2 struct {
+		Sos SosAlertDto `json:"sos"`
+	}
+	if err := json.Unmarshal(raw2, &resp2); err != nil {
+		t.Fatalf("unmarshal resp2: %v", err)
+	}
+	if resp2.Sos.Lat != 45.44 || resp2.Sos.Lon != 25.45 || resp2.Sos.Ele != 2100 {
+		t.Fatalf("unexpected SOS dto for nested location: %+v", resp2.Sos)
+	}
+
+	// 3. Partial coordinates (lat without lon) must still fail with 400.
+	st, _ = invokeLiveHandler(t, app, handler.CreateSos, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/sos",
+		body:       `{"reason":"lost","lat":45.44}`,
+		secret:     testLiveSecret,
+		deviceHash: "dev-noloc-3",
+	})
+	if st != http.StatusBadRequest {
+		t.Fatalf("CreateSos with partial coords status = %d, want 400", st)
+	}
+}
+
+func TestTrailLiveStreamConcurrencyCap(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	pbRouter, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatalf("apis.NewRouter: %v", err)
+	}
+	hub := live.NewTrailLiveHub()
+	hub.SetKeepaliveInterval(10 * time.Second)
+	handler := NewTrailLiveHandler(hub)
+	handler.RateLimiters = live.NewDefaultLiveRateLimiterSet()
+	registerTrailLiveRouterGroups(pbRouter, handler)
+
+	mux, err := pbRouter.BuildMux()
+	if err != nil {
+		t.Fatalf("BuildMux: %v", err)
+	}
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	type openConn struct {
+		resp   *http.Response
+		cancel context.CancelFunc
+	}
+	closeConn := func(c openConn) {
+		if c.cancel != nil {
+			c.cancel()
+		}
+		if c.resp != nil && c.resp.Body != nil {
+			_ = c.resp.Body.Close()
+		}
+	}
+	dialStream := func(token string) (openConn, error) {
+		ctx, cancel := context.WithCancel(context.Background())
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/v1/live/stream?trailId=trail-cap", nil)
+		if err != nil {
+			cancel()
+			return openConn{}, err
+		}
+		if token != "" {
+			req.Header.Set("X-Device-Token", token)
+		}
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			cancel()
+			return openConn{}, err
+		}
+		if resp.StatusCode == http.StatusOK {
+			line, readErr := bufio.NewReader(resp.Body).ReadString('\n')
+			if readErr != nil || !strings.Contains(line, "connected") {
+				cancel()
+				_ = resp.Body.Close()
+				return openConn{}, fmt.Errorf("expected connected SSE frame, got %q (err=%v)", line, readErr)
+			}
+		}
+		return openConn{resp: resp, cancel: cancel}, nil
+	}
+	waitUntil := func(cond func() bool, desc string) {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		for !cond() && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		if !cond() {
+			t.Fatalf("timed out waiting for %s (subs=%d)", desc, hub.SubscriberCount())
+		}
+	}
+
+	// 1. Per-device cap (default 4): 4 concurrent streams succeed, 5th returns 429,
+	// another device is unaffected, and closing one allows a replacement stream.
+	devA := strings.Repeat("a", 64)
+	devB := strings.Repeat("b", 64)
+	hashA, err := live.ComputeDeviceHash(devA, "")
+	if err != nil {
+		t.Fatalf("ComputeDeviceHash: %v", err)
+	}
+
+	var connsA []openConn
+	for i := 0; i < live.DefaultMaxSubscribersPerDevice; i++ {
+		c, err := dialStream(devA)
+		if err != nil {
+			t.Fatalf("devA stream #%d failed: %v", i+1, err)
+		}
+		if c.resp.StatusCode != http.StatusOK {
+			closeConn(c)
+			t.Fatalf("devA stream #%d status = %d, want 200", i+1, c.resp.StatusCode)
+		}
+		connsA = append(connsA, c)
+	}
+	if got := hub.DeviceSubscriberCount(hashA); got != 4 {
+		t.Fatalf("devA active subscriber count = %d, want 4", got)
+	}
+
+	// 5th concurrent stream from devA -> 429 + Retry-After + unified envelope.
+	c5, err := dialStream(devA)
+	if err != nil {
+		t.Fatalf("devA 5th dial error: %v", err)
+	}
+	if c5.resp.StatusCode != http.StatusTooManyRequests {
+		closeConn(c5)
+		t.Fatalf("devA 5th concurrent SSE status = %d, want 429", c5.resp.StatusCode)
+	}
+	if c5.resp.Header.Get("Retry-After") == "" {
+		closeConn(c5)
+		t.Fatal("expected Retry-After header on 429 SSE rejection")
+	}
+	var errBody map[string]any
+	_ = json.NewDecoder(c5.resp.Body).Decode(&errBody)
+	closeConn(c5)
+	if errBody["code"] != "rate_limited" {
+		t.Fatalf("expected rate_limited code on 429 SSE response, got %v", errBody)
+	}
+
+	// Different device devB is NOT blocked by devA's cap.
+	connB, err := dialStream(devB)
+	if err != nil || connB.resp.StatusCode != http.StatusOK {
+		t.Fatalf("devB concurrent SSE status = %v (err=%v), want 200", connB.resp, err)
+	}
+
+	// Close one of devA's streams -> defer unsubscribe releases slot -> another devA stream succeeds!
+	closeConn(connsA[0])
+	connsA = connsA[1:]
+	waitUntil(func() bool { return hub.DeviceSubscriberCount(hashA) == 3 }, "devA subscriber count to drop to 3")
+
+	replacement, err := dialStream(devA)
+	if err != nil {
+		t.Fatalf("devA replacement dial error: %v", err)
+	}
+	if replacement.resp.StatusCode != http.StatusOK {
+		closeConn(replacement)
+		t.Fatalf("devA replacement SSE status = %d, want 200", replacement.resp.StatusCode)
+	}
+	connsA = append(connsA, replacement)
+
+	closeConn(connB)
+	for _, c := range connsA {
+		closeConn(c)
+	}
+	waitUntil(func() bool { return hub.SubscriberCount() == 0 }, "all subscribers released")
+
+	// 2. Concurrent -race burst: 12 simultaneous streams from the same device yield exactly 4 OK and 8 429.
+	devBurst := strings.Repeat("c", 64)
+	const burstCount = 12
+	start := make(chan struct{})
+	release := make(chan struct{})
+	var okCount, tooManyCount atomic.Int32
+	var reported sync.WaitGroup
+	var finished sync.WaitGroup
+	reported.Add(burstCount)
+	finished.Add(burstCount)
+
+	for i := 0; i < burstCount; i++ {
+		go func() {
+			defer finished.Done()
+			<-start
+			c, dialErr := dialStream(devBurst)
+			if dialErr != nil {
+				reported.Done()
+				t.Errorf("burst dial error: %v", dialErr)
+				return
+			}
+			switch c.resp.StatusCode {
+			case http.StatusOK:
+				okCount.Add(1)
+				reported.Done()
+				<-release
+				closeConn(c)
+			case http.StatusTooManyRequests:
+				tooManyCount.Add(1)
+				closeConn(c)
+				reported.Done()
+			default:
+				code := c.resp.StatusCode
+				closeConn(c)
+				reported.Done()
+				t.Errorf("unexpected burst SSE status = %d", code)
+			}
+		}()
+	}
+
+	close(start)
+	reported.Wait()
+	if okCount.Load() != 4 || tooManyCount.Load() != burstCount-4 {
+		close(release)
+		finished.Wait()
+		t.Fatalf("concurrent burst got ok=%d 429=%d, want ok=4 429=%d", okCount.Load(), tooManyCount.Load(), burstCount-4)
+	}
+	close(release)
+	finished.Wait()
+	waitUntil(func() bool { return hub.SubscriberCount() == 0 }, "burst subscribers released")
+
+	// 3. Global cap (configured to 3 for fast testing): blocks 4th distinct/anonymous stream, allows after close.
+	hub.SetConnectionLimits(4, 3)
+	var globalConns []openConn
+	for _, tok := range []string{"", strings.Repeat("d", 64), strings.Repeat("e", 64)} {
+		c, err := dialStream(tok)
+		if err != nil {
+			t.Fatalf("global cap dial (%q) error: %v", tok, err)
+		}
+		if c.resp.StatusCode != http.StatusOK {
+			closeConn(c)
+			t.Fatalf("global cap stream status = %d, want 200", c.resp.StatusCode)
+		}
+		globalConns = append(globalConns, c)
+	}
+	overGlobal, err := dialStream(strings.Repeat("f", 64))
+	if err != nil {
+		t.Fatalf("4th global stream dial error: %v", err)
+	}
+	if overGlobal.resp.StatusCode != http.StatusTooManyRequests {
+		closeConn(overGlobal)
+		t.Fatalf("4th global SSE stream status = %d, want 429", overGlobal.resp.StatusCode)
+	}
+	closeConn(overGlobal)
+
+	closeConn(globalConns[0])
+	globalConns = globalConns[1:]
+	waitUntil(func() bool { return hub.SubscriberCount() == 2 }, "global subscriber count to drop to 2")
+
+	afterFree, err := dialStream(strings.Repeat("f", 64))
+	if err != nil {
+		t.Fatalf("post-free global stream dial error: %v", err)
+	}
+	if afterFree.resp.StatusCode != http.StatusOK {
+		closeConn(afterFree)
+		t.Fatalf("post-free global SSE stream status = %d, want 200", afterFree.resp.StatusCode)
+	}
+	globalConns = append(globalConns, afterFree)
+	for _, c := range globalConns {
+		closeConn(c)
+	}
+	waitUntil(func() bool { return hub.SubscriberCount() == 0 }, "global subscribers released")
 }

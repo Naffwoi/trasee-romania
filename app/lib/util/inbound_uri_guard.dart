@@ -7,9 +7,11 @@ class InboundGroupLinkHandler {
   static void Function(String code)? onGroupCode;
 }
 
-final RegExp _groupCodeRegex = RegExp(r'^[A-HJ-NP-Z2-9]{6}$');
+final RegExp _groupCodeRegex = RegExp(
+  r'^[A-HJ-NP-Z2-9]{6}([A-HJ-NP-Z2-9]{2})?$',
+);
 
-/// Extracts a 6-character trail group invite code from `wanderer://group/CODE`
+/// Extracts a 6- or 8-character trail group invite code from `hiiko://group/CODE`
 /// or `?group=CODE` URLs when present.
 String? extractGroupCodeFromUri(Uri uri) {
   final param = uri.queryParameters['group']?.trim().toUpperCase();
@@ -17,7 +19,7 @@ String? extractGroupCodeFromUri(Uri uri) {
     return param;
   }
   final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-  if (uri.scheme == 'wanderer' &&
+  if (uri.scheme == 'hiiko' &&
       uri.host == 'group' &&
       segments.isNotEmpty) {
     final cand = segments.first.trim().toUpperCase();

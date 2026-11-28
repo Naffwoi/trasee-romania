@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:maplibre/maplibre.dart' as ml;
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/util/map/safe_camera.dart';
 
 /// App-local replacements for maplibre 0.3.5's `MapCompass`/`MapScalebar`.
 ///
@@ -25,8 +27,8 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 /// Rendering and tap behavior deliberately mirror the package versions
 /// (the compass needle painter is ported from maplibre 0.3.5, BSD-licensed).
 
-class WandererMapCompass extends StatefulWidget {
-  const WandererMapCompass({
+class HiikoMapCompass extends StatefulWidget {
+  const HiikoMapCompass({
     super.key,
     this.hideIfRotatedNorth = false,
     this.rotateNorthOnPressed = true,
@@ -48,10 +50,10 @@ class WandererMapCompass extends StatefulWidget {
   final EdgeInsets padding;
 
   @override
-  State<WandererMapCompass> createState() => _WandererMapCompassState();
+  State<HiikoMapCompass> createState() => _HiikoMapCompassState();
 }
 
-class _WandererMapCompassState extends State<WandererMapCompass> {
+class _HiikoMapCompassState extends State<HiikoMapCompass> {
   static const _radius = 22.0;
 
   /// Bearing granularity below which a rotation is imperceptible at compass
@@ -94,12 +96,13 @@ class _WandererMapCompassState extends State<WandererMapCompass> {
                 // screen now keeps the rotation in place. The compass
                 // Container fills the map, so its size is the map's.
                 final size = (context.findRenderObject() as RenderBox?)?.size;
-                controller.animateCamera(
+                controller.safeAnimateCamera(
                   center: size == null
                       ? null
                       : controller.toLngLat(size.center(Offset.zero)),
                   bearing: 0,
                   nativeDuration: const Duration(milliseconds: 200),
+                  tag: 'compass_reset',
                 );
               }
               widget.onPressed?.call();
@@ -171,8 +174,8 @@ class _CompassPainter extends CustomPainter {
 }
 
 /// Metric-only (this app never mounts the imperial variant).
-class WandererMapScalebar extends StatefulWidget {
-  const WandererMapScalebar({
+class HiikoMapScalebar extends StatefulWidget {
+  const HiikoMapScalebar({
     super.key,
     this.alignment = Alignment.bottomLeft,
     this.padding = const EdgeInsets.all(12),
@@ -182,10 +185,10 @@ class WandererMapScalebar extends StatefulWidget {
   final EdgeInsets padding;
 
   @override
-  State<WandererMapScalebar> createState() => _WandererMapScalebarState();
+  State<HiikoMapScalebar> createState() => _HiikoMapScalebarState();
 }
 
-class _WandererMapScalebarState extends State<WandererMapScalebar> {
+class _HiikoMapScalebarState extends State<HiikoMapScalebar> {
   static const _height = 22.0;
 
   /// Camera deltas below which the bar's chosen length/label cannot visibly
@@ -287,7 +290,7 @@ class _ScaleBarPainter extends CustomPainter {
 
     final useKm = meters >= 1000;
     final isDark = theme.brightness == Brightness.dark;
-    final fg = isDark ? Colors.white : const Color(0xFF242734);
+    final fg = isDark ? Colors.white : HiikoTokens.ink;
     _textPainter = TextPainter(
       text: TextSpan(
         style: theme.textTheme.bodySmall?.copyWith(
@@ -314,7 +317,7 @@ class _ScaleBarPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final isDark = theme.brightness == Brightness.dark;
-    final fg = isDark ? Colors.white : const Color(0xFF242734);
+    final fg = isDark ? Colors.white : HiikoTokens.ink;
     final halo = isDark ? const Color(0xCC12141C) : const Color(0xD9FFFFFF);
 
     final boxWidth = math.max(width, _textPainter.width + 8);

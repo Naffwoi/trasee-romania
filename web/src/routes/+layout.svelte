@@ -8,6 +8,7 @@
     import { page } from "$app/state";
     import { PUBLIC_IS_DEMO } from "$app/env/public";
     import Toast from "#lib/components/base/toast.svelte";
+    import Footer from "#lib/components/footer.svelte";
     import NavBar from "#lib/components/nav_bar.svelte";
     import PageLoadingBar from "#lib/components/page_loading_bar.svelte";
     import UploadDialog from "#lib/components/settings/upload_dialog.svelte";
@@ -16,6 +17,7 @@
     import { load_plugin_data_once } from "#lib/stores/plugin_store.ts";
     import { show_toast } from "#lib/stores/toast_store.svelte.ts";
     import { isRouteProtected } from "#lib/util/authorization_util.ts";
+    import { buildLoginRedirectUrl } from "#lib/util/consent_util.ts";
     import { onMount, type Snippet } from "svelte";
     import { slide } from "svelte/transition";
     import { _ } from "svelte-i18n";
@@ -34,7 +36,7 @@
     beforeNavigate((n) => {
         if (!$currentUser && isRouteProtected(n.to?.url)) {
             n.cancel();
-            goto("/login?r=" + n.to?.url?.pathname);
+            goto(buildLoginRedirectUrl(n.to?.url));
         }
     });
 
@@ -186,17 +188,24 @@
 
     let hideDemoHint = $state(false);
     let showWarning = $state(false);
-    const isFullScreenMapRoute = $derived(
-        page.url.pathname === "/map" || page.url.pathname.startsWith("/map/trail/"),
-    );
     const isNavigateRoute = $derived(page.url.pathname.endsWith("/navigate"));
+    const isAuthRoute = $derived(
+        page.url.pathname === "/login" || page.url.pathname === "/register",
+    );
+    const isUndeRoute = $derived(page.url.pathname.startsWith("/unde/"));
+    const isMinimalShellRoute = $derived(
+        isNavigateRoute || isAuthRoute || isUndeRoute,
+    );
+    const isFullScreenMapRoute = $derived(
+        page.url.pathname === "/map" || isNavigateRoute,
+    );
 </script>
 
 <svelte:window onpageshow={handlePageShow} />
 
 {#if PUBLIC_IS_DEMO === "true" && !hideDemoHint}
     <div
-        class="instance-hint flex items-center justify-between bg-amber-200 text-center p-4 text-sm text-black"
+        class="instance-hint flex items-center justify-between bg-mint text-ink dark:bg-secondary-hover dark:text-content border-b border-input-border text-center p-4 text-sm"
         out:slide
     >
         <div></div>
@@ -215,16 +224,16 @@
 
 {#if showWarning}
     <div
-        class="instance-hint flex items-center justify-between bg-red-200 text-center p-4 text-sm text-black"
+        class="instance-hint flex items-center justify-between bg-danger-bg text-danger-text border-b border-sos/20 text-center p-4 text-sm"
         out:slide
     >
         <div></div>
         <p>
-            You are accessing wanderer from <span class="font-mono bg-gray-100"
+            You are accessing hiiko from <span class="font-mono bg-menu-background/80 px-1 rounded"
                 >{location.origin}</span
             >
             but your ORIGIN environment variable is set to
-            <span class="font-mono bg-gray-100">{page.data.origin}</span>. This
+            <span class="font-mono bg-menu-background/80 px-1 rounded">{page.data.origin}</span>. This
             may cause errors.
         </p>
         <button
@@ -239,13 +248,16 @@
 <PageLoadingBar class="text-content"></PageLoadingBar>
 <Toast></Toast>
 <UploadDialog></UploadDialog>
+{#if !isMinimalShellRoute}
+    <NavBar user={data.user}></NavBar>
+{/if}
 {#if isFullScreenMapRoute}
     {@render children?.()}
 {:else}
-    <div class="pb-20">
-        {@render children?.()}
+    <div class={`${isMinimalShellRoute ? "min-h-dvh" : "min-h-[calc(100dvh-76px)]"} flex flex-col overflow-x-clip`}>
+        <div class="flex-1">{@render children?.()}</div>
+        {#if !isMinimalShellRoute}
+            <Footer />
+        {/if}
     </div>
-{/if}
-{#if !isNavigateRoute}
-    <NavBar user={data.user}></NavBar>
 {/if}

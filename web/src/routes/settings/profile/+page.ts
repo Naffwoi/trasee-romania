@@ -3,8 +3,10 @@ import { category_preferences_index } from "#lib/stores/category_preference_stor
 import { type Load } from "@sveltejs/kit";
 
 export const load: Load = async ({ fetch }) => {
-    const categories = await categories_index(fetch);
-    const categoryPreferences = await category_preferences_index(fetch);
+    const [categories, categoryPreferences] = await Promise.all([
+        categories_index(fetch),
+        category_preferences_index(fetch),
+    ]);
 
     return { categories, categoryPreferences };
 };

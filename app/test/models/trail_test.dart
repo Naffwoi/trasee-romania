@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/models/trail.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/models/trail.dart';
 
 Map<String, dynamic> _json({Object? difficulty}) => {
   'id': 'trail-1',

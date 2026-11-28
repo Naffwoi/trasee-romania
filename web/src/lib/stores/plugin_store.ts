@@ -1,6 +1,6 @@
 import type { LocalizedTextMap, PluginProvider } from "#lib/models/plugin_provider.ts";
 import type { PluginSystemPlugin } from "#lib/models/plugin_system.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import { derived, writable, type Readable, type Writable } from "svelte/store";
 import {
     pluginInstances,
@@ -50,14 +50,9 @@ export async function load_plugin_data_once() {
 export async function plugins_index(
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
 ) {
-    const r = await f("/api/v1/plugin-system/plugins", {
+    const r = await ensureOk(await f("/api/v1/plugin-system/plugins", {
         method: "GET",
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     const data: { items: PluginSystemPlugin[] } = await r.json();
     const items = data.items.map(pluginSystemToPluginProvider);

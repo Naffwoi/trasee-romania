@@ -42,13 +42,47 @@ function logGaussian(x: number, sigma: number): number {
 	return -0.5 * (x * x) / (s * s);
 }
 
+const METERS_PER_DEGREE = 111_320;
+const GRID_CELL_METERS = 200;
+const CELL_OFFSET = 0x80000; // 524,288 cells (~104,857 km), exact in IEEE-754 53-bit ints
+const CELL_STRIDE = 0x100000;
+
 /**
- * Online Viterbi HMM map matcher with loop/hairpin protection and off-trail hysteresis.
+ * Shared off-trail / canopy-corridor cross-track threshold (metres) used by
+ * both `RouteMapMatcher` and `GpsPaceCoaster` (`XDUP-21`), matching Dart
+ * `TrackPositionMatcher.matchDetailed`.
+ */
+export function computeOffTrailEntryThreshold(
+	accuracy?: number | null,
+	offTrailFloorM = 35,
+): number {
+	const acc =
+		accuracy !== null && accuracy !== undefined && Number.isFinite(accuracy)
+			? Math.max(0, accuracy)
+			: 15;
+	if (acc > 25) {
+		return Math.max(offTrailFloorM, Math.min(140, 2.2 * acc));
+	}
+	return Math.max(offTrailFloorM, Math.min(75, 1.5 * acc));
+}
+
+/**
+ * Online Viterbi HMM map matcher with loop/hairpin protection, 200m spatial
+ * grid indexing (`XDUP-06`), and off-trail hysteresis.
  */
 export class RouteMapMatcher {
 	private readonly points: NavTrackPoint[];
 	private readonly cumulative: number[];
 	private readonly totalLength: number;
+
+	private readonly originLat: number;
+	private readonly originLon: number;
+	private readonly originCosLat: number;
+	private readonly segCosMidLat: Float64Array;
+	private readonly segAbX: Float64Array;
+	private readonly segAbY: Float64Array;
+	private readonly segLenSq: Float64Array;
+	private readonly spatialBuckets = new Map<number, Int32Array>();
 
 	private readonly offTrailThresholdMeters: number;
 	private readonly offTrailConfirmFixes: number;
@@ -85,6 +119,75 @@ export class RouteMapMatcher {
 		this.offTrailThresholdMeters = options?.offTrailThresholdMeters ?? 35;
 		this.offTrailConfirmFixes = Math.max(1, options?.offTrailConfirmFixes ?? 3);
 		this.rejoinThresholdMeters = options?.rejoinThresholdMeters ?? 22;
+
+		const segCount = Math.max(0, points.length - 1);
+		this.segCosMidLat = new Float64Array(segCount);
+		this.segAbX = new Float64Array(segCount);
+		this.segAbY = new Float64Array(segCount);
+		this.segLenSq = new Float64Array(segCount);
+		if (segCount > 0) {
+			this.originLat = points[0].lat;
+			this.originLon = points[0].lon;
+			this.originCosLat = Math.max(0.1, Math.cos((this.originLat * Math.PI) / 180));
+			this.buildSpatialIndex(segCount);
+		} else {
+			this.originLat = 0;
+			this.originLon = 0;
+			this.originCosLat = 1;
+		}
+	}
+
+	/** Number of populated 200m spatial grid cells (immutable per matcher instance). */
+	get spatialBucketCount(): number {
+		return this.spatialBuckets.size;
+	}
+
+	private static packCell(cx: number, cy: number): number {
+		return (cx + CELL_OFFSET) * CELL_STRIDE + (cy + CELL_OFFSET);
+	}
+
+	private lonToCellX(lon: number): number {
+		return Math.floor(
+			((lon - this.originLon) * METERS_PER_DEGREE * this.originCosLat) / GRID_CELL_METERS,
+		);
+	}
+
+	private latToCellY(lat: number): number {
+		return Math.floor(((lat - this.originLat) * METERS_PER_DEGREE) / GRID_CELL_METERS);
+	}
+
+	private buildSpatialIndex(segCount: number): void {
+		const tempBuckets = new Map<number, number[]>();
+		for (let i = 0; i < segCount; i++) {
+			const a = this.points[i];
+			const b = this.points[i + 1];
+			const cosMid = Math.cos((((a.lat + b.lat) * 0.5) * Math.PI) / 180);
+			const abX = (b.lon - a.lon) * METERS_PER_DEGREE * cosMid;
+			const abY = (b.lat - a.lat) * METERS_PER_DEGREE;
+			this.segCosMidLat[i] = cosMid;
+			this.segAbX[i] = abX;
+			this.segAbY[i] = abY;
+			this.segLenSq[i] = abX * abX + abY * abY;
+
+			const cx0 = this.lonToCellX(Math.min(a.lon, b.lon));
+			const cx1 = this.lonToCellX(Math.max(a.lon, b.lon));
+			const cy0 = this.latToCellY(Math.min(a.lat, b.lat));
+			const cy1 = this.latToCellY(Math.max(a.lat, b.lat));
+			for (let cy = cy0; cy <= cy1; cy++) {
+				for (let cx = cx0; cx <= cx1; cx++) {
+					const key = RouteMapMatcher.packCell(cx, cy);
+					let bucket = tempBuckets.get(key);
+					if (bucket === undefined) {
+						bucket = [];
+						tempBuckets.set(key, bucket);
+					}
+					bucket.push(i);
+				}
+			}
+		}
+		for (const [key, list] of tempBuckets) {
+			this.spatialBuckets.set(key, Int32Array.from(list));
+		}
 	}
 
 	update(fix: NavGpsFix): NavMatchResult {
@@ -128,7 +231,7 @@ export class RouteMapMatcher {
 		this.lastPos = { lat: fix.lat, lon: fix.lon };
 
 		const threshold = this.computeThreshold(fix.accuracy);
-		const immediateOffTrailThreshold = Math.max(90, threshold);
+		const teleportSnapThreshold = Math.max(90, threshold);
 		const globalNearest = this.findGlobalNearest(fix.lat, fix.lon);
 
 		if (this.isOffTrailState) {
@@ -217,7 +320,7 @@ export class RouteMapMatcher {
 
 			if (bestNormalCross > threshold) {
 				if (
-					bestNormalCross > immediateOffTrailThreshold &&
+					bestNormalCross > teleportSnapThreshold &&
 					globalNearest.crossTrackMeters <= this.rejoinThresholdMeters
 				) {
 					// Large single-fix jump along the trail (e.g. simulated teleport on-trail).
@@ -238,25 +341,23 @@ export class RouteMapMatcher {
 				}
 
 				const nextConsecutive = this.consecutiveOffTrailFixesCount + 1;
-				const entersOffTrail =
-					globalNearest.crossTrackMeters > immediateOffTrailThreshold ||
-					(globalNearest.crossTrackMeters > threshold &&
-						nextConsecutive >= this.offTrailConfirmFixes);
 
-				if (entersOffTrail) {
+				if (globalNearest.crossTrackMeters > threshold) {
 					this.consecutiveOffTrailFixesCount = nextConsecutive;
-					this.isOffTrailState = true;
-					if (globalNearest.crossTrackMeters <= FAR_PREVIEW_THRESHOLD_METERS) {
-						this.advanceCommittedAlongForwardCorridor(
-							fix.lat,
-							fix.lon,
-							prevPos,
-							groundDistance,
-						);
+					if (nextConsecutive >= this.offTrailConfirmFixes) {
+						this.isOffTrailState = true;
+						if (globalNearest.crossTrackMeters <= FAR_PREVIEW_THRESHOLD_METERS) {
+							this.advanceCommittedAlongForwardCorridor(
+								fix.lat,
+								fix.lon,
+								prevPos,
+								groundDistance,
+							);
+						}
 					}
 					const held = interpolateTrackAtDistance(this.points, this.committedAtd);
 					return {
-						isOffTrail: true,
+						isOffTrail: this.isOffTrailState,
 						alongTrackMeters: this.committedAtd,
 						crossTrackMeters: globalNearest.crossTrackMeters,
 						matchedLat: held.lat,
@@ -284,18 +385,15 @@ export class RouteMapMatcher {
 			}
 		}
 
-		// Handle very first fix starting far off-trail.
+		// Handle very first fix starting off-trail (requires offTrailConfirmFixes consecutive bad fixes).
 		if (isFirstFix) {
 			const bestCross = this.minCrossTrack(candidates);
-			if (
-				bestCross > immediateOffTrailThreshold ||
-				(bestCross > threshold && this.offTrailConfirmFixes <= 1)
-			) {
+			if (bestCross > threshold) {
 				this.snapToGlobalNearest(globalNearest);
 				this.consecutiveOffTrailFixesCount = 1;
-				this.isOffTrailState = true;
+				this.isOffTrailState = this.offTrailConfirmFixes <= 1;
 				return {
-					isOffTrail: true,
+					isOffTrail: this.isOffTrailState,
 					alongTrackMeters: globalNearest.alongTrackMeters,
 					crossTrackMeters: globalNearest.crossTrackMeters,
 					matchedLat: globalNearest.matchedLat,
@@ -305,8 +403,6 @@ export class RouteMapMatcher {
 					segmentIndex: globalNearest.segmentIndex,
 					consecutiveOffTrailFixes: 1,
 				};
-			} else if (bestCross > threshold) {
-				this.consecutiveOffTrailFixesCount = 1;
 			}
 		}
 
@@ -415,14 +511,7 @@ export class RouteMapMatcher {
 	}
 
 	private computeThreshold(accuracy?: number | null): number {
-		const acc =
-			accuracy !== null && accuracy !== undefined && Number.isFinite(accuracy)
-				? Math.max(0, accuracy)
-				: 15;
-		if (acc > 25) {
-			return Math.max(this.offTrailThresholdMeters, Math.min(140, 2.2 * acc));
-		}
-		return Math.max(this.offTrailThresholdMeters, Math.min(75, 1.5 * acc));
+		return computeOffTrailEntryThreshold(accuracy, this.offTrailThresholdMeters);
 	}
 
 	private advanceCommittedAlongForwardCorridor(
@@ -479,7 +568,6 @@ export class RouteMapMatcher {
 	}
 
 	private updateSinglePointOffTrail(dist: number, threshold: number): void {
-		const immediateThreshold = Math.max(90, threshold);
 		if (this.isOffTrailState) {
 			if (dist <= this.rejoinThresholdMeters) {
 				this.isOffTrailState = false;
@@ -489,10 +577,7 @@ export class RouteMapMatcher {
 			}
 			return;
 		}
-		if (dist > immediateThreshold) {
-			this.consecutiveOffTrailFixesCount += 1;
-			this.isOffTrailState = true;
-		} else if (dist > threshold) {
+		if (dist > threshold) {
 			this.consecutiveOffTrailFixesCount += 1;
 			if (this.consecutiveOffTrailFixesCount >= this.offTrailConfirmFixes) {
 				this.isOffTrailState = true;
@@ -525,45 +610,91 @@ export class RouteMapMatcher {
 	}
 
 	private findGlobalNearest(lat: number, lon: number): GlobalNearestMatch {
-		let bestCross = Infinity;
+		let bestApprox = Infinity;
 		let bestSeg = 0;
 		let bestAtd = 0;
-		let bestLat = this.points[0].lat;
-		let bestLon = this.points[0].lon;
-		let bestEle = this.points[0].ele;
-		let bestGrade = this.points[0].gradePct;
+		let inspectedAny = false;
 
-		for (let i = 0; i < this.points.length - 1; i++) {
+		const evaluateSegment = (i: number): void => {
 			const a = this.points[i];
-			const b = this.points[i + 1];
-			const proj = projectOntoSegment(lat, lon, a.lat, a.lon, b.lat, b.lon);
+			const cosMid = this.segCosMidLat[i];
+			const abX = this.segAbX[i];
+			const abY = this.segAbY[i];
+			const segLenSq = this.segLenSq[i];
+			const apX = (lon - a.lon) * METERS_PER_DEGREE * cosMid;
+			const apY = (lat - a.lat) * METERS_PER_DEGREE;
+			const rawT = segLenSq > 0 ? (apX * abX + apY * abY) / segLenSq : 0;
+			const t = rawT < 0 ? 0 : rawT > 1 ? 1 : rawT;
+			const footX = apX - t * abX;
+			const footY = apY - t * abY;
+			const approxDist = Math.hypot(footX, footY);
 			const segLen = this.cumulative[i + 1] - this.cumulative[i];
-			const atd = this.cumulative[i] + proj.t * segLen;
+			const atd = this.cumulative[i] + t * segLen;
 
-			const isStrictlyBetter = proj.crossTrackMeters < bestCross - 1e-3;
+			const isStrictlyBetter = approxDist < bestApprox - 1e-3;
 			const isTieCloserToCommitted =
-				Math.abs(proj.crossTrackMeters - bestCross) <= 1e-3 &&
+				Math.abs(approxDist - bestApprox) <= 1e-3 &&
 				Math.abs(atd - this.committedAtd) < Math.abs(bestAtd - this.committedAtd);
 
 			if (isStrictlyBetter || isTieCloserToCommitted) {
-				bestCross = proj.crossTrackMeters;
+				bestApprox = approxDist;
 				bestSeg = i;
 				bestAtd = atd;
-				bestLat = proj.projectedLat;
-				bestLon = proj.projectedLon;
-				bestEle = a.ele + proj.t * (b.ele - a.ele);
-				bestGrade = a.gradePct + proj.t * (b.gradePct - a.gradePct);
+			}
+		};
+
+		const qx = this.lonToCellX(lon);
+		const qy = this.latToCellY(lat);
+
+		// Fast path 1: 3x3 cells (600m x 600m) covers on-trail & near-off-trail fixes.
+		for (let dy = -1; dy <= 1; dy++) {
+			for (let dx = -1; dx <= 1; dx++) {
+				const bucket = this.spatialBuckets.get(RouteMapMatcher.packCell(qx + dx, qy + dy));
+				if (bucket === undefined) continue;
+				inspectedAny = true;
+				for (let k = 0; k < bucket.length; k++) {
+					evaluateSegment(bucket[k]);
+				}
 			}
 		}
 
+		// Expand to 16-cell radius (3.2 km) if 3x3 had no segments or best match
+		// could sit beyond the 1-cell margin.
+		if (!inspectedAny || bestApprox > GRID_CELL_METERS) {
+			for (let dy = -16; dy <= 16; dy++) {
+				for (let dx = -16; dx <= 16; dx++) {
+					if (dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) continue;
+					const bucket = this.spatialBuckets.get(
+						RouteMapMatcher.packCell(qx + dx, qy + dy),
+					);
+					if (bucket === undefined) continue;
+					inspectedAny = true;
+					for (let k = 0; k < bucket.length; k++) {
+						evaluateSegment(bucket[k]);
+					}
+				}
+			}
+		}
+
+		// Calm Preview Mode (> 3.2 km from track): linear scan fallback over precomputed segments.
+		if (!inspectedAny) {
+			for (let i = 0; i < this.points.length - 1; i++) {
+				evaluateSegment(i);
+			}
+		}
+
+		const a = this.points[bestSeg];
+		const b = this.points[bestSeg + 1];
+		const proj = projectOntoSegment(lat, lon, a.lat, a.lon, b.lat, b.lon);
+		const segLen = this.cumulative[bestSeg + 1] - this.cumulative[bestSeg];
 		return {
 			segmentIndex: bestSeg,
-			alongTrackMeters: bestAtd,
-			crossTrackMeters: bestCross,
-			matchedLat: bestLat,
-			matchedLon: bestLon,
-			matchedEle: bestEle,
-			currentGradePct: bestGrade,
+			alongTrackMeters: this.cumulative[bestSeg] + proj.t * segLen,
+			crossTrackMeters: proj.crossTrackMeters,
+			matchedLat: proj.projectedLat,
+			matchedLon: proj.projectedLon,
+			matchedEle: a.ele + proj.t * (b.ele - a.ele),
+			currentGradePct: a.gradePct + proj.t * (b.gradePct - a.gradePct),
 		};
 	}
 

@@ -1,9 +1,9 @@
 import 'package:objectbox/objectbox.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/search_history_item.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/store/current_account.dart';
-import 'package:wanderer/store/search_history_store.dart';
+import 'package:hiiko/models/search_history_item.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/store/current_account.dart';
+import 'package:hiiko/store/search_history_store.dart';
 
 part 'search_history_provider.g.dart';
 

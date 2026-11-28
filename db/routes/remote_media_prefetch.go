@@ -120,11 +120,6 @@ func collectRemoteTrailMedia(app core.App, trail *core.Record, origin, remoteID 
 	return c
 }
 
-func prepareRemoteTrailMedia(app core.App, ctx context.Context, trail *core.Record, origin, remoteID string, data map[string]any, canonical map[string]canonicalRemoteSummitLog) (context.Context, func(), error) {
-	c := collectRemoteTrailMedia(app, trail, origin, remoteID, data)
-	return prepareCollectedRemoteTrailMedia(app, ctx, c, canonical)
-}
-
 func prepareCollectedRemoteTrailMedia(app core.App, ctx context.Context, c remoteMediaCollector, canonical map[string]canonicalRemoteSummitLog) (context.Context, func(), error) {
 	// Stable order also makes a capped set predictable between syncs.
 	keys := make([]string, 0, len(canonical))
@@ -139,12 +134,6 @@ func prepareCollectedRemoteTrailMedia(app core.App, ctx context.Context, c remot
 		}
 		c.record(app, "summit_log", entry.remoteID, entry.origin, iri, entry.data)
 	}
-	return prepareRemoteMedia(ctx, c.requests)
-}
-
-func prepareRemoteListMedia(app core.App, ctx context.Context, list *core.Record, origin, remoteID string, data map[string]any) (context.Context, func(), error) {
-	c := remoteMediaCollector{seen: map[string]bool{}}
-	c.record(app, "list", remoteID, origin, list.GetString("iri"), data)
 	return prepareRemoteMedia(ctx, c.requests)
 }
 

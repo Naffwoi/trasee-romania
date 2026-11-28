@@ -68,18 +68,18 @@ describe("puck-visuals", () => {
         const acc = new AccuracyLayer();
         acc.attach(fakeMap);
         acc.update(25.4, 45.4, 30);
-        expect(layers.has("wanderer-user-accuracy-fill")).toBe(true);
-        expect(layers.has("wanderer-user-accuracy-outline")).toBe(true);
+        expect(layers.has("hiiko-user-accuracy-fill")).toBe(true);
+        expect(layers.has("hiiko-user-accuracy-outline")).toBe(true);
 
         // Simulate style switch wiping sources and layers
         sources.clear();
         layers.clear();
         events["style.load"]?.();
-        expect(layers.has("wanderer-user-accuracy-fill")).toBe(true);
-        expect(layers.has("wanderer-user-accuracy-outline")).toBe(true);
+        expect(layers.has("hiiko-user-accuracy-fill")).toBe(true);
+        expect(layers.has("hiiko-user-accuracy-outline")).toBe(true);
 
         acc.clear();
-        expect(sources.get("wanderer-user-accuracy-source").setData).toHaveBeenLastCalledWith({
+        expect(sources.get("hiiko-user-accuracy-source").setData).toHaveBeenLastCalledWith({
             type: "FeatureCollection",
             features: [],
         });

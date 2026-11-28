@@ -1,5 +1,5 @@
 import 'package:intl/intl.dart';
-import 'package:wanderer/models/trail_summary.dart';
+import 'package:hiiko/models/trail_summary.dart';
 
 /// Memoized [DateFormat]s keyed by locale. Constructing a `DateFormat`
 /// resolves the locale's full pattern data — doing that inside every list
@@ -39,55 +39,157 @@ double? trailDisplayDuration(TrailSummary trail) {
   return trail.duration;
 }
 
-String formatDistance(double? meters, {String unit = 'metric'}) {
-  if (meters == null) {
-    return "-";
-  }
-
-  if (unit == "metric") {
-    if (meters >= 1000) {
-      return "${(meters / 1000).toStringAsFixed(2)} km";
-    } else {
-      return meters % 1 == 0 ? "${meters.toInt()} m" : "${meters.round()} m";
-    }
-  } else {
-    const double milesConversion = 0.000621371;
-    final miles = meters * milesConversion;
-    final roundedMiles = miles.toStringAsFixed(2);
-
-    return "$roundedMiles mi";
-  }
+/// Groups integer digits using a plain space every three digits (`1 420`).
+String formatGroupedInt(int value) {
+  final neg = value < 0;
+  final digits = value.abs().toString();
+  final grouped = digits.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ' ',
+  );
+  return neg ? '-$grouped' : grouped;
 }
+
+String _resolveLocaleTag(String? locale) {
+  final raw = (locale ?? 'ro').trim().toLowerCase();
+  if (raw.isEmpty) return 'ro';
+  return raw;
+}
+
+bool _usesCommaDecimal(String localeTag) {
+  return !localeTag.startsWith('en');
+}
+
+/// Formats a signed or unsigned decimal number with up to [maxDecimals]
+/// digits, trimming trailing zeros unless [fixedDecimals] is true.
+String formatDecimal(
+  num value, {
+  int maxDecimals = 1,
+  bool fixedDecimals = false,
+  String? locale,
+}) {
+  if (!value.isFinite) return '-';
+  final localeTag = _resolveLocaleTag(locale);
+  final useComma = _usesCommaDecimal(localeTag);
+  final factor = _pow10(maxDecimals);
+  final scaled = (value * factor).round();
+  final neg = scaled < 0;
+  final absScaled = scaled.abs();
+  final whole = absScaled ~/ factor;
+  var frac = absScaled % factor;
+
+  final wholeStr = formatGroupedInt(whole);
+  final sign = neg && (whole > 0 || frac > 0) ? '-' : '';
+  if (maxDecimals <= 0 || (!fixedDecimals && frac == 0)) {
+    return '$sign$wholeStr';
+  }
+  var fracStr = frac.toString().padLeft(maxDecimals, '0');
+  if (!fixedDecimals) {
+    fracStr = fracStr.replaceFirst(RegExp(r'0+$'), '');
+  }
+  final sep = useComma ? ',' : '.';
+  return '$sign$wholeStr$sep$fracStr';
+}
+
+int _pow10(int exp) {
+  var result = 1;
+  for (var i = 0; i < exp; i++) {
+    result *= 10;
+  }
+  return result;
+}
+
+String formatDistance(
+  double? meters, {
+  String unit = 'metric',
+  int? fractionDigits,
+  String? locale,
+  bool asciiDot = false,
+}) {
+  if (meters == null || !meters.isFinite) {
+    return '-';
+  }
+
+  final localeTag = _resolveLocaleTag(locale);
+  if (unit == 'metric') {
+    if (meters >= 1000) {
+      final km = meters / 1000;
+      if (fractionDigits != null) {
+        if (asciiDot) {
+          return '${km.toStringAsFixed(fractionDigits)} km';
+        }
+        return '${formatDecimal(km, maxDecimals: fractionDigits, fixedDecimals: true, locale: localeTag)} km';
+      }
+      if (km >= 100) {
+        return '${formatGroupedInt(km.round())} km';
+      }
+      return '${formatDecimal(km, maxDecimals: 1, locale: localeTag)} km';
+    }
+    return '${formatGroupedInt(meters.round())} m';
+  }
+
+  const double milesConversion = 0.000621371;
+  final miles = meters * milesConversion;
+  final digits = fractionDigits ?? 1;
+  final formatted = formatDecimal(
+    miles,
+    maxDecimals: digits,
+    fixedDecimals: fractionDigits != null,
+    locale: locale ?? 'en',
+  );
+  return '$formatted mi';
+}
+
+/// Formats geographic coordinates as invariant dot-decimal degrees with
+/// [decimals] fixed fractional digits (e.g. `45.41800, 25.53100`), matching
+/// international GPS/Salvamont conventions regardless of UI locale.
+String formatCoordinates(
+  double lat,
+  double lon, {
+  int decimals = 5,
+  String separator = ', ',
+}) {
+  if (!lat.isFinite || !lon.isFinite) return '-';
+  return '${lat.toStringAsFixed(decimals)}$separator${lon.toStringAsFixed(decimals)}';
+}
+
+String formatDistanceKm(
+  double? meters, {
+  String locale = 'ro',
+  String unit = 'metric',
+}) => formatDistance(meters, unit: unit, locale: locale);
 
 String formatElevation(double? meters, {String unit = 'metric'}) {
-  if (meters == null) {
-    return "-";
+  if (meters == null || !meters.isFinite) {
+    return '-';
   }
 
-  if (unit == "metric") {
-    return "${meters.round()} m";
-  } else {
-    final feet = meters * 3.28084;
-    return "${feet.round()} ft";
+  if (unit == 'metric') {
+    return '${formatGroupedInt(meters.round())} m';
   }
+  final feet = meters * 3.28084;
+  return '${formatGroupedInt(feet.round())} ft';
 }
 
-/// Formats a speed value (km/h) for display.
-///
-/// Returns "-" when [kmh] is null, NaN, or negative (Pitfall 3: guard invalid
-/// GPS-derived speed). Metric → one-decimal "km/h"; imperial → converted to
-/// mph (× 0.621371), one decimal, "mph" suffix.
-String formatSpeed(double? kmh, {String unit = 'metric'}) {
-  if (kmh == null || kmh.isNaN || kmh < 0) {
-    return "-";
-  }
+/// Formats a trail or activity duration from [seconds] as `"2 h 38"`, `"4 h"`,
+/// or `"45 min"`.
+String formatDurationSeconds(num? seconds) {
+  if (seconds == null || !seconds.isFinite) return '-';
+  if (seconds <= 0) return '0 min';
+  final totalMin = (seconds / 60).round();
+  final clampedMin = totalMin < 1 ? 1 : totalMin;
+  final h = clampedMin ~/ 60;
+  final m = clampedMin % 60;
+  if (h > 0 && m > 0) return '$h h ${m.toString().padLeft(2, '0')}';
+  if (h > 0) return '$h h';
+  return '$m min';
+}
 
-  if (unit == "metric") {
-    return "${kmh.toStringAsFixed(1)} km/h";
-  } else {
-    const double mphConversion = 0.621371;
-    return "${(kmh * mphConversion).toStringAsFixed(1)} mph";
-  }
+/// Formats a [Duration] using [formatDurationSeconds] (`"2 h 38"`, `"4 h"`,
+/// `"45 min"`).
+String formatDuration(Duration? d) {
+  if (d == null) return '-';
+  return formatDurationSeconds(d.inSeconds);
 }
 
 /// Formats an elapsed [Duration] as a stopwatch string.
@@ -101,6 +203,34 @@ String formatElapsed(Duration d) {
   final mm = m.toString().padLeft(2, '0');
   final ss = s.toString().padLeft(2, '0');
   return h > 0 ? "$h:$mm:$ss" : "$mm:$ss";
+}
+
+/// Formats an elapsed [Duration] for active navigation (`0:00` under 1 hour,
+/// `H:MM:SS` once hours >= 1). Clamps negative durations to `0:00`.
+String formatNavElapsed(Duration d) {
+  final clamped = d.isNegative ? Duration.zero : d;
+  final h = clamped.inHours;
+  final m = clamped.inMinutes.remainder(60);
+  final s = clamped.inSeconds.remainder(60);
+  final ss = s.toString().padLeft(2, '0');
+  if (h > 0) {
+    final mm = m.toString().padLeft(2, '0');
+    return '$h:$mm:$ss';
+  }
+  return '$m:$ss';
+}
+
+/// Formats [dt] as a zero-padded 24-hour clock string (`"HH:MM"`).
+String formatClock(DateTime dt) =>
+    '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+
+/// Formats [dt] as `"HH:MM"` rounded to the nearest minute so pills and cards
+/// agree.
+String formatClockRounded(DateTime dt) {
+  final rounded = dt.second >= 30
+      ? dt.add(Duration(seconds: 60 - dt.second))
+      : dt;
+  return formatClock(rounded);
 }
 
 const int _kb = 1024;

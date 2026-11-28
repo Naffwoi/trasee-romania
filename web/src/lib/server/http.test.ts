@@ -6,7 +6,7 @@ import { forwardableHeaders } from "./http";
 // Headers of an inbox POST behind nginx with `proxy_set_header Connection "upgrade"`.
 function inboxHeaders() {
     return new Headers({
-        host: "wanderer.example",
+        host: "hiiko.example",
         date: "Wed, 30 Sep 2026 05:00:00 GMT",
         digest: "SHA-256=abc",
         "content-type": "application/activity+json",
@@ -23,6 +23,21 @@ describe("forwardableHeaders", () => {
         const forwarded = forwardableHeaders(inboxHeaders());
 
         expect(Object.keys(forwarded).sort()).toEqual(["content-type", "date", "digest", "host", "signature"]);
+        expect(forwarded.signature).toContain("keyId=");
+    });
+
+    it("never forwards client-supplied address headers", () => {
+        const headers = inboxHeaders();
+        headers.set("x-real-ip", "198.51.100.1");
+        headers.set("x-forwarded-for", "198.51.100.2");
+        headers.set("cf-connecting-ip", "198.51.100.3");
+        headers.set("forwarded", "for=198.51.100.4");
+
+        const forwarded = forwardableHeaders(headers);
+
+        for (const name of ["x-real-ip", "x-forwarded-for", "cf-connecting-ip", "forwarded"]) {
+            expect(forwarded).not.toHaveProperty(name);
+        }
         expect(forwarded.signature).toContain("keyId=");
     });
 

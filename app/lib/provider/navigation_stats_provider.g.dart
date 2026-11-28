@@ -90,7 +90,7 @@ final class NavigationStatsNotifierProvider
 }
 
 String _$navigationStatsNotifierHash() =>
-    r'0ddb5e0ac32079ad8f545be632c4e3df63ad1a8f';
+    r'9f34309ea8aa49a24fbbd890cbb7b020a7ad9705';
 
 /// Riverpod notifier that computes live navigation statistics for a single
 /// [NavigateResponse] session.

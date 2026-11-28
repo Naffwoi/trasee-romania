@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/components/route_planner/elevation_tab.dart';
-import 'package:wanderer/components/route_planner/route_anchor_list_tab.dart';
-import 'package:wanderer/components/route_planner/settings_tab.dart';
+import 'package:hiiko/components/route_planner/elevation_tab.dart';
+import 'package:hiiko/components/route_planner/route_anchor_list_tab.dart';
+import 'package:hiiko/components/route_planner/settings_tab.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
 
 /// The route planner's docked, tabbed [DraggableScrollableSheet], hosting
 /// the Route Anchors, Elevation, and Settings tabs.
@@ -58,6 +59,7 @@ class _RouteAnchorSheetState extends ConsumerState<RouteAnchorSheet>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
 
     final sheetMinSize = 164 / MediaQuery.of(context).size.height;
     final sheetMaxSize = 0.6;
@@ -137,18 +139,21 @@ class _RouteAnchorSheetState extends ConsumerState<RouteAnchorSheet>
                       unselectedLabelColor: Theme.of(
                         context,
                       ).colorScheme.onSurface.withValues(alpha: 0.3),
-                      tabs: const [
+                      tabs: [
                         Tab(
-                          icon: FaIcon(FontAwesomeIcons.listOl, size: 16),
-                          text: 'Route Anchors',
+                          icon: const FaIcon(FontAwesomeIcons.listOl, size: 16),
+                          text: l10n.plannerTabAnchors,
                         ),
                         Tab(
-                          icon: FaIcon(FontAwesomeIcons.mountain, size: 16),
-                          text: 'Elevation',
+                          icon: const FaIcon(
+                            FontAwesomeIcons.mountain,
+                            size: 16,
+                          ),
+                          text: l10n.plannerTabElevation,
                         ),
                         Tab(
-                          icon: FaIcon(FontAwesomeIcons.gear, size: 16),
-                          text: 'Settings',
+                          icon: const FaIcon(FontAwesomeIcons.gear, size: 16),
+                          text: l10n.plannerTabSettings,
                         ),
                       ],
                     ),

@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 
 	pub "github.com/go-ap/activitypub"
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+	"pocketbase/util"
 )
 
 var (
@@ -33,7 +33,7 @@ type peerActor struct {
 // differs from the current ORIGIN. Returns (nil, nil) when the local instance
 // actor has not been seeded.
 func acceptedPeerActors(app core.App) ([]peerActor, error) {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return nil, fmt.Errorf("ORIGIN not set")
 	}

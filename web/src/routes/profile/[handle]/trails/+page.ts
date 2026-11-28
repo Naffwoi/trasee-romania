@@ -38,9 +38,11 @@ export const load: Load = async ({ params, fetch, parent }) => {
         sortOrder: "+",
     };
     try {
-        await categories_index(fetch)
-        await subcategories_index(fetch)
-        await subcategory_preferences_index(fetch)
+        await Promise.all([
+            categories_index(fetch),
+            subcategories_index(fetch),
+            subcategory_preferences_index(fetch),
+        ]);
         const trails = await profile_trails_index(params.handle, filter, 1, 12, fetch)
         return { trails, filter }
     } catch (e) {

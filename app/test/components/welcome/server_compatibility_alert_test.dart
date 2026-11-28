@@ -2,31 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/welcome/server_compatibility_alert.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/server_instance.dart';
-import 'package:wanderer/provider/welcome/server_compatibility_provider.dart';
-import 'package:wanderer/provider/welcome/server_selection_provider.dart';
-import 'package:wanderer/util/server_compatibility.dart';
+import 'package:hiiko/components/welcome/server_compatibility_alert.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/welcome/server_compatibility_provider.dart';
+import 'package:hiiko/util/server_compatibility.dart';
 
-const _url = 'https://old.example';
-
-/// Serves a selection without fetching wanderer.to/server/servers.json.
-class _StubServerSelection extends ServerSelectionNotifier {
-  @override
-  Future<ServerState> build() async =>
-      ServerState(const [], const ServerInstance(url: _url));
-}
-
-/// Shows the alert next to a probe of [selectedServerIncompatibleProvider],
-/// the flag the welcome, login and register screens block their buttons on.
+/// Shows the alert next to a probe of [selectedServerIncompatibleProvider].
 Widget _harness(ServerCompatibility compatibility) {
   return ProviderScope(
     overrides: [
-      serverSelectionProvider.overrideWith(_StubServerSelection.new),
-      serverCompatibilityProvider(
-        _url,
-      ).overrideWith((ref) async => compatibility),
+      serverCompatibilityProvider.overrideWith((ref) async => compatibility),
     ],
     child: MaterialApp(
       localizationsDelegates: const [
@@ -62,7 +47,7 @@ void main() {
 
     expect(find.text('Server not supported'), findsOneWidget);
     expect(find.text('Server version: 0.20.0'), findsOneWidget);
-    expect(find.text('How to update the server'), findsOneWidget);
+    expect(find.text('How to update the server'), findsNothing);
     expect(find.text('blocked: true'), findsOneWidget);
   });
 

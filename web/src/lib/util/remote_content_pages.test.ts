@@ -38,6 +38,6 @@ describe("remote content pages", () => {
         const { body } = render(ErrorPage);
         expect(body).toContain("This content is too large to load here.");
         expect(body).toContain('href="https://remote.example/lists/@alice/list00000000001"');
-        expect(body).toContain("View on the original instance");
+        expect(body).toContain("Vezi pe instanța originală");
     });
 });

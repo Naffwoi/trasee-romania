@@ -142,7 +142,7 @@ class SalvamontDataset {
           json['nationalDispatchPhone'] as String? ?? '+40725826668',
       nationalDispatchLabel:
           json['nationalDispatchLabel'] as String? ??
-          '0-SALVAMONT (0725 826 668)',
+          'Salvamont 0725 826 668',
       services: services,
       points: [
         for (final p in rawPoints)

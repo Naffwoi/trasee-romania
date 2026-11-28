@@ -4,18 +4,18 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	pub "github.com/go-ap/activitypub"
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/security"
+	"pocketbase/util"
 )
 
 // create outgoing follow activity
 func CreateUnfollowActivity(app core.App, follow *core.Record) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -71,7 +71,7 @@ func CreateUnfollowActivity(app core.App, follow *core.Record) error {
 
 // create outgoing unlike activity
 func CreateUnlikeActivity(app core.App, like *core.Record) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}

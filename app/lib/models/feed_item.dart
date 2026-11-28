@@ -1,6 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:wanderer/models/list.dart';
-import 'package:wanderer/models/trail.dart';
+import 'package:hiiko/models/list.dart';
+import 'package:hiiko/models/trail.dart';
 
 part 'feed_item.freezed.dart';
 
@@ -22,7 +22,7 @@ sealed class FeedItem with _$FeedItem {
     required String actor,
     required String type,
     required String created,
-    required WandererList list,
+    required HiikoList list,
   }) = FeedItemList;
 
   // Hand-written dispatch factory.
@@ -73,7 +73,7 @@ sealed class FeedItem with _$FeedItem {
         actor: json['actor'] as String,
         type: type!, // type is narrowed to non-null by the switch arm
         created: json['created'] as String,
-        list: WandererList.fromJson(item),
+        list: HiikoList.fromJson(item),
       ),
       _ => throw UnsupportedError('Unsupported feed item type: $type'),
     };

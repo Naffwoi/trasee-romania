@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"database/sql"
 	"errors"
 	"html"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 	"github.com/pocketbase/pocketbase/tools/types"
 
+	"pocketbase/internal/apierr"
 	"pocketbase/services/env"
 	"pocketbase/services/live"
 	"pocketbase/util"
@@ -25,7 +27,6 @@ import (
 const (
 	presenceWindow     = 30 * time.Minute
 	reportDedupMeters  = 40.0
-	sosDefaultTTL      = 6 * time.Hour
 	unsetAlongTrackVal = -1.0
 )
 
@@ -41,6 +42,7 @@ var reportCategories = map[string]reportCategoryMeta{
 	"deer":                {Kind: "wildlife_good", IsPermanent: false, TTL: 3 * time.Hour},
 	"shepherd_dogs":       {Kind: "hazard", IsPermanent: false, TTL: 24 * time.Hour},
 	"ice_mud":             {Kind: "hazard", IsPermanent: false, TTL: 48 * time.Hour},
+	"snow":                {Kind: "hazard", IsPermanent: false, TTL: 72 * time.Hour},
 	"fallen_tree_terrain": {Kind: "hazard", IsPermanent: false, TTL: 14 * 24 * time.Hour},
 	// Permanent landmarks (isPermanent: true, expiresAt: null)
 	"spring":    {Kind: "landmark_permanent", IsPermanent: true, TTL: 0},
@@ -113,7 +115,10 @@ type SosAlertDto struct {
 	IsMine           bool     `json:"isMine"`
 	AmResponding     bool     `json:"amResponding"`
 	CreatedAt        string   `json:"createdAt"`
-	ExpiresAt        *string  `json:"expiresAt"`
+	// ExpiresAt is legacy: SOS alerts never expire, so it is null for new alerts.
+	ExpiresAt *string `json:"expiresAt"`
+	// LastSeenAt (RFC3339) is the last live proof of the owner (position or claim).
+	LastSeenAt string `json:"lastSeenAt"`
 }
 
 // PushTargetDto represents a nearby Web Push subscription returned to the
@@ -138,6 +143,10 @@ type TrailLiveHandler struct {
 	StreetService *env.StreetPreviewService
 	Ancpi         *AncpiProxyHandler
 	vapidOnce     sync.Once
+
+	// sosPreTxHook is a test-only seam invoked after SOS handlers read the alert
+	// and before their write transaction, to simulate a concurrent commit.
+	sosPreTxHook func(app core.App)
 }
 
 // NewTrailLiveHandler creates a handler backed by hub (or live.DefaultHub() if nil).
@@ -203,6 +212,7 @@ func (h *TrailLiveHandler) readyStore(app core.App) *live.LiveMemoryStore {
 // RegisterTrailLiveRoutes wires both internal `/live/*` and direct public `/api/v1/live/*` routes on se.Router.
 func RegisterTrailLiveRoutes(se *core.ServeEvent, hub *live.TrailLiveHub) {
 	handler := NewTrailLiveHandler(hub)
+	handler.registerSosAdminSyncHook(se.App)
 	registerTrailLiveRouterGroups(se.Router, handler)
 }
 
@@ -397,7 +407,19 @@ func toSosAlertDto(rec *core.Record, callerDeviceHash string, respondingDevices 
 		AmResponding:     amResponding,
 		CreatedAt:        createdStr,
 		ExpiresAt:        expiresAt,
+		LastSeenAt:       sosRecordLastSeen(rec).Format(time.RFC3339),
 	}
+}
+
+// sosRecordLastSeen returns last_seen_at, falling back to updated then created for
+// rows written before the field existed.
+func sosRecordLastSeen(rec *core.Record) time.Time {
+	for _, f := range []string{"last_seen_at", "updated", "created"} {
+		if dt := rec.GetDateTime(f); !dt.IsZero() {
+			return dt.Time().UTC()
+		}
+	}
+	return time.Now().UTC()
 }
 
 func queryLiveSnapshotFromStore(
@@ -409,8 +431,8 @@ func queryLiveSnapshotFromStore(
 	callerDeviceHash string,
 	now time.Time,
 ) (int, []TrailReportDto, []SosAlertDto) {
-	corridor := resolveTrailCorridorCached(app, store, trailID, refLat, refLon, hasRefCoords)
-	activeHikers := store.CountActiveNearbyUsers(corridor, callerDeviceHash, now)
+	corridor, corridorCells := resolveTrailCorridorAndCellsCached(app, store, trailID, refLat, refLon, hasRefCoords, now)
+	activeHikers := store.CountActiveNearbyUsersWithCells(corridor, corridorCells, callerDeviceHash, now)
 
 	cachedReps := store.QueryVisibleReports(trailID, refLat, refLon, hasRefCoords, now)
 	reports := make([]TrailReportDto, len(cachedReps))
@@ -456,6 +478,7 @@ type heartbeatRequest struct {
 	InNavigation *bool    `json:"inNavigation"`
 	Stationary   *bool    `json:"stationary"`
 	StateHash    string   `json:"stateHash"`
+	Presence     *bool    `json:"presence"`
 }
 
 // Heartbeat handles POST /live/heartbeat entirely in RAM (0 SQLite reads/writes on hot path).
@@ -492,18 +515,25 @@ func (h *TrailLiveHandler) Heartbeat(e *core.RequestEvent) error {
 		stationary = *req.Stationary
 	}
 
-	store.UpsertPresence(live.PresenceEntry{
-		DeviceHash:   deviceHash,
-		TrailID:      trailID,
-		Lat:          *req.Lat,
-		Lon:          *req.Lon,
-		Ele:          ele,
-		InNavigation: inNav,
-		Stationary:   stationary,
-		LastSeen:     now,
-	})
-	store.TouchPushLocation(deviceHash, *req.Lat, *req.Lon, trailID)
-	h.liveHub().UpdateSubscriberLocation(deviceHash, *req.Lat, *req.Lon, trailID)
+	recordPresence := req.Presence == nil || *req.Presence
+	if recordPresence {
+		store.UpsertPresence(live.PresenceEntry{
+			DeviceHash:   deviceHash,
+			TrailID:      trailID,
+			Lat:          *req.Lat,
+			Lon:          *req.Lon,
+			Ele:          ele,
+			InNavigation: inNav,
+			Stationary:   stationary,
+			LastSeen:     now,
+		})
+		store.TouchPushLocation(deviceHash, *req.Lat, *req.Lon, trailID)
+		h.liveHub().UpdateSubscriberLocation(deviceHash, *req.Lat, *req.Lon, trailID)
+	} else {
+		// presence:false means "do not count me": drop any exact presence this
+		// device recorded earlier (same as the DELETE /live/heartbeat path).
+		store.DeletePresence(deviceHash)
+	}
 
 	activeHikers, reports, sosAlerts := queryLiveSnapshotFromStore(e.App, store, trailID, *req.Lat, *req.Lon, true, deviceHash, now)
 	stateHash := computeLiveStateHash(reports, sosAlerts)
@@ -578,13 +608,38 @@ func (h *TrailLiveHandler) TrailSummary(e *core.RequestEvent) error {
 	}
 
 	envHazards := QueryActiveEnvHazards(e.App, trailID, refLat, refLon, hasRefCoords, 5000.0, now)
-	return e.JSON(http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"trailId":         trailID,
 		"activeHikers30m": activeHikers,
 		"stateHash":       stateHash,
 		"reports":         reports,
 		"sosAlerts":       sosAlerts,
 		"envHazards":      envHazards,
+	}
+	if hourlyCrowd := store.HourlyCrowdAverage(trailID, now); live.HasHourlyCrowdSignal(hourlyCrowd) {
+		resp["hourlyCrowd"] = hourlyCrowd
+	}
+	return e.JSON(http.StatusOK, resp)
+}
+
+// TrailCrowdHourly handles GET /live/trail/{id}/crowd and GET /api/v1/live/trail/{id}/crowd.
+// Returns anonymized 14-day rolling hourly crowd averages with a strict privacy floor (< 3 -> 0).
+func (h *TrailLiveHandler) TrailCrowdHourly(e *core.RequestEvent) error {
+	if err := verifyLiveInternalSecret(e); err != nil {
+		return err
+	}
+	trailID := strings.TrimSpace(e.Request.PathValue("id"))
+	if trailID == "" {
+		return e.BadRequestError("Missing trail id", nil)
+	}
+	now := h.nowUTC()
+	store := h.readyStore(e.App)
+	hours := store.HourlyCrowdAverage(trailID, now)
+	return e.JSON(http.StatusOK, map[string]any{
+		"trailId":         trailID,
+		"windowDays":      live.HourlyCrowdWindowDays,
+		"minDevicesFloor": live.HourlyCrowdMinDevices,
+		"hours":           hours,
 	})
 }
 
@@ -946,20 +1001,80 @@ func (h *TrailLiveHandler) applyReportVote(app core.App, reportRec *core.Record,
 	return dto, nil
 }
 
+type sosLocationPayload struct {
+	Lat    *float64 `json:"lat"`
+	Lon    *float64 `json:"lon"`
+	Ele    *float64 `json:"ele"`
+	AgeSec *int64   `json:"ageSec"`
+}
+
 type createSosRequest struct {
-	ClientSosID    string   `json:"clientSosId"`
-	SosClaimSecret string   `json:"sosClaimSecret"`
-	TrailID        string   `json:"trailId"`
-	Reason         string   `json:"reason"`
-	Message        string   `json:"message"`
-	RequesterName  string   `json:"requesterName"`
-	Lat            *float64 `json:"lat"`
-	Lon            *float64 `json:"lon"`
-	Ele            *float64 `json:"ele"`
+	ClientSosID    string              `json:"clientSosId"`
+	SosClaimSecret string              `json:"sosClaimSecret"`
+	TrailID        string              `json:"trailId"`
+	Reason         string              `json:"reason"`
+	Message        string              `json:"message"`
+	RequesterName  string              `json:"requesterName"`
+	Lat            *float64            `json:"lat"`
+	Lon            *float64            `json:"lon"`
+	Ele            *float64            `json:"ele"`
+	Location       *sosLocationPayload `json:"location"`
+	LocationAgeSec *int64              `json:"locationAgeSec"`
+	// PacketEpochSec is the owner's own packet stamp. It is never used for
+	// staleness (device clocks may be wrong); it only seeds last_packet_epoch so
+	// relayed packets, which carry the same owner stamp sequence, compare against
+	// the owner's clock rather than the server's.
+	PacketEpochSec *float64 `json:"packetEpochSec"`
+	// PacketAgeSec is ignored for owner creates (an owner SOS is never rejected
+	// for age); only relay uploads are refused when it exceeds 24 h.
+	PacketAgeSec *int64 `json:"packetAgeSec"`
+}
+
+type errSosRateLimited struct {
+	RetryAfterSec int
+}
+
+func (e errSosRateLimited) Error() string {
+	return "rate_limit_exceeded"
+}
+
+// publicSosRateLimit returns the SOS limiter and key for a public request, or
+// nil when the request is not rate limited (internal proxy calls).
+func (h *TrailLiveHandler) publicSosRateLimit(e *core.RequestEvent, deviceHash string) (*live.SlidingWindowLimiter, string) {
+	if !isTrustedPublicLiveRequest(e.Request) {
+		return nil, ""
+	}
+	lim := h.rateLimiters().Sos
+	if lim == nil {
+		return nil, ""
+	}
+	rlKey := deviceHash
+	if rlKey == "" {
+		rlKey = clientRateLimitFallbackKey(e)
+	}
+	return lim, rlKey
+}
+
+// reservePublicSosRateLimit atomically checks and consumes one slot of the SOS
+// quota for a brand-new alert, so concurrent creates can never exceed it. When
+// allowed, the caller must invoke refund if the alert is not committed, so a
+// failed save never costs quota. refund is always non-nil and is a no-op when
+// the request is not rate limited (internal proxy calls).
+func (h *TrailLiveHandler) reservePublicSosRateLimit(e *core.RequestEvent, deviceHash string, now time.Time) (retryAfterSec int, allowed bool, refund func()) {
+	lim, rlKey := h.publicSosRateLimit(e, deviceHash)
+	if lim == nil {
+		return 0, true, func() {}
+	}
+	dec, stamp := lim.Reserve(rlKey, now)
+	if !dec.Allowed {
+		return dec.RetryAfterSec, false, func() {}
+	}
+	var once sync.Once
+	return 0, true, func() { once.Do(func() { lim.Refund(rlKey, stamp) }) }
 }
 
 // CreateSos handles POST /live/sos.
-// Creates an active SOS alert (expires_at = now + 6h), or seamlessly claims ownership
+// Creates an active SOS alert (never auto-expired; last_seen_at = now), or seamlessly claims ownership
 // of an already-relayed offline BLE SOS when valid `clientSosId` + `sosClaimSecret`
 // are provided. Selects Web Push targets within 5,000 m Haversine OR matching trailId,
 // broadcasts sos_update on SSE, and returns { sos, pushTargets }.
@@ -976,8 +1091,25 @@ func (h *TrailLiveHandler) CreateSos(e *core.RequestEvent) error {
 	if err := e.BindBody(&req); err != nil {
 		return e.BadRequestError("Invalid JSON body", err)
 	}
-	if err := validateLatLon(req.Lat, req.Lon); err != nil {
-		return e.BadRequestError(err.Error(), nil)
+	if req.Lat == nil && req.Lon == nil && req.Location != nil {
+		req.Lat = req.Location.Lat
+		req.Lon = req.Location.Lon
+		if req.Ele == nil {
+			req.Ele = req.Location.Ele
+		}
+		if req.LocationAgeSec == nil {
+			req.LocationAgeSec = req.Location.AgeSec
+		}
+	}
+	hasCoords := false
+	latVal, lonVal := 0.0, 0.0
+	if req.Lat != nil || req.Lon != nil {
+		if err := validateLatLon(req.Lat, req.Lon); err != nil {
+			return e.BadRequestError(err.Error(), nil)
+		}
+		latVal = *req.Lat
+		lonVal = *req.Lon
+		hasCoords = !(latVal == 0 && lonVal == 0)
 	}
 
 	reason := strings.TrimSpace(req.Reason)
@@ -1023,8 +1155,23 @@ func (h *TrailLiveHandler) CreateSos(e *core.RequestEvent) error {
 		var sosRec *core.Record
 		var respondingDevices map[string]bool
 		claimedExisting := false
+		reactivated := false
+		tombstoned := false
+		refundSos := func() {}
+		// Refund any reserved slot unless the transaction committed, including
+		// when a hook panics mid-save (the panic still propagates).
+		committed := false
+		defer func() {
+			if !committed {
+				refundSos()
+			}
+		}()
 
 		txErr := e.App.RunInTransaction(func(txApp core.App) error {
+			// A retried transaction callback must not hold a stale reservation.
+			refundSos()
+			refundSos = func() {}
+
 			existing, findErr := txApp.FindFirstRecordByFilter(
 				"sos_alerts",
 				"client_sos_id = {:cid}",
@@ -1035,12 +1182,14 @@ func (h *TrailLiveHandler) CreateSos(e *core.RequestEvent) error {
 					return errSosRelayForbidden
 				}
 				existing.Set("device_hash", deviceHash)
-				existing.Set("lat", *req.Lat)
-				existing.Set("lon", *req.Lon)
+				existing.Set("lat", latVal)
+				existing.Set("lon", lonVal)
 				existing.Set("ele", ele)
-				existing.Set("origin_lat", *req.Lat)
-				existing.Set("origin_lon", *req.Lon)
-				existing.Set("last_packet_epoch", now.Unix())
+				existing.Set("origin_lat", latVal)
+				existing.Set("origin_lon", lonVal)
+				if ep, ok := ownerPacketEpoch(req.PacketEpochSec); ok {
+					existing.Set("last_packet_epoch", ep)
+				}
 				if trailID != "" {
 					existing.Set("trail_id", trailID)
 				}
@@ -1050,16 +1199,20 @@ func (h *TrailLiveHandler) CreateSos(e *core.RequestEvent) error {
 				if cleanRequester != "" {
 					existing.Set("requester_name", cleanRequester)
 				}
-				if existing.GetString("status") == "active" {
-					existing.Set("expires_at", toPBDateTime(now.Add(sosDefaultTTL)))
+				// Legacy "expired": only the owner (claim verified above) may
+				// re-activate. Resolved/cancelled stay terminal.
+				if isSosExpiredStatus(existing.GetString("status")) {
+					existing.Set("status", "active")
+					reactivated = true
 				}
+				setSosLastSeenForward(existing, now)
 
 				var statsErr error
 				respondingDevices, statsErr = recomputeSosResponderStats(txApp, existing, now)
 				if statsErr != nil {
 					return statsErr
 				}
-				if saveErr := txApp.Save(existing); saveErr != nil {
+				if saveErr := saveSosFromRoute(txApp, existing); saveErr != nil {
 					return saveErr
 				}
 				sosRec = existing
@@ -1067,27 +1220,52 @@ func (h *TrailLiveHandler) CreateSos(e *core.RequestEvent) error {
 				return nil
 			}
 
+			// A cancel that beat this create: never (re)activate, notify or consume rate limit.
+			// Only a tombstone bound to THIS claim suppresses the create; one made by
+			// someone else who merely heard the clientSosId is irrelevant.
+			tomb, tErr := findSosTombstone(txApp, clientSosID, expectedClaimHash, now)
+			if tErr != nil {
+				return tErr
+			}
+			if tomb != nil {
+				tombstoned = true
+				return nil
+			}
+
+			// Only brand-new SOS alerts are subject to the SOS rate limit (replays
+			// above are not). The slot is reserved atomically here and refunded
+			// below if the transaction does not commit.
+			retryAfterSec, allowed, refund := h.reservePublicSosRateLimit(e, deviceHash, now)
+			if !allowed {
+				return errSosRateLimited{RetryAfterSec: retryAfterSec}
+			}
+			refundSos = refund
+
 			rec := core.NewRecord(sosCol)
 			rec.Set("trail_id", trailID)
 			rec.Set("status", "active")
 			rec.Set("reason", reason)
 			rec.Set("message", cleanMessage)
 			rec.Set("requester_name", cleanRequester)
-			rec.Set("lat", *req.Lat)
-			rec.Set("lon", *req.Lon)
+			rec.Set("lat", latVal)
+			rec.Set("lon", lonVal)
 			rec.Set("ele", ele)
-			rec.Set("origin_lat", *req.Lat)
-			rec.Set("origin_lon", *req.Lon)
+			rec.Set("origin_lat", latVal)
+			rec.Set("origin_lon", lonVal)
 			rec.Set("device_hash", deviceHash)
 			rec.Set("client_sos_id", clientSosID)
 			rec.Set("sos_claim_hash", expectedClaimHash)
-			rec.Set("last_packet_epoch", now.Unix())
+			if ep, ok := ownerPacketEpoch(req.PacketEpochSec); ok {
+				rec.Set("last_packet_epoch", ep)
+			} else {
+				rec.Set("last_packet_epoch", now.Unix())
+			}
 			rec.Set("responder_count", 0)
 			rec.Set("nearest_distance_m", 0)
 			rec.Set("nearest_eta_sec", 0)
-			rec.Set("expires_at", toPBDateTime(now.Add(sosDefaultTTL)))
+			rec.Set("last_seen_at", toPBDateTime(now))
 
-			if saveErr := txApp.Save(rec); saveErr != nil {
+			if saveErr := saveSosFromRoute(txApp, rec); saveErr != nil {
 				return saveErr
 			}
 			sosRec = rec
@@ -1098,13 +1276,21 @@ func (h *TrailLiveHandler) CreateSos(e *core.RequestEvent) error {
 			if errors.Is(txErr, errSosRelayForbidden) {
 				return e.ForbiddenError("Invalid sosClaimSecret for existing SOS alert", nil)
 			}
+			var rlErr errSosRateLimited
+			if errors.As(txErr, &rlErr) {
+				return apierr.WriteRetry(e, http.StatusTooManyRequests, "rate_limited", "rate_limit_exceeded", time.Duration(rlErr.RetryAfterSec)*time.Second)
+			}
 			return txErr
 		}
+		committed = true
 
+		if tombstoned {
+			return respondSosTombstoned(e, clientSosID)
+		}
 		store.UpsertSos(recordToCachedSos(sosRec))
 		pushTargets := []PushTargetDto{}
-		if !claimedExisting {
-			pushTargets = selectSosPushTargetsFromStore(store, deviceHash, trailID, *req.Lat, *req.Lon, now)
+		if (!claimedExisting || reactivated) && (hasCoords || trailID != "") {
+			pushTargets = selectSosPushTargetsFromStore(store, deviceHash, trailID, latVal, lonVal, now)
 		}
 
 		h.broadcastSosRecord(sosRec, respondingDevices)
@@ -1124,23 +1310,38 @@ func (h *TrailLiveHandler) CreateSos(e *core.RequestEvent) error {
 	sosRec.Set("reason", reason)
 	sosRec.Set("message", cleanMessage)
 	sosRec.Set("requester_name", cleanRequester)
-	sosRec.Set("lat", *req.Lat)
-	sosRec.Set("lon", *req.Lon)
+	sosRec.Set("lat", latVal)
+	sosRec.Set("lon", lonVal)
 	sosRec.Set("ele", ele)
-	sosRec.Set("origin_lat", *req.Lat)
-	sosRec.Set("origin_lon", *req.Lon)
+	sosRec.Set("origin_lat", latVal)
+	sosRec.Set("origin_lon", lonVal)
 	sosRec.Set("device_hash", deviceHash)
 	sosRec.Set("responder_count", 0)
 	sosRec.Set("nearest_distance_m", 0)
 	sosRec.Set("nearest_eta_sec", 0)
-	sosRec.Set("expires_at", toPBDateTime(now.Add(sosDefaultTTL)))
+	sosRec.Set("last_seen_at", toPBDateTime(now))
 
-	if err := e.App.Save(sosRec); err != nil {
+	retryAfterSec, allowed, refundSos := h.reservePublicSosRateLimit(e, deviceHash, now)
+	if !allowed {
+		return apierr.WriteRetry(e, http.StatusTooManyRequests, "rate_limited", "rate_limit_exceeded", time.Duration(retryAfterSec)*time.Second)
+	}
+	// Refund the slot unless the save succeeds, including when a hook panics.
+	committed := false
+	defer func() {
+		if !committed {
+			refundSos()
+		}
+	}()
+	if err := saveSosFromRoute(e.App, sosRec); err != nil {
 		return err
 	}
+	committed = true
 
 	store.UpsertSos(recordToCachedSos(sosRec))
-	pushTargets := selectSosPushTargetsFromStore(store, deviceHash, trailID, *req.Lat, *req.Lon, now)
+	pushTargets := []PushTargetDto{}
+	if hasCoords || trailID != "" {
+		pushTargets = selectSosPushTargetsFromStore(store, deviceHash, trailID, latVal, lonVal, now)
+	}
 
 	respondingDevices := map[string]bool{}
 	h.broadcastSosRecord(sosRec, respondingDevices)
@@ -1153,6 +1354,76 @@ func (h *TrailLiveHandler) CreateSos(e *core.RequestEvent) error {
 		"sos":         dto,
 		"pushTargets": pushTargets,
 	})
+}
+
+// sosStatusResponse is the PII-free body of GET /live/sos/{id}: never the
+// requester name, message, location or device identity.
+type sosStatusResponse struct {
+	ID          string `json:"id"`
+	ClientSosID string `json:"clientSosId"`
+	Status      string `json:"status"`
+}
+
+// GetSosStatus handles GET /live/sos/{id}: a strictly read-only status lookup
+// by PocketBase record id or by 16-hex clientSosId (no presence, store write,
+// broadcast or push). A clientSosId with no alert but an unexpired tombstone
+// reports "cancelled" with an empty id; anything else unknown is 404.
+func (h *TrailLiveHandler) GetSosStatus(e *core.RequestEvent) error {
+	if err := verifyLiveInternalSecret(e); err != nil {
+		return err
+	}
+	if _, err := requireDeviceHash(e); err != nil {
+		return err
+	}
+	e.Response.Header().Set("Cache-Control", "no-store")
+
+	id := strings.TrimSpace(e.Request.PathValue("id"))
+	if id == "" || len(id) > 64 {
+		return e.NotFoundError("SOS alert not found", nil)
+	}
+
+	rec, err := e.App.FindRecordById("sos_alerts", id)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		rec = nil
+	}
+	cid, isCid := normalizeLowerHexFixed(id, 16)
+	if rec == nil && isCid {
+		rec, err = e.App.FindFirstRecordByFilter("sos_alerts", "client_sos_id = {:cid}", dbx.Params{"cid": cid})
+		if err != nil {
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			rec = nil
+		}
+	}
+	if rec != nil {
+		return e.JSON(http.StatusOK, sosStatusResponse{
+			ID:          rec.Id,
+			ClientSosID: rec.GetString("client_sos_id"),
+			Status:      strings.ToLower(strings.TrimSpace(rec.GetString("status"))),
+		})
+	}
+	if isCid && sosTombstoneExistsForClientID(e.App, cid, h.nowUTC()) {
+		return e.JSON(http.StatusOK, sosStatusResponse{ClientSosID: cid, Status: "cancelled"})
+	}
+	return e.NotFoundError("SOS alert not found", nil)
+}
+
+// sosTombstoneExistsForClientID reports whether any unexpired tombstone (for any
+// claim) exists for clientSosID. A missing collection means "no tombstone".
+func sosTombstoneExistsForClientID(app core.App, clientSosID string, now time.Time) bool {
+	if _, err := app.FindCachedCollectionByNameOrId("sos_tombstones"); err != nil {
+		return false
+	}
+	rec, err := app.FindFirstRecordByFilter(
+		"sos_tombstones",
+		"client_sos_id = {:cid} && resolved_at >= {:cutoff}",
+		dbx.Params{"cid": clientSosID, "cutoff": toPBDateTime(now.Add(-sosTombstoneTTL)).String()},
+	)
+	return err == nil && rec != nil
 }
 
 func selectSosPushTargetsFromStore(store *live.LiveMemoryStore, callerDeviceHash, sosTrailID string, sosLat, sosLon float64, now time.Time) []PushTargetDto {
@@ -1175,6 +1446,8 @@ type updateSosRequest struct {
 	Lon            *float64 `json:"lon"`
 	Ele            *float64 `json:"ele"`
 	SosClaimSecret string   `json:"sosClaimSecret"`
+	// PacketEpochSec is the owner's own packet stamp; sets last_packet_epoch when present.
+	PacketEpochSec *float64 `json:"packetEpochSec"`
 }
 
 // UpdateSos handles PATCH /live/sos/{id}.
@@ -1195,77 +1468,146 @@ func (h *TrailLiveHandler) UpdateSos(e *core.RequestEvent) error {
 		return e.BadRequestError("Missing SOS id", nil)
 	}
 
-	sosRec, err := e.App.FindRecordById("sos_alerts", sosID)
-	if (err != nil || sosRec == nil) && len(sosID) == 16 {
-		if normCid, ok := normalizeLowerHexFixed(sosID, 16); ok {
-			sosRec, err = e.App.FindFirstRecordByFilter(
-				"sos_alerts",
-				"client_sos_id = {:cid}",
-				dbx.Params{"cid": normCid},
-			)
-		}
-	}
-	if err != nil || sosRec == nil {
-		return e.NotFoundError("SOS alert not found", nil)
-	}
-
 	var req updateSosRequest
 	if err := e.BindBody(&req); err != nil {
 		return e.BadRequestError("Invalid JSON body", err)
 	}
 
-	ownerHash := sosRec.GetString("device_hash")
-	authorizedByDevice := ownerHash != "" && ownerHash == deviceHash
-	authorizedBySecret := false
-	if strings.TrimSpace(req.SosClaimSecret) != "" {
-		if computedHash, ok := computeSosClaimHashFromSecret(req.SosClaimSecret); ok &&
-			verifySosClaimHashConstantTime(computedHash, sosRec.GetString("sos_claim_hash")) {
-			authorizedBySecret = true
+	// Validate the request before touching the database.
+	if req.Status != nil {
+		if !allowedSosStatuses[strings.TrimSpace(*req.Status)] {
+			return e.BadRequestError("Invalid SOS status", nil)
 		}
 	}
-	if !authorizedByDevice && !authorizedBySecret {
-		return e.ForbiddenError("Only the SOS requester may update this alert", nil)
+	if req.Lat != nil && (math.IsNaN(*req.Lat) || math.IsInf(*req.Lat, 0) || *req.Lat < -90 || *req.Lat > 90) {
+		return e.BadRequestError("invalid latitude", nil)
 	}
-	if authorizedBySecret && ownerHash == "" {
-		sosRec.Set("device_hash", deviceHash)
+	if req.Lon != nil && (math.IsNaN(*req.Lon) || math.IsInf(*req.Lon, 0) || *req.Lon < -180 || *req.Lon > 180) {
+		return e.BadRequestError("invalid longitude", nil)
 	}
 
 	now := h.nowUTC()
+	normCid, cidOK := normalizeLowerHexFixed(sosID, 16)
+	reqClaimHash, reqClaimOK := computeSosClaimHashFromSecret(req.SosClaimSecret)
 
-	if req.Status != nil {
-		st := strings.TrimSpace(*req.Status)
-		if !allowedSosStatuses[st] {
-			return e.BadRequestError("Invalid SOS status", nil)
-		}
-		sosRec.Set("status", st)
-	}
-	if req.Lat != nil {
-		if math.IsNaN(*req.Lat) || math.IsInf(*req.Lat, 0) || *req.Lat < -90 || *req.Lat > 90 {
-			return e.BadRequestError("invalid latitude", nil)
-		}
-		sosRec.Set("lat", *req.Lat)
-		sosRec.Set("origin_lat", *req.Lat)
-		sosRec.Set("last_packet_epoch", now.Unix())
-	}
-	if req.Lon != nil {
-		if math.IsNaN(*req.Lon) || math.IsInf(*req.Lon, 0) || *req.Lon < -180 || *req.Lon > 180 {
-			return e.BadRequestError("invalid longitude", nil)
-		}
-		sosRec.Set("lon", *req.Lon)
-		sosRec.Set("origin_lon", *req.Lon)
-		sosRec.Set("last_packet_epoch", now.Unix())
-	}
-	if req.Ele != nil && !math.IsNaN(*req.Ele) && !math.IsInf(*req.Ele, 0) {
-		sosRec.Set("ele", *req.Ele)
+	if h.sosPreTxHook != nil {
+		h.sosPreTxHook(e.App)
 	}
 
-	respondingDevices, err := recomputeSosResponderStats(e.App, sosRec, now)
-	if err != nil {
-		return err
-	}
+	var (
+		sosRec            *core.Record
+		respondingDevices map[string]bool
+		notFound          bool
+		tombstoned        bool
+		ignored           bool
+	)
+	txErr := e.App.RunInTransaction(func(txApp core.App) error {
+		// Read-modify-write entirely inside the (serialized) transaction: a cancel
+		// that committed first is always observed here.
+		rec, findErr := txApp.FindRecordById("sos_alerts", sosID)
+		if (findErr != nil || rec == nil) && cidOK {
+			rec, findErr = txApp.FindFirstRecordByFilter(
+				"sos_alerts",
+				"client_sos_id = {:cid}",
+				dbx.Params{"cid": normCid},
+			)
+		}
+		if findErr != nil || rec == nil {
+			// Cancel/resolve that beat the create: remember it (atomically with the
+			// not-found check) so the later create is a no-op for this claim only.
+			if cidOK && req.Status != nil && isSosResolutionStatus(*req.Status) && reqClaimOK {
+				if err := recordSosTombstone(txApp, normCid, reqClaimHash, now); err != nil {
+					return err
+				}
+				tombstoned = true
+				return nil
+			}
+			notFound = true
+			return nil
+		}
 
-	if err := e.App.Save(sosRec); err != nil {
-		return err
+		ownerHash := rec.GetString("device_hash")
+		authorizedByDevice := ownerHash != "" && ownerHash == deviceHash
+		authorizedBySecret := reqClaimOK &&
+			verifySosClaimHashConstantTime(reqClaimHash, rec.GetString("sos_claim_hash"))
+		if !authorizedByDevice && !authorizedBySecret {
+			return errSosRelayForbidden
+		}
+		sosRec = rec
+
+		// Terminal alerts are immutable here: no revive, no position/responder writes.
+		if isSosResolutionStatus(rec.GetString("status")) {
+			ignored = true
+			respondingDevices, _ = loadActiveRespondersMap(txApp, rec.Id, now)
+			return nil
+		}
+		// An auto-expired alert is only ever re-activated by the owner's create/claim.
+		// A PATCH may still resolve/cancel it explicitly; anything else is ignored.
+		if isSosExpiredStatus(rec.GetString("status")) &&
+			!(req.Status != nil && isSosResolutionStatus(*req.Status)) {
+			ignored = true
+			respondingDevices, _ = loadActiveRespondersMap(txApp, rec.Id, now)
+			return nil
+		}
+
+		if authorizedBySecret && ownerHash == "" {
+			rec.Set("device_hash", deviceHash)
+		}
+		if req.Status != nil {
+			rec.Set("status", strings.TrimSpace(*req.Status))
+		}
+		if req.Lat != nil {
+			rec.Set("lat", *req.Lat)
+			rec.Set("origin_lat", *req.Lat)
+		}
+		if req.Lon != nil {
+			rec.Set("lon", *req.Lon)
+			rec.Set("origin_lon", *req.Lon)
+		}
+		// The owner's own stamp sequence; unchanged when not provided.
+		if ep, ok := ownerPacketEpoch(req.PacketEpochSec); ok {
+			rec.Set("last_packet_epoch", ep)
+		}
+		if req.Ele != nil && !math.IsNaN(*req.Ele) && !math.IsInf(*req.Ele, 0) {
+			rec.Set("ele", *req.Ele)
+		}
+		// Any owner position or claim-authenticated update proves the owner is
+		// still out there. Alerts never expire; this stamp tells rescuers how fresh
+		// the last known position is.
+		if rec.GetString("status") == "active" &&
+			(req.Lat != nil || req.Lon != nil || authorizedBySecret) {
+			setSosLastSeenForward(rec, now)
+		}
+
+		var statsErr error
+		respondingDevices, statsErr = recomputeSosResponderStats(txApp, rec, now)
+		if statsErr != nil {
+			return statsErr
+		}
+		if err := saveSosFromRoute(txApp, rec); err != nil {
+			return err
+		}
+		storedClaimHash := rec.GetString("sos_claim_hash")
+		tombstoneCid := rec.GetString("client_sos_id")
+		if isSosResolutionStatus(rec.GetString("status")) && tombstoneCid != "" && storedClaimHash != "" {
+			return recordSosTombstone(txApp, tombstoneCid, storedClaimHash, now)
+		}
+		return nil
+	})
+	if txErr != nil {
+		if errors.Is(txErr, errSosRelayForbidden) {
+			return e.ForbiddenError("Only the SOS requester may update this alert", nil)
+		}
+		return txErr
+	}
+	if notFound {
+		return e.NotFoundError("SOS alert not found", nil)
+	}
+	if tombstoned {
+		return respondSosTombstoned(e, normCid)
+	}
+	if ignored {
+		return e.JSON(http.StatusOK, map[string]any{"sos": toSosAlertDto(sosRec, deviceHash, respondingDevices)})
 	}
 
 	h.readyStore(e.App).UpsertSos(recordToCachedSos(sosRec))
@@ -1358,35 +1700,70 @@ func (h *TrailLiveHandler) RespondSos(e *core.RequestEvent) error {
 		return err
 	}
 
-	respRec, err := e.App.FindFirstRecordByFilter(
-		"sos_responders",
-		"sos_id = {:sosId} && device_hash = {:deviceHash}",
-		dbx.Params{"sosId": sosRec.Id, "deviceHash": deviceHash},
-	)
-	if err != nil || respRec == nil {
-		respRec = core.NewRecord(respCol)
-		respRec.Set("sos_id", sosRec.Id)
-		respRec.Set("device_hash", deviceHash)
-	}
 	now := h.nowUTC()
-	respRec.Set("lat", lat)
-	respRec.Set("lon", lon)
-	respRec.Set("ele", ele)
-	respRec.Set("distance_m", math.Round(distM))
-	respRec.Set("eta_sec", etaSec)
-	respRec.Set("status", status)
-	respRec.Set("last_seen", toPBDateTime(now))
-
-	if err := e.App.Save(respRec); err != nil {
-		return err
+	if h.sosPreTxHook != nil {
+		h.sosPreTxHook(e.App)
 	}
 
-	respondingDevices, err := recomputeSosResponderStats(e.App, sosRec, now)
-	if err != nil {
-		return err
+	var respondingDevices map[string]bool
+	var respRec *core.Record
+	ignored := false
+	vanished := false
+	txErr := e.App.RunInTransaction(func(txApp core.App) error {
+		// Re-read inside the serialized transaction so a cancel/resolve that
+		// committed after our first read is never overwritten back to active.
+		fresh, ferr := txApp.FindRecordById("sos_alerts", sosRec.Id)
+		if ferr != nil || fresh == nil {
+			if ferr == nil || errors.Is(ferr, sql.ErrNoRows) {
+				vanished = true
+				return nil
+			}
+			return ferr
+		}
+		sosRec = fresh
+		if isSosResolutionStatus(fresh.GetString("status")) || isSosExpiredStatus(fresh.GetString("status")) {
+			ignored = true
+			respondingDevices, _ = loadActiveRespondersMap(txApp, fresh.Id, now)
+			return nil
+		}
+
+		rr, rerr := txApp.FindFirstRecordByFilter(
+			"sos_responders",
+			"sos_id = {:sosId} && device_hash = {:deviceHash}",
+			dbx.Params{"sosId": fresh.Id, "deviceHash": deviceHash},
+		)
+		if rerr != nil || rr == nil {
+			rr = core.NewRecord(respCol)
+			rr.Set("sos_id", fresh.Id)
+			rr.Set("device_hash", deviceHash)
+		}
+		rr.Set("lat", lat)
+		rr.Set("lon", lon)
+		rr.Set("ele", ele)
+		rr.Set("distance_m", math.Round(distM))
+		rr.Set("eta_sec", etaSec)
+		rr.Set("status", status)
+		rr.Set("last_seen", toPBDateTime(now))
+		if err := txApp.Save(rr); err != nil {
+			return err
+		}
+		respRec = rr
+
+		var statsErr error
+		respondingDevices, statsErr = recomputeSosResponderStats(txApp, fresh, now)
+		if statsErr != nil {
+			return statsErr
+		}
+		return saveSosFromRoute(txApp, fresh)
+	})
+	if txErr != nil {
+		return txErr
 	}
-	if err := e.App.Save(sosRec); err != nil {
-		return err
+	if vanished {
+		return e.NotFoundError("SOS not found", nil)
+	}
+	if ignored {
+		return e.JSON(http.StatusOK, map[string]any{"sos": toSosAlertDto(sosRec, deviceHash, respondingDevices)})
 	}
 
 	store := h.readyStore(e.App)
@@ -1526,6 +1903,9 @@ func (h *TrailLiveHandler) PushSubscribe(e *core.RequestEvent) error {
 	if endpoint == "" || p256dh == "" || auth == "" {
 		return e.BadRequestError("Missing push subscription endpoint or keys", nil)
 	}
+	if !util.IsAllowedWebPushEndpoint(endpoint) {
+		return e.BadRequestError("Push subscription endpoint must be an https URL of a supported Web Push service", nil)
+	}
 
 	subCol, err := e.App.FindCachedCollectionByNameOrId("push_subscriptions")
 	if err != nil {
@@ -1536,10 +1916,16 @@ func (h *TrailLiveHandler) PushSubscribe(e *core.RequestEvent) error {
 	if err != nil || subRec == nil {
 		subRec = core.NewRecord(subCol)
 		subRec.Set("endpoint", endpoint)
+	} else if owner := subRec.GetString("device_hash"); owner != "" && owner != deviceHash {
+		// An endpoint registered by another device cannot be taken over (its keys
+		// and location would be replaced); legacy rows without an owner can.
+		return e.ForbiddenError("Push subscription endpoint belongs to another device", nil)
 	}
+	now := h.nowUTC()
 	subRec.Set("device_hash", deviceHash)
 	subRec.Set("p256dh", p256dh)
 	subRec.Set("auth", auth)
+	subRec.Set("last_seen", toPBDateTime(now))
 
 	if req.Lat != nil && req.Lon != nil && validateLatLon(req.Lat, req.Lon) == nil {
 		subRec.Set("lat", *req.Lat)
@@ -1562,6 +1948,7 @@ func (h *TrailLiveHandler) PushSubscribe(e *core.RequestEvent) error {
 		Lat:        subRec.GetFloat("lat"),
 		Lon:        subRec.GetFloat("lon"),
 		TrailID:    subRec.GetString("trail_id"),
+		LastSeen:   now,
 	}, true)
 
 	return e.JSON(http.StatusOK, map[string]any{"ok": true})
@@ -1572,12 +1959,14 @@ type pushUnsubscribeRequest struct {
 }
 
 // PushUnsubscribe handles DELETE /live/push/subscribe.
-// Deletes by unique endpoint without requiring matching device_hash so stale
-// 404/410 cleanup during background SOS fan-out succeeds cleanly.
+// Only the device that registered the endpoint may delete it; legacy rows with
+// an empty device_hash may be deleted by any caller. Stale 404/410 endpoints
+// found during native SOS fan-out are removed in-process, not through here.
 func (h *TrailLiveHandler) PushUnsubscribe(e *core.RequestEvent) error {
 	if err := verifyLiveInternalSecret(e); err != nil {
 		return err
 	}
+	deviceHash := readDeviceHash(e.Request, true)
 
 	var req pushUnsubscribeRequest
 	_ = e.BindBody(&req)
@@ -1589,14 +1978,102 @@ func (h *TrailLiveHandler) PushUnsubscribe(e *core.RequestEvent) error {
 		return e.BadRequestError("Missing endpoint", nil)
 	}
 
+	store := h.readyStore(e.App)
 	if subRec, err := e.App.FindFirstRecordByData("push_subscriptions", "endpoint", endpoint); err == nil && subRec != nil {
+		if owner := subRec.GetString("device_hash"); owner != "" && owner != deviceHash {
+			return e.ForbiddenError("Push subscription belongs to another device", nil)
+		}
 		if err := e.App.Delete(subRec); err != nil {
 			return err
 		}
+	} else if mem, ok := store.GetPushSub(endpoint); ok && mem.DeviceHash != "" && mem.DeviceHash != deviceHash {
+		return e.ForbiddenError("Push subscription belongs to another device", nil)
 	}
-	h.readyStore(e.App).DeletePushSub(endpoint)
+	store.DeletePushSub(endpoint)
 
 	return e.JSON(http.StatusOK, map[string]any{"ok": true})
+}
+
+const maxStalePushEndpointsBatch = 100
+
+type reportStalePushEndpointsRequest struct {
+	Endpoint  string   `json:"endpoint"`
+	Endpoints []string `json:"endpoints"`
+}
+
+// ReportStalePushEndpoints handles internal POST /live/push/stale.
+// Authenticated strictly by X-Internal-Secret (no X-Device-Hash required, since
+// the SOS dispatcher's device is not the stale recipient's device). Removes
+// reported 404/410 push endpoints from both RAM and push_subscriptions.
+func (h *TrailLiveHandler) ReportStalePushEndpoints(e *core.RequestEvent) error {
+	if err := verifyLiveInternalSecret(e); err != nil {
+		return err
+	}
+	e.Request.Body = http.MaxBytesReader(e.Response, e.Request.Body, maxPublicLiveJSONBodyBytes)
+
+	var req reportStalePushEndpointsRequest
+	if err := e.BindBody(&req); err != nil {
+		return e.BadRequestError("Invalid JSON body", err)
+	}
+
+	capHint := len(req.Endpoints) + 1
+	if capHint > maxStalePushEndpointsBatch {
+		capHint = maxStalePushEndpointsBatch
+	}
+	endpoints := make([]string, 0, capHint)
+	seen := make(map[string]struct{}, capHint)
+	addEndpoint := func(raw string) {
+		if len(endpoints) >= maxStalePushEndpointsBatch {
+			return
+		}
+		ep := strings.TrimSpace(raw)
+		if ep == "" {
+			return
+		}
+		if _, dup := seen[ep]; dup {
+			return
+		}
+		seen[ep] = struct{}{}
+		endpoints = append(endpoints, ep)
+	}
+	addEndpoint(req.Endpoint)
+	for _, raw := range req.Endpoints {
+		addEndpoint(raw)
+		if len(endpoints) >= maxStalePushEndpointsBatch {
+			break
+		}
+	}
+	if len(endpoints) == 0 {
+		return e.BadRequestError("Missing endpoint", nil)
+	}
+
+	store := h.readyStore(e.App)
+	_, colErr := e.App.FindCachedCollectionByNameOrId("push_subscriptions")
+	hasCol := colErr == nil
+
+	for _, ep := range endpoints {
+		store.DeletePushSub(ep)
+	}
+
+	var deleted int64
+	if hasCol && len(endpoints) > 0 {
+		epArgs := make([]any, len(endpoints))
+		for i, ep := range endpoints {
+			epArgs[i] = ep
+		}
+		res, err := e.App.DB().Delete("push_subscriptions", dbx.In("endpoint", epArgs...)).Execute()
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err == nil && n > 0 {
+			deleted = n
+		}
+	}
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"ok":      true,
+		"deleted": deleted,
+	})
 }
 
 // Stream handles GET /live/stream?lat=...&lon=...&trailId=...
@@ -1626,39 +2103,210 @@ func (h *TrailLiveHandler) Stream(e *core.RequestEvent) error {
 
 	groupCode := ""
 	if rawGroup := strings.TrimSpace(q.Get("groupCode")); rawGroup != "" {
-		if normCode, ok := normalizeAndValidateGroupCode(rawGroup); ok {
-			groupCode = normCode
+		normCode, ok := normalizeAndValidateGroupCode(rawGroup)
+		if !ok || deviceHash == "" {
+			return e.ForbiddenError("Group membership required for group stream", nil)
 		}
+		now := h.nowUTC()
+		store := h.readyStore(e.App)
+		if _, active := resolveActiveGroupCached(e.App, store, normCode, now); !active {
+			return e.ForbiddenError("Group membership required for group stream", nil)
+		}
+		if _, isMember := store.GetGroupMember(normCode, deviceHash); !isMember {
+			return e.ForbiddenError("Group membership required for group stream", nil)
+		}
+		groupCode = normCode
 	}
 
-	sub, unsubscribe := h.liveHub().SubscribeWithGroup(lat, lon, hasCoords, trailID, deviceHash, groupCode)
+	sub, unsubscribe, err := h.liveHub().TrySubscribeWithGroup(lat, lon, hasCoords, trailID, deviceHash, groupCode)
+	if err != nil {
+		return apierr.WriteRetry(e, http.StatusTooManyRequests, "rate_limited", "too_many_sse_connections", 5*time.Second)
+	}
 	defer unsubscribe()
 
 	return h.liveHub().ServeSSE(e.Response, e.Request, sub)
 }
 
+// pushSubscriptionMaxIdle is how long a Web Push subscription may go without a
+// subscribe or heartbeat from its device before the GC deletes it.
+const (
+	pushSubscriptionMaxIdle            = 60 * 24 * time.Hour
+	disallowedPushDBSweepInterval      = time.Hour
+	pushSubscriptionDeleteBatchSize    = 200
+)
+
+// purgeIdlePushSubscriptions deletes push_subscriptions not seen since cutoff
+// (last_seen, else updated, else created for legacy empty last_seen rows) from
+// SQLite and RAM. The query predicates on last_seen directly so SQLite uses
+// idx_push_subscriptions_last_seen via MULTI-INDEX OR instead of a full scan.
+// A row whose RAM entry was seen after cutoff is kept and its last_seen is
+// written instead: RAM is the fresher source between flushes.
+func purgeIdlePushSubscriptions(app core.App, store *live.LiveMemoryStore, cutoff time.Time) error {
+	if _, err := app.FindCachedCollectionByNameOrId("push_subscriptions"); err != nil {
+		return nil
+	}
+	cutoffStr := toPBDateTime(cutoff).String()
+	type idleRow struct {
+		ID       string `db:"id"`
+		Endpoint string `db:"endpoint"`
+	}
+	var rows []idleRow
+	if err := app.DB().NewQuery(
+		"SELECT id, endpoint FROM push_subscriptions " +
+			"WHERE (last_seen > '' AND last_seen < {:cutoff}) " +
+			"OR (last_seen = '' AND COALESCE(NULLIF(updated, ''), created) < {:cutoff})",
+	).Bind(dbx.Params{"cutoff": cutoffStr}).All(&rows); err != nil {
+		return err
+	}
+
+	type reviveUpdate struct {
+		id   string
+		seen string
+	}
+	revives := make([]reviveUpdate, 0)
+	deleteIDs := make([]any, 0, len(rows))
+	deleteEndpoints := make([]string, 0, len(rows))
+
+	for _, row := range rows {
+		if mem, ok := store.GetPushSub(row.Endpoint); ok && !mem.LastSeen.Before(cutoff) {
+			revives = append(revives, reviveUpdate{
+				id:   row.ID,
+				seen: toPBDateTime(mem.LastSeen).String(),
+			})
+			continue
+		}
+		deleteIDs = append(deleteIDs, row.ID)
+		deleteEndpoints = append(deleteEndpoints, row.Endpoint)
+	}
+
+	// RAM entries idle past cutoff whose row is already gone (or never synced).
+	staleMem := store.SweepStalePushSubs(cutoff)
+	staleMemIDs := make([]any, 0, len(staleMem))
+	for _, sub := range staleMem {
+		if sub.ID != "" {
+			staleMemIDs = append(staleMemIDs, sub.ID)
+		}
+	}
+
+	if len(revives) > 0 || len(deleteIDs) > 0 || len(staleMemIDs) > 0 {
+		if err := app.RunInTransaction(func(txApp core.App) error {
+			for _, u := range revives {
+				if _, err := txApp.DB().NewQuery(
+					"UPDATE push_subscriptions SET last_seen = {:seen} WHERE id = {:id}",
+				).Bind(dbx.Params{"seen": u.seen, "id": u.id}).Execute(); err != nil {
+					return err
+				}
+			}
+			for start := 0; start < len(deleteIDs); start += pushSubscriptionDeleteBatchSize {
+				end := min(start+pushSubscriptionDeleteBatchSize, len(deleteIDs))
+				if _, err := txApp.DB().Delete("push_subscriptions", dbx.In("id", deleteIDs[start:end]...)).Execute(); err != nil {
+					return err
+				}
+			}
+			for start := 0; start < len(staleMemIDs); start += pushSubscriptionDeleteBatchSize {
+				end := min(start+pushSubscriptionDeleteBatchSize, len(staleMemIDs))
+				if _, err := txApp.DB().Delete(
+					"push_subscriptions",
+					dbx.And(
+						dbx.In("id", staleMemIDs[start:end]...),
+						dbx.NewExp(
+							"((last_seen > '' AND last_seen < {:cutoff}) OR (last_seen = '' AND COALESCE(NULLIF(updated, ''), created) < {:cutoff}))",
+							dbx.Params{"cutoff": cutoffStr},
+						),
+					),
+				).Execute(); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+
+	for _, ep := range deleteEndpoints {
+		store.DeletePushSub(ep)
+	}
+	return nil
+}
+
+// purgeDisallowedPushSubscriptions removes push subscriptions whose endpoint
+// fails util.IsAllowedWebPushEndpoint from both RAM and SQLite.
+func purgeDisallowedPushSubscriptions(app core.App, store *live.LiveMemoryStore) error {
+	if store != nil {
+		store.SweepDisallowedPushSubs(util.IsAllowedWebPushEndpoint)
+	}
+	if _, err := app.FindCachedCollectionByNameOrId("push_subscriptions"); err != nil {
+		return nil
+	}
+	type pushSubRow struct {
+		ID       string `db:"id"`
+		Endpoint string `db:"endpoint"`
+	}
+	var rows []pushSubRow
+	if err := app.DB().NewQuery("SELECT id, endpoint FROM push_subscriptions").All(&rows); err != nil {
+		return err
+	}
+	badIDs := make([]any, 0)
+	badEndpoints := make([]string, 0)
+	for _, row := range rows {
+		if util.IsAllowedWebPushEndpoint(row.Endpoint) {
+			continue
+		}
+		badIDs = append(badIDs, row.ID)
+		badEndpoints = append(badEndpoints, row.Endpoint)
+	}
+	if len(badIDs) > 0 {
+		if err := app.RunInTransaction(func(txApp core.App) error {
+			for start := 0; start < len(badIDs); start += pushSubscriptionDeleteBatchSize {
+				end := min(start+pushSubscriptionDeleteBatchSize, len(badIDs))
+				if _, err := txApp.DB().Delete("push_subscriptions", dbx.In("id", badIDs[start:end]...)).Execute(); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if store != nil {
+			for _, ep := range badEndpoints {
+				store.DeletePushSub(ep)
+			}
+		}
+	}
+	return nil
+}
+
 // RunTrailLiveGC cleans stale 30-minute presence rows and resolves expired
-// temporary trail_reports and sos_alerts. Permanent landmarks (is_permanent=true,
-// expires_at="") are never expired.
+// temporary trail_reports. SOS alerts are never touched. Permanent landmarks (is_permanent=true,
+// expires_at="") are never expired. Push subscriptions idle for 60 days are purged.
 func RunTrailLiveGC(app core.App, hub *live.TrailLiveHub, now time.Time) error {
 	now = now.UTC()
 	store := storeForHub(hub)
 	_ = HydrateLiveMemoryStore(app, store)
 
-	// 1. Sweep ephemeral RAM presence (>30m) and flush coarse-drifted push_subscriptions.
+	// 1. Sweep ephemeral RAM presence (>30m), prune >14d hourly crowd buckets, and flush coarse-drifted push_subscriptions.
 	store.SweepStalePresence(now)
+	store.SweepHourlyCrowd(now)
 	store.SweepGroupsGC(groupStaleMemberGCWindow, now)
 	_ = flushDirtyPushSubsToDB(app, store)
 
-	cutoffPresence := toPBDateTime(now.Add(-presenceWindow)).String()
-	nowStr := toPBDateTime(now).String()
-
-	// Clean any legacy trail_presence rows left in SQLite from pre-upgrade runs.
-	if _, err := app.DB().NewQuery(
-		"DELETE FROM trail_presence WHERE last_seen = '' OR last_seen < {:cutoff}",
-	).Bind(dbx.Params{"cutoff": cutoffPresence}).Execute(); err != nil {
-		return err
+	// 1b. Purge push subscriptions not seen for 60 days (DB + RAM). A failure
+	// here is logged and must not stop the report/tombstone/group/hazard steps.
+	if err := purgeIdlePushSubscriptions(app, store, now.Add(-pushSubscriptionMaxIdle)); err != nil {
+		app.Logger().Warn("trail live GC: purging idle push subscriptions failed; continuing", "error", err)
 	}
+
+	// 1c. Always sweep disallowed push endpoints from RAM; run the full SQLite
+	// table scan on startup and at most once per hour instead of every 2 minutes.
+	store.SweepDisallowedPushSubs(util.IsAllowedWebPushEndpoint)
+	if store.ShouldRunDisallowedPushDBSweep(now, disallowedPushDBSweepInterval) {
+		if err := purgeDisallowedPushSubscriptions(app, store); err != nil {
+			app.Logger().Warn("trail live GC: purging disallowed push subscriptions failed; continuing", "error", err)
+		}
+	}
+
+	nowStr := toPBDateTime(now).String()
 
 	// 2. Mark expired temporary trail_reports as resolved (never touch permanent landmarks).
 	expiredReports, err := app.FindRecordsByFilter(
@@ -1692,37 +2340,12 @@ func RunTrailLiveGC(app core.App, hub *live.TrailLiveHub, now time.Time) error {
 		}
 	}
 
-	// 3. Mark expired active sos_alerts as resolved.
-	expiredSos, err := app.FindRecordsByFilter(
-		"sos_alerts",
-		"status = 'active' && expires_at != '' && expires_at < {:now}",
-		"",
-		0,
-		0,
-		dbx.Params{"now": nowStr},
-	)
-	if err != nil {
+	// 3. Active sos_alerts are NEVER closed by time: only the hiker or rescuers
+	// close them explicitly.
+
+	// 3b. Prune expired SOS tombstones (sosTombstoneTTL, 24h).
+	if err := pruneSosTombstones(app, now); err != nil {
 		return err
-	}
-	for _, sosRec := range expiredSos {
-		sosRec.Set("status", "resolved")
-		if err := app.Save(sosRec); err != nil {
-			return err
-		}
-		respMap := store.ActiveRespondersMap(sosRec.Id, now)
-		store.UpsertSos(recordToCachedSos(sosRec))
-		if hub != nil {
-			ownerHash := sosRec.GetString("device_hash")
-			target := live.GeoTarget{
-				TrailID:   sosRec.GetString("trail_id"),
-				Lat:       sosRec.GetFloat("lat"),
-				Lon:       sosRec.GetFloat("lon"),
-				HasCoords: true,
-			}
-			hub.BroadcastSosUpdate(target, ownerHash, respMap, func(subDeviceHash string) any {
-				return toSosAlertDto(sosRec, subDeviceHash, respMap)
-			})
-		}
 	}
 
 	// 4. Clean up expired trail_groups (< now) and stale trail_group_members (< now - 2h).

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	sdkgpx "github.com/open-wanderer/wanderer/plugins/sdk/gpx"
+	sdkgpx "hiiko.ro/plugins/sdk/gpx"
 )
 
 func tourImport(tour *detailedTour, routeImages []imageItem) (trailImport, error) {
@@ -75,7 +75,7 @@ func tourGPX(tour *detailedTour) ([]byte, error) {
 		}
 		points = append(points, point)
 	}
-	return sdkgpx.Track("wanderer Komoot plugin", tour.Name, points)
+	return sdkgpx.Track("hiiko Komoot plugin", tour.Name, points)
 }
 
 func waypoints(tour *detailedTour) []waypoint {

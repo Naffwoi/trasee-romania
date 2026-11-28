@@ -1,7 +1,5 @@
-import 'dart:math';
+import 'dart:math' as math;
 
-import 'package:collection/collection.dart';
-import 'package:duration/duration.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -9,13 +7,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
+import 'package:hiiko/components/trail/elevation_profile_chart.dart';
+import 'package:hiiko/components/trail/elevation_profile_math.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/theme/outdoor_tokens.dart' show tabularMetricStyle;
+import 'package:hiiko/util/format.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+
+export 'package:hiiko/components/trail/elevation_profile_math.dart'
+    show
+        ElevationScrubSample,
+        TrackPoint,
+        buildElevationTrackPoints,
+        buildRawTrackPoints,
+        elevationAtDistance,
+        nearestPointAlongTrack,
+        sampleElevationAtDistance;
 
 class ElevationProfile extends ConsumerStatefulWidget {
   final Trail? trail;
@@ -24,6 +33,8 @@ class ElevationProfile extends ConsumerStatefulWidget {
   final double chartHeight;
   final int smoothingWindowSize;
   final Function(TrackPoint? point)? onLineTouch;
+  final void Function(ElevationScrubSample? sample)? onScrubChanged;
+  final double? externalHighlightedDistanceM;
   final bool enableLineTouch;
 
   /// Overrides the header's total-duration stat when [gpx] has no `time`
@@ -33,11 +44,7 @@ class ElevationProfile extends ConsumerStatefulWidget {
 
   /// The user's live along-track distance in the chart's own x units (raw
   /// cumulative metres — see [buildElevationTrackPoints]). Non-null draws a
-  /// "you are here" vertical guide + dot on the curve; null hides it. A
-  /// [ValueListenable] so a per-fix update rebuilds only the chart, never
-  /// the parent widget. Producers should compute this with
-  /// `TrackPositionMatcher` over [buildRawTrackPoints] of the SAME [gpx], so
-  /// the marker lands on the identical axis the chart plots on.
+  /// "you are here" vertical guide + dot on the curve; null hides it.
   final ValueListenable<double?>? livePositionMeters;
 
   /// When true and [livePositionMeters] has a value, splits the curve into a
@@ -49,6 +56,14 @@ class ElevationProfile extends ConsumerStatefulWidget {
   /// chart when the user is off-trail.
   final ValueListenable<List<FlSpot>?>? offTrailPreviewSpots;
 
+  /// When true, colors the curve by slope grade instead of the default hiiko
+  /// single-color forest line + soft mint fill.
+  final bool showSlopeGradient;
+
+  /// When true, renders the clean trail-page profile (forest line, mint fill,
+  /// start and peak elevation labels only; no stats header or grid ticks).
+  final bool compactTrailPage;
+
   const ElevationProfile({
     super.key,
     this.trail,
@@ -56,11 +71,15 @@ class ElevationProfile extends ConsumerStatefulWidget {
     this.chartHeight = 150,
     this.smoothingWindowSize = 30,
     this.onLineTouch,
+    this.onScrubChanged,
+    this.externalHighlightedDistanceM,
     this.enableLineTouch = true,
     this.durationOverride,
     this.livePositionMeters,
     this.splitLiveProgress = false,
     this.offTrailPreviewSpots,
+    this.showSlopeGradient = false,
+    this.compactTrailPage = false,
   });
 
   @override
@@ -68,13 +87,18 @@ class ElevationProfile extends ConsumerStatefulWidget {
 }
 
 class _ElevationProfileState extends ConsumerState<ElevationProfile> {
+  late List<TrackPoint> _rawPoints;
   late List<TrackPoint> _points;
-  int? _selectedIndex;
+  GpxTrailMetrics? _cachedMetrics;
+  ElevationScrubSample? _scrubSample;
+  double? _lastScrubDx;
 
   @override
   void initState() {
     super.initState();
+    _rawPoints = buildRawTrackPoints(widget.gpx);
     _points = _parseGpx(widget.gpx, widget.smoothingWindowSize);
+    _cachedMetrics = null;
   }
 
   @override
@@ -85,8 +109,11 @@ class _ElevationProfileState extends ConsumerState<ElevationProfile> {
     // which made this check O(track) on every parent rebuild.
     if (!identical(oldWidget.gpx, widget.gpx) && oldWidget.gpx != widget.gpx ||
         oldWidget.smoothingWindowSize != widget.smoothingWindowSize) {
+      _rawPoints = buildRawTrackPoints(widget.gpx);
       _points = _parseGpx(widget.gpx, widget.smoothingWindowSize);
-      _selectedIndex = null;
+      _cachedMetrics = null;
+      _scrubSample = null;
+      _lastScrubDx = null;
     }
   }
 
@@ -97,62 +124,64 @@ class _ElevationProfileState extends ConsumerState<ElevationProfile> {
   Widget build(BuildContext context) {
     // Watched here so the widget rebuilds on unit change; helper methods
     // read it via ref.read within the same frame.
-    ref.watch(unitProvider);
+    final unit = ref.watch(unitProvider);
 
-    // A single point is not a profile: every axis range collapses to zero and
-    // the chart degenerates to one dot with no line. Reachable now that points
-    // lacking elevation are skipped rather than plotted at 0 — a recording
-    // whose first breadcrumb point came from the altitude-less seed fix has
-    // exactly one plottable point until its second real fix lands.
     if (_points.length < 2) {
-      return _EmptyState(height: widget.chartHeight);
+      return ElevationProfileEmptyState(height: widget.chartHeight);
     }
 
-    final minElev = _points.map((p) => p.elevationM).reduce(min);
-    final maxElev = _points.map((p) => p.elevationM).reduce(max);
+    var minPoint = _points.first;
+    var maxPoint = _points.first;
+    for (final p in _points) {
+      if (p.elevationM < minPoint.elevationM) minPoint = p;
+      if (p.elevationM > maxPoint.elevationM) maxPoint = p;
+    }
+    final minElev = minPoint.elevationM;
+    final maxElev = maxPoint.elevationM;
     final maxDist = _points.last.distanceM;
-    final fallbackSeconds = widget.trail != null
+    final trailDuration = widget.trail != null
         ? (trailDisplayDuration(widget.trail!) ?? 0)
         : 0.0;
     final maxDur =
         widget.durationOverride ??
-        (_points.last.duration > Duration.zero
-            ? _points.last.duration
-            : Duration(seconds: fallbackSeconds.round()));
+        (trailDuration > 0
+            ? Duration(seconds: trailDuration.round())
+            : null) ??
+        _points.last.duration;
 
     final yMin = (minElev / 100).floor() * 100.0;
     final yMax = ((maxElev + 100) / 50).ceil() * 50.0;
 
-    final xInterval = _niceInterval(maxDist, 5);
-    final yInterval = _niceInterval(yMax - yMin, 4);
+    final xInterval = niceChartInterval(maxDist, 5);
+    final yInterval = niceChartInterval(yMax - yMin, 4);
 
-    final showScrubStats =
-        _selectedIndex != null &&
-        _selectedIndex! > 0 &&
-        _selectedIndex! < _points.length;
+    final activeScrub = _scrubSample ??
+        (widget.externalHighlightedDistanceM != null
+            ? sampleElevationAtDistance(
+                rawPoints: _rawPoints.length >= 2 ? _rawPoints : _points,
+                chartPoints: _points,
+                distanceM: widget.externalHighlightedDistanceM!,
+              )
+            : null);
 
     final Widget statsHeader;
-    if (showScrubStats) {
-      final pt = _points[_selectedIndex!];
+    if (activeScrub != null) {
       statsHeader = _buildStatsHeader([
         _buildStatText(
-          pt.duration.pretty(
-            abbreviated: true,
-            tersity: DurationTersity.minute,
-          ),
+          formatDuration(activeScrub.duration),
           FontAwesomeIcons.clock,
         ),
         _buildStatText(
-          formatDistance(pt.distanceM, unit: ref.read(unitProvider)),
+          formatDistance(activeScrub.distanceM, unit: unit),
           FontAwesomeIcons.ruler,
         ),
         _buildStatText(
-          formatElevation(pt.elevationM, unit: ref.read(unitProvider)),
+          formatElevation(activeScrub.elevationM, unit: unit),
           FontAwesomeIcons.mountain,
         ),
         _buildStatText(
-          '${pt.gradient >= 0 ? '+' : ''}${pt.gradient.toStringAsFixed(1)}%',
-          pt.gradient >= 0
+          '${activeScrub.gradePct >= 0 ? '+' : ''}${formatDecimal(activeScrub.gradePct, maxDecimals: 1)}%',
+          activeScrub.gradePct >= 0
               ? FontAwesomeIcons.arrowTrendUp
               : FontAwesomeIcons.arrowTrendDown,
         ),
@@ -165,28 +194,49 @@ class _ElevationProfileState extends ConsumerState<ElevationProfile> {
         elevationGain = trail.elevationGain;
         elevationLoss = trail.elevationLoss;
       } else {
-        final metrics = computeTrailMetrics(widget.gpx);
+        final metrics = _cachedMetrics ??= computeTrailMetrics(widget.gpx);
         elevationGain = metrics.elevationGain;
         elevationLoss = metrics.elevationLoss;
       }
       statsHeader = _buildStatsHeader([
         _buildStatText(
-          maxDur.pretty(abbreviated: true, tersity: DurationTersity.minute),
+          formatDuration(maxDur),
           FontAwesomeIcons.clock,
         ),
         _buildStatText(
-          formatDistance(maxDist, unit: ref.read(unitProvider)),
+          formatDistance(maxDist, unit: unit),
           FontAwesomeIcons.ruler,
         ),
         _buildStatText(
-          formatElevation(elevationGain, unit: ref.read(unitProvider)),
+          formatElevation(elevationGain, unit: unit),
           FontAwesomeIcons.arrowTrendUp,
         ),
         _buildStatText(
-          formatElevation(elevationLoss, unit: ref.read(unitProvider)),
+          formatElevation(elevationLoss, unit: unit),
           FontAwesomeIcons.arrowTrendDown,
         ),
       ]);
+    }
+
+    if (widget.compactTrailPage) {
+      final compactSpan = math.max(100.0, maxElev - minElev);
+      final compactYMin = minElev - compactSpan * 0.14;
+      final compactYMax = maxElev + compactSpan * 0.38;
+      return SizedBox(
+        height: widget.chartHeight,
+        child: _buildChart(
+          unit,
+          compactYMin,
+          compactYMax,
+          maxDist,
+          xInterval,
+          yInterval,
+          minElev: minElev,
+          maxElev: maxElev,
+          minOnRight: maxDist > 0 && minPoint.distanceM > maxDist * 0.5,
+          maxOnLeft: maxDist > 0 && maxPoint.distanceM < maxDist * 0.5,
+        ),
+      );
     }
 
     return Column(
@@ -195,7 +245,7 @@ class _ElevationProfileState extends ConsumerState<ElevationProfile> {
         SizedBox(
           height: widget.chartHeight,
           child: _buildChart(
-            minElev,
+            unit,
             yMin,
             yMax,
             maxDist,
@@ -221,73 +271,166 @@ class _ElevationProfileState extends ConsumerState<ElevationProfile> {
   }
 
   Widget _buildStatText(String text, FaIconData icon) {
+    final baseStyle = Theme.of(context).textTheme.labelLarge ?? const TextStyle();
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         FaIcon(icon, size: 16),
-        SizedBox(width: 4),
-        Text(text, style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(width: 4),
+        Text(text, style: tabularMetricStyle(baseStyle)),
       ],
     );
   }
 
+  void _updateScrubFromLocalDx(double localDx, double plotWidth, double maxDist) {
+    if (_points.length < 2 || plotWidth <= 0 || maxDist <= 0) return;
+    if (_lastScrubDx != null && (localDx - _lastScrubDx!).abs() < 0.5) {
+      return;
+    }
+    _lastScrubDx = localDx;
+
+    final fraction = ((localDx - _leftAxisWidth) / plotWidth).clamp(0.0, 1.0);
+    final distanceM = fraction * maxDist;
+    final sample = sampleElevationAtDistance(
+      rawPoints: _rawPoints.length >= 2 ? _rawPoints : _points,
+      chartPoints: _points,
+      distanceM: distanceM,
+    );
+
+    setState(() {
+      _scrubSample = sample;
+    });
+
+    widget.onScrubChanged?.call(sample);
+    widget.onLineTouch?.call(
+      TrackPoint(
+        distanceM: sample.distanceM,
+        elevationM: sample.elevationM,
+        lonlat: Geographic(lat: sample.lat, lon: sample.lon),
+        duration: sample.duration,
+        gradient: sample.gradePct,
+        color: elevationGradientColor(sample.gradePct),
+      ),
+    );
+  }
+
+  void _clearScrub() {
+    if (_scrubSample == null && _lastScrubDx == null) return;
+    setState(() {
+      _scrubSample = null;
+      _lastScrubDx = null;
+    });
+    widget.onScrubChanged?.call(null);
+    widget.onLineTouch?.call(null);
+  }
+
   // Must match leftTitles reservedSize so icon X positions align with the
-  // plot area — a private State field (not local) since both _buildChart
-  // and _lineChart need it.
-  static const _leftAxisWidth = 36.0;
+  // plot area.
+  static const _leftAxisWidth = 54.0;
   static const _iconSize = 14.0;
 
   Widget _buildChart(
-    double minElev,
+    String unit,
     double yMin,
     double yMax,
     double maxDist,
     double xInterval,
-    double yInterval,
-  ) {
-    final waypoints = (widget.trail?.expand?.waypointsViaTrail ?? [])
-        .where(
-          (w) => w.distanceFromStart != null && w.distanceFromStart! <= maxDist,
-        )
-        .toList();
+    double yInterval, {
+    double? minElev,
+    double? maxElev,
+    bool minOnRight = false,
+    bool maxOnLeft = false,
+  }) {
+    final leftAxisWidth = widget.compactTrailPage ? 0.0 : _leftAxisWidth;
+    final waypoints = widget.compactTrailPage
+        ? const <Waypoint>[]
+        : (widget.trail?.expand?.waypointsViaTrail ?? [])
+              .where(
+                (w) =>
+                    w.distanceFromStart != null &&
+                    w.distanceFromStart! <= maxDist,
+              )
+              .toList();
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final plotWidth = constraints.maxWidth - _leftAxisWidth;
+        final plotWidth = constraints.maxWidth - leftAxisWidth;
 
-        final spots = _points
-            .map((p) => FlSpot(p.distanceM, p.elevationM))
-            .toList();
-
-        final barData = LineChartBarData(
-          spots: spots,
-          isCurved: true,
-          curveSmoothness: 0.35,
-          barWidth: 2.5,
-          isStrokeCapRound: true,
-          dotData: const FlDotData(show: false),
-          gradient: _buildLineGradient(),
-          belowBarData: BarAreaData(show: true, gradient: _buildFillGradient()),
+        final chartChild = ElevationProfileChart(
+          points: _points,
+          rawPoints: _rawPoints,
+          waypoints: waypoints,
+          unit: unit,
+          yMin: yMin,
+          yMax: yMax,
+          maxDist: maxDist,
+          xInterval: xInterval,
+          yInterval: yInterval,
+          leftAxisWidth: leftAxisWidth,
+          showSlopeGradient: widget.compactTrailPage
+              ? false
+              : widget.showSlopeGradient,
+          splitLiveProgress: widget.splitLiveProgress,
+          livePositionMeters: widget.livePositionMeters,
+          offTrailPreviewSpots: widget.offTrailPreviewSpots,
+          scrubSample: _scrubSample,
+          externalHighlightedDistanceM: widget.externalHighlightedDistanceM,
+          compactTrailPage: widget.compactTrailPage,
+          minElev: minElev,
+          maxElev: maxElev,
+          minOnRight: minOnRight,
+          maxOnLeft: maxOnLeft,
         );
 
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            // ── Chart ──────────────────────────────────────────────────────────
-            _buildLiveChartListener(
-              context,
-              barData: barData,
-              spots: spots,
-              waypoints: waypoints,
-              yMin: yMin,
-              yMax: yMax,
-              maxDist: maxDist,
-              xInterval: xInterval,
-              yInterval: yInterval,
-            ),
-
-            // ── Waypoint icon markers ─────────────────────────────────────────
+            if (widget.enableLineTouch)
+              MouseRegion(
+                onHover: (event) => _updateScrubFromLocalDx(
+                  event.localPosition.dx,
+                  plotWidth,
+                  maxDist,
+                ),
+                onExit: (_) => _clearScrub(),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragStart: (details) => _updateScrubFromLocalDx(
+                    details.localPosition.dx,
+                    plotWidth,
+                    maxDist,
+                  ),
+                  onHorizontalDragUpdate: (details) => _updateScrubFromLocalDx(
+                    details.localPosition.dx,
+                    plotWidth,
+                    maxDist,
+                  ),
+                  onHorizontalDragEnd: (_) => _clearScrub(),
+                  onHorizontalDragCancel: _clearScrub,
+                  onLongPressStart: (details) => _updateScrubFromLocalDx(
+                    details.localPosition.dx,
+                    plotWidth,
+                    maxDist,
+                  ),
+                  onLongPressMoveUpdate: (details) => _updateScrubFromLocalDx(
+                    details.localPosition.dx,
+                    plotWidth,
+                    maxDist,
+                  ),
+                  onLongPressEnd: (_) => _clearScrub(),
+                  onTapDown: (details) => _updateScrubFromLocalDx(
+                    details.localPosition.dx,
+                    plotWidth,
+                    maxDist,
+                  ),
+                  onTapUp: (_) => _clearScrub(),
+                  onTapCancel: _clearScrub,
+                  child: chartChild,
+                ),
+              )
+            else
+              chartChild,
             ...waypoints.map((w) {
               final fraction = (w.distanceFromStart! / maxDist).clamp(0.0, 1.0);
               final left =
@@ -300,10 +443,10 @@ class _ElevationProfileState extends ConsumerState<ElevationProfile> {
                 left: left,
                 top: 4,
                 child: Container(
-                  padding: EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.primary,
-                    borderRadius: BorderRadius.all(Radius.circular(16)),
+                    borderRadius: const BorderRadius.all(Radius.circular(16)),
                   ),
                   child: FaIcon(
                     w.icon,
@@ -318,780 +461,4 @@ class _ElevationProfileState extends ConsumerState<ElevationProfile> {
       },
     );
   }
-
-  Widget _buildLiveChartListener(
-    BuildContext context, {
-    required LineChartBarData barData,
-    required List<FlSpot> spots,
-    required List<Waypoint> waypoints,
-    required double yMin,
-    required double yMax,
-    required double maxDist,
-    required double xInterval,
-    required double yInterval,
-  }) {
-    Widget withOffTrail(double? liveMeters) {
-      final preview = widget.offTrailPreviewSpots;
-      if (preview == null) {
-        return _lineChart(
-          context,
-          liveMeters,
-          null,
-          barData: barData,
-          spots: spots,
-          waypoints: waypoints,
-          yMin: yMin,
-          yMax: yMax,
-          maxDist: maxDist,
-          xInterval: xInterval,
-          yInterval: yInterval,
-        );
-      }
-      return ValueListenableBuilder<List<FlSpot>?>(
-        valueListenable: preview,
-        builder: (context, offTrailSpots, _) => _lineChart(
-          context,
-          liveMeters,
-          offTrailSpots,
-          barData: barData,
-          spots: spots,
-          waypoints: waypoints,
-          yMin: yMin,
-          yMax: yMax,
-          maxDist: maxDist,
-          xInterval: xInterval,
-          yInterval: yInterval,
-        ),
-      );
-    }
-
-    final live = widget.livePositionMeters;
-    if (live == null) {
-      return withOffTrail(null);
-    }
-    return ValueListenableBuilder<double?>(
-      valueListenable: live,
-      builder: (context, liveMeters, _) => withOffTrail(liveMeters),
-    );
-  }
-
-  /// Builds the actual `LineChart` — factored out of [_buildChart] so the
-  /// live-marker branch there can rebuild only this widget (via
-  /// [ValueListenableBuilder]) on every GPS fix, never the surrounding
-  /// [LayoutBuilder]/waypoint-icon tree. [liveMeters] is the along-track
-  /// distance of the live marker (chart x units), or null to hide it.
-  Widget _lineChart(
-    BuildContext context,
-    double? liveMeters,
-    List<FlSpot>? offTrailSpots, {
-    required LineChartBarData barData,
-    required List<FlSpot> spots,
-    required List<Waypoint> waypoints,
-    required double yMin,
-    required double yMax,
-    required double maxDist,
-    required double xInterval,
-    required double yInterval,
-  }) {
-    final lineBarsData = <LineChartBarData>[];
-
-    if (widget.splitLiveProgress && liveMeters != null && maxDist > 0) {
-      final splitX = liveMeters.clamp(0.0, maxDist);
-      final splitY = elevationAtDistance(_points, splitX);
-
-      final walkedSpots = <FlSpot>[
-        for (final p in _points)
-          if (p.distanceM < splitX) FlSpot(p.distanceM, p.elevationM),
-      ];
-      if (walkedSpots.isNotEmpty && walkedSpots.last.x < splitX) {
-        walkedSpots.add(FlSpot(splitX, splitY));
-      } else if (walkedSpots.isEmpty && splitX > 0) {
-        walkedSpots.add(FlSpot(0.0, _points.first.elevationM));
-        walkedSpots.add(FlSpot(splitX, splitY));
-      }
-
-      final upcomingPoints = <TrackPoint>[];
-      final trailing = _points.where((p) => p.distanceM > splitX).toList();
-      if (trailing.isNotEmpty) {
-        if (trailing.first.distanceM > splitX) {
-          upcomingPoints.add(
-            TrackPoint(
-              distanceM: splitX,
-              elevationM: splitY,
-              lonlat: trailing.first.lonlat,
-              gradient: trailing.first.gradient,
-            ),
-          );
-        }
-        upcomingPoints.addAll(trailing);
-      }
-
-      if (walkedSpots.length >= 2) {
-        lineBarsData.add(
-          LineChartBarData(
-            spots: walkedSpots,
-            isCurved: true,
-            curveSmoothness: 0.35,
-            barWidth: 2.5,
-            isStrokeCapRound: true,
-            dotData: const FlDotData(show: false),
-            color: const Color(0xFF94A3B8),
-            belowBarData: BarAreaData(
-              show: true,
-              color: const Color(0xFF94A3B8).withValues(alpha: 0.14),
-            ),
-          ),
-        );
-      }
-
-      if (upcomingPoints.length >= 2) {
-        lineBarsData.add(
-          LineChartBarData(
-            spots: upcomingPoints
-                .map((p) => FlSpot(p.distanceM, p.elevationM))
-                .toList(),
-            isCurved: true,
-            curveSmoothness: 0.35,
-            barWidth: 2.5,
-            isStrokeCapRound: true,
-            dotData: const FlDotData(show: false),
-            gradient: _buildSegmentLineGradient(
-              upcomingPoints,
-              splitX,
-              maxDist,
-            ),
-            belowBarData: BarAreaData(
-              show: true,
-              gradient: _buildSegmentFillGradient(
-                upcomingPoints,
-                splitX,
-                maxDist,
-              ),
-            ),
-          ),
-        );
-      }
-
-      if (lineBarsData.isEmpty) {
-        lineBarsData.add(barData);
-      }
-    } else {
-      lineBarsData.add(barData);
-    }
-
-    if (offTrailSpots != null && offTrailSpots.length >= 2) {
-      lineBarsData.add(
-        LineChartBarData(
-          spots: offTrailSpots,
-          isCurved: false,
-          color: const Color(0xFFF97316),
-          barWidth: 2.5,
-          isStrokeCapRound: true,
-          dashArray: const [6, 4],
-          dotData: const FlDotData(show: false),
-        ),
-      );
-    }
-
-    final verticalLines = waypoints.map((w) {
-      return VerticalLine(
-        x: w.distanceFromStart!,
-        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.2),
-        strokeWidth: 1,
-        dashArray: [4, 4],
-      );
-    }).toList();
-
-    if (liveMeters != null && maxDist > 0) {
-      final x = liveMeters.clamp(0.0, maxDist);
-      final y = elevationAtDistance(_points, x);
-      final primary = Theme.of(context).colorScheme.primary;
-      // Solid — the waypoint lines above are dashed [4, 4] and the grid
-      // [6, 4], so solid reads as "live" rather than a static reference.
-      verticalLines.add(
-        VerticalLine(
-          x: x,
-          color: primary.withValues(alpha: 0.6),
-          strokeWidth: 1.5,
-        ),
-      );
-      // A single-spot bar: fl_chart's generateNormalBarPath explicitly
-      // supports `size == 1`, and its dot is drawn by drawDots when
-      // dotData.show is true. The dot mirrors the scrub indicator's
-      // radius-5/stroked look so the two read as the same family.
-      lineBarsData.add(
-        LineChartBarData(
-          spots: [FlSpot(x, y)],
-          isCurved: false,
-          color: Colors.transparent,
-          barWidth: 0,
-          dotData: FlDotData(
-            show: true,
-            getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
-              radius: 5,
-              color: primary,
-              strokeColor: Theme.of(context).colorScheme.surface,
-              strokeWidth: 2,
-            ),
-          ),
-        ),
-      );
-    }
-
-    return LineChart(
-      LineChartData(
-        minX: 0,
-        maxX: _points.last.distanceM,
-        minY: yMin,
-        maxY: yMax,
-        showingTooltipIndicators:
-            !widget.splitLiveProgress &&
-                _selectedIndex != null &&
-                _selectedIndex! > 0 &&
-                _selectedIndex! < spots.length
-            ? [
-                ShowingTooltipIndicators([
-                  LineBarSpot(barData, 0, spots[_selectedIndex!]),
-                ]),
-              ]
-            : [],
-        clipData: const FlClipData.all(),
-        backgroundColor: Colors.transparent,
-        gridData: FlGridData(
-          show: true,
-          drawVerticalLine: false,
-          horizontalInterval: yInterval,
-          getDrawingHorizontalLine: (value) => FlLine(
-            color: Colors.black.withValues(alpha: 0.1),
-            strokeWidth: 1,
-            dashArray: [6, 4],
-          ),
-        ),
-        borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: _leftAxisWidth,
-              interval: yInterval,
-              getTitlesWidget: (value, meta) {
-                if (value == meta.min || value == meta.max) {
-                  return const SizedBox.shrink();
-                }
-                return Text(
-                  formatElevation(value, unit: ref.read(unitProvider)),
-                  style: const TextStyle(
-                    color: Color(0xFF888899),
-                    fontSize: 10,
-                    fontFamily: 'monospace',
-                  ),
-                );
-              },
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 22,
-              interval: xInterval,
-              getTitlesWidget: (value, meta) {
-                if (value == meta.max) return const SizedBox.shrink();
-                return Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    formatDistance(value, unit: ref.read(unitProvider)),
-                    style: const TextStyle(
-                      color: Color(0xFF888899),
-                      fontSize: 10,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          topTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          rightTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-        ),
-        lineTouchData: LineTouchData(
-          enabled: widget.enableLineTouch,
-          handleBuiltInTouches: true,
-          getTouchLineEnd: (_, _) {
-            return yMax;
-          },
-          touchCallback: (event, response) {
-            if (event is FlLongPressEnd ||
-                event is FlPanEndEvent ||
-                event is FlTapUpEvent) {
-              setState(() {
-                _selectedIndex = null;
-              });
-              widget.onLineTouch?.call(null);
-            } else {
-              // Touch collects the nearest spot from EVERY bar and sorts by
-              // pixel distance — with the live-marker bar present, `.first`
-              // could be its single spot instead of the profile line's.
-              // Only barIndex 0 (the profile line) should ever drive
-              // scrubbing.
-              final spot = response?.lineBarSpots?.firstWhereOrNull(
-                (s) => s.barIndex == 0,
-              );
-              if (spot != null) {
-                final index = spot.spotIndex;
-                setState(() {
-                  _selectedIndex = index;
-                });
-                final point = _points[index];
-                widget.onLineTouch?.call(point);
-              }
-            }
-          },
-          getTouchedSpotIndicator: (barData, spotIndexes) {
-            // fl_chart passes no bar index here. The profile line's own
-            // dotData is `show: false` while the live-marker bar's is
-            // `show: true`, so that flag is what discriminates the two —
-            // the marker bar must never render the scrub indicator.
-            if (barData.dotData.show) {
-              return List<TouchedSpotIndicatorData?>.filled(
-                spotIndexes.length,
-                null,
-              );
-            }
-            return spotIndexes.map((i) {
-              return TouchedSpotIndicatorData(
-                FlLine(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.4),
-                  strokeWidth: 1,
-                ),
-                FlDotData(
-                  getDotPainter: (spot, percent, bar, index) =>
-                      FlDotCirclePainter(
-                        radius: 5,
-                        color: _gradientColor(_points[index].gradient),
-                        strokeColor: Colors.white,
-                        strokeWidth: 1.5,
-                      ),
-                ),
-              );
-            }).toList();
-          },
-          touchTooltipData: LineTouchTooltipData(
-            getTooltipColor: (_) => Theme.of(context).primaryColor,
-            tooltipBorderRadius: const BorderRadius.all(Radius.circular(8)),
-            getTooltipItems: (spots) {
-              return spots.map((spot) => null).toList();
-            },
-          ),
-        ),
-        lineBarsData: lineBarsData,
-
-        // ── Waypoint (+ live marker) vertical lines ────────────────────────
-        extraLinesData: ExtraLinesData(verticalLines: verticalLines),
-      ),
-      duration: const Duration(milliseconds: 0),
-    );
-  }
-
-  LinearGradient _buildLineGradient() =>
-      _buildSegmentLineGradient(_points, 0.0, _points.last.distanceM);
-
-  LinearGradient _buildFillGradient() =>
-      _buildSegmentFillGradient(_points, 0.0, _points.last.distanceM);
-
-  LinearGradient _buildSegmentLineGradient(
-    List<TrackPoint> points,
-    double startX,
-    double endX,
-  ) => _buildGradientRange(points, startX, endX, alpha: 1.0);
-
-  LinearGradient _buildSegmentFillGradient(
-    List<TrackPoint> points,
-    double startX,
-    double endX,
-  ) => _buildGradientRange(points, startX, endX, alpha: 0.18);
-
-  LinearGradient _buildGradientRange(
-    List<TrackPoint> points,
-    double startX,
-    double endX, {
-    required double alpha,
-  }) {
-    final span = endX - startX;
-    if (points.isEmpty || span <= 0) {
-      final fallback = alpha < 1.0
-          ? const Color(0xFF6D28D9).withValues(alpha: 0.3)
-          : Colors.purple;
-      return LinearGradient(
-        colors: [
-          fallback,
-          alpha < 1.0 ? Colors.transparent : fallback,
-        ],
-        begin: alpha < 1.0 ? Alignment.topCenter : Alignment.centerLeft,
-        end: alpha < 1.0 ? Alignment.bottomCenter : Alignment.centerRight,
-      );
-    }
-
-    final colors = <Color>[];
-    final stops = <double>[];
-
-    for (final pt in points) {
-      final stop = ((pt.distanceM - startX) / span).clamp(0.0, 1.0);
-      if (stops.isNotEmpty && stop <= stops.last) continue;
-      stops.add(stop);
-      final base = _gradientColor(pt.gradient);
-      colors.add(alpha < 1.0 ? base.withValues(alpha: alpha) : base);
-    }
-
-    if (stops.isEmpty) {
-      final c = _gradientColor(points.first.gradient);
-      final colored = alpha < 1.0 ? c.withValues(alpha: alpha) : c;
-      return LinearGradient(colors: [colored, colored]);
-    }
-
-    if (stops.first > 0.0) {
-      stops.insert(0, 0.0);
-      colors.insert(0, colors.first);
-    }
-    if (stops.last < 1.0) {
-      stops.add(1.0);
-      colors.add(colors.last);
-    }
-    if (stops.length == 1) {
-      stops.add(1.0);
-      colors.add(colors.last);
-    }
-
-    return LinearGradient(
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-      colors: colors,
-      stops: stops,
-    );
-  }
-}
-
-class TrackPoint {
-  final double distanceM;
-  double elevationM;
-  Duration duration;
-  double gradient;
-  Color color;
-  Geographic lonlat;
-
-  TrackPoint({
-    required this.distanceM,
-    required this.elevationM,
-    required this.lonlat,
-
-    this.duration = Duration.zero,
-    this.gradient = 0,
-    this.color = Colors.white,
-  });
-}
-
-void _smoothElevations(List<TrackPoint> points, {required int windowSize}) {
-  if (windowSize < 1) windowSize = 1;
-  if (windowSize == 1 || points.length < 2) return;
-
-  final half = windowSize ~/ 2;
-  final smoothed = List<double>.filled(points.length, 0);
-
-  for (int i = 0; i < points.length; i++) {
-    final start = max(0, i - half);
-    final end = min(points.length, i + half + 1); // exclusive
-
-    double weightedSum = 0;
-    double weightTotal = 0;
-
-    for (int j = start; j < end; j++) {
-      final weight = (j - start + 1).toDouble();
-      weightedSum += points[j].elevationM * weight;
-      weightTotal += weight;
-    }
-
-    smoothed[i] = weightedSum / weightTotal;
-  }
-
-  for (int i = 0; i < points.length; i++) {
-    points[i].elevationM = smoothed[i];
-  }
-}
-
-Color _gradientColor(double gradientPct) {
-  final g = gradientPct.clamp(-20.0, 20.0);
-
-  // ── Descents (negative) ───────────────────────────────────────────────────
-  if (g <= -10) return const Color(0xFF1565C0); // deep blue
-  if (g <= -6) return const Color(0xFF2196F3); // blue
-  if (g <= -3) return const Color(0xFF4DD0E1); // cyan
-  if (g < 0) return const Color(0xFF90CAF9); // light blue
-
-  // ── Flat ──────────────────────────────────────────────────────────────────
-  if (g < 3) return const Color(0xFF9575CD); // soft purple
-
-  // ── Ascents (positive) ────────────────────────────────────────────────────
-  if (g < 6) return const Color(0xFFCDDC39); // yellow-green
-  if (g < 9) return const Color(0xFFFFA726); // amber
-  if (g < 13) return const Color(0xFFEF6C00); // deep orange
-  return const Color(0xFFD32F2F); // crimson red
-}
-
-double _niceInterval(double range, int targetCount) {
-  if (range <= 0) return 1.0; // guard against flat/zero-range data
-  final raw = range / targetCount;
-  final magnitude = pow(10, (log(raw) / ln10).floor()).toDouble();
-  final residual = raw / magnitude;
-  if (residual <= 1) return magnitude;
-  if (residual <= 2) return 2 * magnitude;
-  if (residual <= 5) return 5 * magnitude;
-  return 10 * magnitude;
-}
-
-/// Shown when fewer than two points carry elevation. The track itself may be
-/// complete, so the copy must not claim that it is missing. Unfilled because
-/// the profile sits on several different surfaces.
-class _EmptyState extends StatelessWidget {
-  final double height;
-
-  const _EmptyState({required this.height});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return SizedBox(
-      height: height,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.terrain, size: 32, color: color),
-            const SizedBox(height: 8),
-            Text(
-              AppLocalizations.of(context)!.no_elevation_data,
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: color),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Douglas-Peucker-style thinning for the chart. Top-level (was a State
-/// member) so buildElevationTrackPoints below can be tested outside a
-/// widget. Pure — it never touched instance state.
-List<TrackPoint> _simplifyTrackPoints(
-  List<TrackPoint> points,
-  int targetCount,
-) {
-  if (points.length <= targetCount) return points;
-
-  final numBuckets = targetCount ~/ 2;
-  final bucketSize = points.length / numBuckets;
-  final result = <TrackPoint>[];
-
-  result.add(points.first);
-
-  for (int i = 0; i < numBuckets; i++) {
-    final start = max(1, (i * bucketSize).floor());
-    final end = min(points.length - 1, ((i + 1) * bucketSize).floor());
-    if (start >= end) continue;
-
-    int minIdx = start;
-    int maxIdx = start;
-    double minEle = points[start].elevationM;
-    double maxEle = points[start].elevationM;
-
-    for (int j = start + 1; j < end; j++) {
-      final ele = points[j].elevationM;
-      if (ele < minEle) {
-        minEle = ele;
-        minIdx = j;
-      }
-      if (ele > maxEle) {
-        maxEle = ele;
-        maxIdx = j;
-      }
-    }
-
-    if (minIdx == maxIdx) {
-      result.add(points[minIdx]);
-    } else if (minIdx < maxIdx) {
-      result.add(points[minIdx]);
-      result.add(points[maxIdx]);
-    } else {
-      result.add(points[maxIdx]);
-      result.add(points[minIdx]);
-    }
-  }
-
-  if (result.last != points.last) {
-    result.add(points.last);
-  }
-
-  final uniqueResult = <TrackPoint>[];
-  for (final pt in result) {
-    if (uniqueResult.isEmpty || uniqueResult.last != pt) {
-      uniqueResult.add(pt);
-    }
-  }
-
-  return uniqueResult;
-}
-
-/// Every plottable sample of [gpx], unsmoothed and unsimplified.
-///
-/// `distanceM` is the elevation chart's x-axis coordinate; `lonlat` the
-/// sample position — together they are the polyline `TrackPositionMatcher`
-/// matches live fixes against, so the marker lands on the chart's own axis.
-/// Keep this the single source of that axis: the chart's own points (see
-/// [buildElevationTrackPoints]) are a subset of these with identical
-/// `distanceM`.
-///
-/// Top-level (was a private State method, which put the chart's distance
-/// accumulation out of reach of any unit test — and that is precisely where
-/// the raw-vs-smoothed mismatch below hid) — also called directly by
-/// `navigation_screen.dart` to build the polyline `TrackPositionMatcher`
-/// matches against.
-List<TrackPoint> buildRawTrackPoints(Gpx gpx) {
-  if (gpx.allWaypoints.isEmpty) return [];
-
-  final result = <TrackPoint>[];
-  Duration cumDuration = Duration.zero;
-
-  // RAW per-sample cumulative distance — deliberately NOT the smoothed total.
-  //
-  // These two are different things and must not be conflated: the smoothed
-  // accumulator (computeTrailMetrics / trail.distance) is a DENOISED ESTIMATE
-  // OF TRAIL LENGTH, while this is a PLOTTING COORDINATE saying where each
-  // sample actually sits along the track. They legitimately differ, and the
-  // gap grows with GPS jitter.
-  //
-  // Driving the axis from the smoothed accumulator was tried and reverted: it
-  // only advances once per ~5 m, so consecutive samples share an x, and the
-  // gradient below (dElev / dDist) then divides a one-sample numerator by a
-  // zero or multi-sample denominator. Measured on a true constant 10% grade at
-  // 1.5 m sampling: 46 of 60 points read 0.0% and the rest 2.5%, all of which
-  // fall in _gradientColor's "flat" bucket — the chart's gradient colouring is
-  // destroyed for any 1 Hz recording. Waypoint markers broke too, since
-  // Waypoint.distanceFromStart is raw from both producers.
-  //
-  // If the axis maximum must equal the trail's reported distance, scale this
-  // axis by (smoothed / raw) and keep computing the gradient from raw deltas —
-  // do not swap the accumulator.
-  double cumDist = 0;
-  Wpt? prevPoint;
-
-  for (final track in gpx.trks) {
-    for (final segment in track.trksegs) {
-      for (final wpt in segment.trkpts) {
-        if (wpt.lat == null || wpt.lon == null) continue;
-        // A point with no usable elevation is skipped rather than plotted at
-        // 0. `wpt.ele ?? 0` was the third of the three disagreeing answers to
-        // "is this elevation usable?" that conversion.dart's hasUsablePosition
-        // doc comment warns about, and it is visible: a live recording's first
-        // breadcrumb point carries no altitude when the session seeded from an
-        // already-resolved map marker, so plotting it at 0 drew a cliff from
-        // sea level to the device's real altitude at the start of the chart.
-        // computeTrailMetrics already skips these; the chart now agrees.
-        final elevation = parseGpxElevation(wpt.ele);
-        if (elevation == null) continue;
-
-        if (prevPoint != null) {
-          final hop = haversineMeters(prevPoint, wpt);
-          if (hop.isFinite) cumDist += hop;
-
-          final prevTime = prevPoint.time;
-          final currTime = wpt.time;
-          if (prevTime != null && currTime != null) {
-            final delta = currTime.difference(prevTime);
-            if (delta > Duration.zero) cumDuration += delta;
-          }
-        }
-        prevPoint = wpt;
-
-        result.add(
-          TrackPoint(
-            distanceM: cumDist,
-            elevationM: elevation,
-            lonlat: Geographic(lat: wpt.lat!, lon: wpt.lon!),
-            duration: cumDuration,
-            gradient: 0,
-            color: Colors.white,
-          ),
-        );
-      }
-    }
-  }
-
-  return result;
-}
-
-/// Builds the elevation chart's track points from [gpx]: the same raw walk
-/// as [buildRawTrackPoints], smoothed, coloured by gradient, and thinned to
-/// 250 points for the chart.
-///
-/// Top-level and `@visibleForTesting` purely so it can be exercised without a
-/// widget: this was a private State method, which put the chart's distance
-/// accumulation out of reach of any unit test — and that is precisely where
-/// the raw-vs-smoothed mismatch below hid.
-@visibleForTesting
-List<TrackPoint> buildElevationTrackPoints(Gpx gpx, int windowSize) {
-  final result = buildRawTrackPoints(gpx);
-  if (result.isEmpty) return [];
-
-  _smoothElevations(result, windowSize: windowSize);
-
-  for (int i = 0; i < result.length; i++) {
-    if (i == 0) {
-      result[i].gradient = 0;
-    } else {
-      final dElev = result[i].elevationM - result[i - 1].elevationM;
-      final dDist = result[i].distanceM - result[i - 1].distanceM;
-      result[i].gradient = dDist > 0 ? (dElev / dDist) * 100 : 0;
-    }
-    result[i].color = _gradientColor(result[i].gradient);
-  }
-  result[0].color = result.length > 1 ? result[1].color : _gradientColor(0);
-
-  return _simplifyTrackPoints(result, 250);
-}
-
-/// Linear-interpolated elevation at [distanceM] along [points] (chart x-axis
-/// units — see [buildElevationTrackPoints]). Clamps to the first/last
-/// point's elevation outside the track's range. Requires `points.length >=
-/// 2` and strictly ascending `distanceM` (guaranteed by the builders above).
-@visibleForTesting
-double elevationAtDistance(List<TrackPoint> points, double distanceM) {
-  assert(points.length >= 2, 'elevationAtDistance needs at least 2 points');
-
-  if (distanceM <= points.first.distanceM) return points.first.elevationM;
-  if (distanceM >= points.last.distanceM) return points.last.elevationM;
-
-  var lo = 0;
-  var hi = points.length - 1;
-  while (hi - lo > 1) {
-    final mid = (lo + hi) >> 1;
-    if (points[mid].distanceM <= distanceM) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
-  }
-
-  final a = points[lo];
-  final b = points[hi];
-  final span = b.distanceM - a.distanceM;
-  if (span <= 0) return a.elevationM;
-  final t = (distanceM - a.distanceM) / span;
-  return a.elevationM + (b.elevationM - a.elevationM) * t;
 }

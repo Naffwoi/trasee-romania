@@ -26,7 +26,7 @@
 		<string>zh</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>wanderer</string>
+	<string>hiiko</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -51,7 +51,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>wanderer</string>
+	<string>hiiko</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -73,7 +73,7 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>wanderer</string>
+				<string>hiiko</string>
 			</array>
 		</dict>
 	</array>
@@ -118,17 +118,24 @@
 		</dict>
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Wanderer uses Bluetooth to share your trail group position offline and relay SOS alerts when there is no mobile signal.</string>
+	<string>hiiko folosește Bluetooth ca să arate grupul pe hartă fără semnal și să trimită alerte SOS către drumeții din apropiere.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Wanderer needs camera access so you can take a new profile photo.</string>
+	<string>hiiko are nevoie de cameră ca să faci poze de pe traseu sau de profil.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Wanderer needs your location at all times to continue navigation when the screen locks.</string>
+	<string>hiiko are nevoie de locație și când ecranul e blocat, ca să continue navigarea și să te anunțe dacă ieși de pe traseu.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>NavigationPreciseLocation</key>
+		<string>Navigarea are nevoie de locația ta exactă ca să te ghideze pe potecă și să te anunțe dacă te abați.</string>
+	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Your location is shown on the map to help you navigate trails.</string>
+	<string>Îți arătăm unde ești pe hartă și te anunțăm dacă ieși de pe traseu.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Wanderer uses motion and barometer sensors to show which way you are facing, keep your recorded track accurate between GPS fixes, and measure elevation gain.</string>
+	<string>Folosim senzorii telefonului ca să știm când stai pe loc și să nu sară poziția, încotro privești (busola) și cât urci (barometrul).</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Aplicația poate salva în galerie fotografiile de pe trasee doar când îi ceri tu.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Wanderer needs access to your photo library so you can choose a profile avatar.</string>
+	<string>hiiko are nevoie de acces la galerie ca să alegi poze de pe traseu sau de profil.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

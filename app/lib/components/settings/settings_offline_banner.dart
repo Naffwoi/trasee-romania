@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
 
 /// Single shared offline banner shown at the top of every network-dependent
 /// settings sub-screen. A one-line insert per screen, restructuring no
 /// control tree — the "single banner" option CONTEXT's Discretion section
 /// explicitly permits for keeping Settings browsable-but-read-only offline.
 ///
-/// Distinct from `WandererOfflineState` (a full-area takeover with a retry
+/// Distinct from `HiikoOfflineState` (a full-area takeover with a retry
 /// CTA for screens that have nothing to show): this is an inline strip above
 /// content that stays fully browsable.
 class SettingsOfflineBanner extends ConsumerWidget {

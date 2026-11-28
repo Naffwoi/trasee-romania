@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:hiiko/util/map/heading_math.dart' show normalizeHeading;
+
 const double _rad = math.pi / 180.0;
 const double _dayMs = 86400000.0;
 const double _j1970 = 2440588.0;
@@ -104,17 +106,17 @@ SunPosition getSunPosition(DateTime date, double lat, double lon) {
           .clamp(-1.0, 1.0);
   final hRad = math.asin(sinAlt);
   final refr = hRad >= -0.02 ? astroRefractionRad(hRad) : 0.0;
-  final az =
-      (math.atan2(
-                    math.sin(hAngle),
-                    math.cos(hAngle) * math.sin(phi) -
-                        math.tan(c.dec) * math.cos(phi),
-                  ) /
-                  _rad +
-              540.0) %
-          360.0;
+  final az = normalizeHeading(
+    math.atan2(
+              math.sin(hAngle),
+              math.cos(hAngle) * math.sin(phi) -
+                  math.tan(c.dec) * math.cos(phi),
+            ) /
+            _rad +
+        180.0,
+  );
   return SunPosition(
-    azimuthDeg: az < 0 ? az + 360.0 : az,
+    azimuthDeg: az,
     altitudeDeg: (hRad + refr) / _rad,
     trueAltitudeDeg: hRad / _rad,
   );

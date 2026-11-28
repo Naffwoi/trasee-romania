@@ -106,7 +106,11 @@ it.each([
             req.write(Buffer.alloc(8 * 1024, 120));
         });
         expect(response.status).toBe(401);
-        expect(JSON.parse(response.text)).toEqual({ message: "Unauthorized" });
+        expect(JSON.parse(response.text)).toEqual(
+            path === "/api/v1/list/form/abcdefghijklmn0"
+                ? { code: "unauthorized", message: "Unauthorized" }
+                : { message: "Unauthorized" },
+        );
         expect(receivedBeforeResponse).toBeLessThan(64 * 1024);
         expect(process.memoryUsage().rss - before).toBeLessThan(32 * 1024 * 1024);
     } finally {

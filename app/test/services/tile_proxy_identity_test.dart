@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/services/tile_proxy_identity.dart';
+import 'package:hiiko/services/tile_proxy_identity.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for the pure half of tile_proxy_identity.dart only (minting +

@@ -224,7 +224,7 @@ final class ShowSalvamontLayerProvider
 }
 
 String _$showSalvamontLayerHash() =>
-    r'd4693575446b68a647ed6fffbe0fc252a986b7a9';
+    r'47fef2c6dd367e4764a70d11472b326b3f706236';
 
 @ProviderFor(showAvalancheSlope)
 final showAvalancheSlopeProvider = ShowAvalancheSlopeProvider._();
@@ -266,7 +266,7 @@ final class ShowAvalancheSlopeProvider
 }
 
 String _$showAvalancheSlopeHash() =>
-    r'57e56f759fc350824d89476875f0417741d92176';
+    r'3677d4578aa72dbd2150766df474dda61a5bd15b';
 
 @ProviderFor(showSolarShadows)
 final showSolarShadowsProvider = ShowSolarShadowsProvider._();
@@ -307,4 +307,4 @@ final class ShowSolarShadowsProvider
   }
 }
 
-String _$showSolarShadowsHash() => r'cf96b0fd0113db8041a4f64bf4e06470f878686c';
+String _$showSolarShadowsHash() => r'2322d8a63ec1bafe3d7311925d59edfd7c284e47';

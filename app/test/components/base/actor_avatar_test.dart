@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/components/base/actor_avatar.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/provider/auth_provider.dart';
+import 'package:hiiko/components/base/actor_avatar.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/provider/auth_provider.dart';
 
 // ---------------------------------------------------------------------------
 // Regression guard for the "author avatar is a blank grey circle" bug.

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5,24 +6,33 @@ import wawoff2 from "wawoff2";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, "..");
-const FONT_DIR = path.join(WEB_ROOT, "static/fonts/IBMPlexSans");
+const FONT_DIR = path.join(WEB_ROOT, "static/fonts/Figtree");
 const OFM_STYLE_PATH = path.join(WEB_ROOT, "static/styles/ofm.json");
 
 const ACTIVE_FACES = [
-	"IBMPlexSans-Regular",
-	"IBMPlexSans-Italic",
-	"IBMPlexSans-Medium",
-	"IBMPlexSans-SemiBold",
-	"IBMPlexSans-Bold",
+	"Figtree-Regular-latin",
+	"Figtree-Regular-latin-ext",
+	"Figtree-Medium-latin",
+	"Figtree-Medium-latin-ext",
+	"Figtree-SemiBold-latin",
+	"Figtree-SemiBold-latin-ext",
+	"Figtree-Bold-latin",
+	"Figtree-Bold-latin-ext",
+	"Figtree-ExtraBold-latin",
+	"Figtree-ExtraBold-latin-ext",
 ];
 
 async function buildWoff2Fonts() {
 	for (const base of ACTIVE_FACES) {
 		const ttfPath = path.join(FONT_DIR, `${base}.ttf`);
 		const woff2Path = path.join(FONT_DIR, `${base}.woff2`);
-		const ttfBytes = await fs.readFile(ttfPath);
-		const compressed = await wawoff2.compress(ttfBytes);
-		await fs.writeFile(woff2Path, Buffer.from(compressed));
+		if (existsSync(ttfPath)) {
+			const ttfBytes = await fs.readFile(ttfPath);
+			const compressed = await wawoff2.compress(ttfBytes);
+			await fs.writeFile(woff2Path, Buffer.from(compressed));
+		} else if (!existsSync(woff2Path)) {
+			throw new Error(`Missing font asset: neither ${ttfPath} nor ${woff2Path} exists`);
+		}
 	}
 }
 

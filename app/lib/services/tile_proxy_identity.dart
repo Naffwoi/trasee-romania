@@ -9,8 +9,8 @@ library;
 
 import 'dart:math';
 
-import 'package:wanderer/entities/local_settings_entity.dart';
-import 'package:wanderer/objectbox.g.dart';
+import 'package:hiiko/entities/local_settings_entity.dart';
+import 'package:hiiko/objectbox.g.dart';
 
 /// IANA dynamic/private port range — the same range an ephemeral bind would
 /// have drawn from, so a persisted value is no more guessable. It is simply
@@ -56,7 +56,8 @@ bool isValidProxySecret(String secret) => _secretPattern.hasMatch(secret);
 TileProxyIdentity mintTileProxyIdentity({Random? random}) {
   final rng = random ?? Random.secure();
   final port =
-      kTileProxyPortMin + rng.nextInt(kTileProxyPortMax - kTileProxyPortMin + 1);
+      kTileProxyPortMin +
+      rng.nextInt(kTileProxyPortMax - kTileProxyPortMin + 1);
   final buffer = StringBuffer();
   for (var i = 0; i < 16; i++) {
     buffer.write(rng.nextInt(256).toRadixString(16).padLeft(2, '0'));

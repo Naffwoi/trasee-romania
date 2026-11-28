@@ -3,15 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import 'package:wanderer/components/async_loader.dart';
-import 'package:wanderer/components/base/actor_avatar.dart';
-import 'package:wanderer/components/base/wanderer_empty_state.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/actor.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/paged_load_more.dart';
-import 'package:wanderer/provider/profile/profile_follows_provider.dart';
-import 'package:wanderer/util/format.dart';
+import 'package:hiiko/components/async_loader.dart';
+import 'package:hiiko/components/base/actor_avatar.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_empty_state.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/actor.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/paged_load_more.dart';
+import 'package:hiiko/provider/profile/profile_follows_provider.dart';
+import 'package:hiiko/util/format.dart';
 
 class ProfileFollowScreen extends ConsumerStatefulWidget {
   final String handle;
@@ -91,10 +92,9 @@ class _ProfileFollowScreenState extends ConsumerState<ProfileFollowScreen> {
     });
 
     return Scaffold(
-      appBar: AppBar(
-        scrolledUnderElevation: 0,
-        leading: BackButton(onPressed: () => context.pop()),
-        title: Text(_title(context)),
+      appBar: HiikoPageHeader(
+        onBack: () => context.pop(),
+        titleText: _title(context),
       ),
       body: AsyncLoader<ProfileFollowsState>(
         asyncValue: followsAsync,
@@ -187,7 +187,7 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     if (type == 'following') {
-      return WandererEmptyState(
+      return HiikoEmptyState(
         icon: FontAwesomeIcons.userCheck,
         title: l.profile_following_empty_title,
         body: isOwn
@@ -197,7 +197,7 @@ class _EmptyState extends StatelessWidget {
         onAction: isOwn ? () => context.push('/search') : null,
       );
     }
-    return WandererEmptyState(
+    return HiikoEmptyState(
       icon: FontAwesomeIcons.userGroup,
       title: l.profile_followers_empty_title,
       body: isOwn

@@ -1,38 +1,56 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import 'package:wanderer/components/async_loader.dart';
-import 'package:wanderer/components/base/wanderer_searchbar.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/region_hierarchy_row.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/models/region_tree_node.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/region/region_provider.dart';
-import 'package:wanderer/provider/region/tile_repository_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/region/disk_usage.dart';
-import 'package:wanderer/util/region/tile_status.dart';
-import 'package:wanderer/util/region/tree.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_error.dart';
+import 'package:hiiko/components/base/hiiko_searchbar.dart';
+import 'package:hiiko/components/me/massif_catalog.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/journal/hike_summary.dart';
+import 'package:hiiko/models/region_hierarchy_row.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/models/region_tree_node.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/region/region_provider.dart';
+import 'package:hiiko/provider/region/tile_repository_provider.dart';
+import 'package:hiiko/provider/smart_outdoor_prefs_provider.dart'
+    show smartOutdoorPrefsProvider;
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/provider/trail/trail_library_provider.dart';
+import 'package:hiiko/services/massif_offline_pack_service.dart';
+import 'package:hiiko/services/offline_auto_update_coordinator.dart';
+import 'package:hiiko/services/tile_repository_manager.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/util/account_routes.dart';
+import 'package:hiiko/util/emergency/rescue_coordinates.dart'
+    show stripRomanianDiacritics;
+import 'package:hiiko/util/format.dart';
+import 'package:hiiko/util/navigation/smart_outdoor_prefs_store.dart';
+import 'package:hiiko/util/region/disk_usage.dart';
+import 'package:hiiko/util/region/tile_status.dart';
+import 'package:hiiko/util/region/tree.dart';
+
+/// Reference visual capacity (2 GB) for the offline storage summary bar.
+const int _kStorageReferenceBudgetBytes = 2 * 1024 * 1024 * 1024;
 
 /// One flattened, visible tree row: a node plus its indentation depth. Emitted
 /// by `flattenVisible` and consumed by the region ListView.
 typedef _RegionRow = ({RegionTreeNode node, int depth});
 
-/// The "Offline Maps/Regions" Settings screen — a flat,
-/// name-searchable, A-Z region list backed by `regionListNotifierProvider`,
-/// with a live disk-usage summary and correctly-disabled `building`/`error`
-/// catalog rows. Each ready region renders as two independent
-/// list tiles — Vector and Elevation data (DEM) — each with its own
-/// download/cancel/delete action; see `_buildActiveRow`.
-///
-/// A `ConsumerStatefulWidget` because it holds the local search-query state
-/// and the disk-usage `FutureBuilder`'s future (recreated only when the
-/// region-list snapshot identity changes, not on every unrelated rebuild).
+/// The "Offline Maps/Regions" Settings screen — a hierarchical,
+/// name-searchable region list backed by `regionListNotifierProvider`,
+/// with a live disk-usage storage summary bar, massif packs, and
+/// correctly-disabled `building`/`error` catalog rows. Each ready region
+/// renders as two independent list tiles — Vector and Elevation data (DEM) —
+/// each with its own download/cancel/delete action; see `_buildActiveRow`.
 class SettingsOfflineRegionsScreen extends ConsumerStatefulWidget {
   const SettingsOfflineRegionsScreen({super.key});
 
@@ -49,63 +67,82 @@ class _SettingsOfflineRegionsScreenState
   Future<int>? _diskUsageFuture;
 
   /// Set only for the genuine fresh-install edge case: zero cached regions
-  /// AND the initial catalog fetch failed. Every
-  /// other failure (a non-empty cached snapshot) surfaces a toast instead —
-  /// see `_refreshCatalog`.
+  /// AND the initial catalog fetch failed. Every other failure (a non-empty
+  /// cached snapshot) surfaces a toast instead — see `_refreshCatalog`.
   Object? _freshInstallError;
   StackTrace? _freshInstallStackTrace;
 
   /// Tree shape, built once per genuine hierarchy fetch inside
-  /// `_refreshCatalog` — NEVER rebuilt inside `build()`. `null`
-  /// means no successful hierarchy fetch has completed this session. Combined
-  /// with `_hierarchyLoadInFlight` it distinguishes "still loading" (skeleton)
-  /// from "fetch resolved with no tree" (the offline empty state).
+  /// `_refreshCatalog` — NEVER rebuilt inside `build()`.
   List<RegionTreeNode>? _treeRoots;
 
-  /// True while the initial `_refreshCatalog` round-trip is in flight. Seeded
-  /// `true` because `initState` always fires the fetch — seeding here (rather
-  /// than a `setState` at the top of `_refreshCatalog`) avoids calling
-  /// `setState` during `initState`. Cleared at every resolution point of the
-  /// fetch (success or either failure branch). While true AND `_treeRoots` is
-  /// still `null`, `build()` renders a skeletonized tree instead of the
-  /// offline empty state, so the "no connection" message no longer flashes on
-  /// every screen open before the fetch resolves.
+  /// True while the initial `_refreshCatalog` round-trip is in flight.
   bool _hierarchyLoadInFlight = true;
 
-  /// Expand state, keyed by group node id. Reseeded (via
-  /// `computeDefaultExpanded`) only when `_expandedSeeded` is false — i.e.
-  /// right after a fresh `_treeRoots` assignment — so a user's manual
-  /// expand/collapse survives unrelated rebuilds (download/progress ticks).
+  /// Expand state, keyed by group node id.
   Set<String> _expandedIds = {};
   bool _expandedSeeded = false;
+
+  bool _profileExpanded = false;
+  bool _batchUpdating = false;
 
   @override
   void initState() {
     super.initState();
 
-    // The catalog only exists on the backend, so offline there is nothing to
-    // fetch. Skipping the doomed round-trip suppresses the spurious error
-    // toast `_refreshCatalog` raises whenever cached regions exist, and lets
-    // the offline empty state render immediately rather than after a skeleton
-    // waits out a request that cannot succeed. Assigning the field directly
-    // is correct here — build has not run yet, so no setState is needed.
     if (!ref.read(onlineStatusProvider)) {
       _hierarchyLoadInFlight = false;
       return;
     }
 
-    // Fire-and-forget — never blocks the list on a
-    // network round-trip; the list renders the synchronous provider
-    // snapshot unconditionally below.
     _refreshCatalog();
   }
 
-  /// Refreshes the local catalog from the backend, then re-reads the
-  /// snapshot provider so the list reflects any upserted rows. On failure,
-  /// surfaces a toast ONLY if the current snapshot already has cached data
-  /// — an already-downloaded, usable-offline region must never disappear
-  /// just because a catalog refresh failed while offline. Reserves the
-  /// full-screen error treatment for the one case with nothing to show.
+  void _updateOutdoorPrefs(
+    SmartOutdoorPrefs Function(SmartOutdoorPrefs current) transform,
+  ) {
+    unawaited(ref.read(smartOutdoorPrefsProvider.notifier).update(transform));
+  }
+
+  Future<void> _onUpdateAllOutdated(List<RegionEntity> outdated) async {
+    if (_batchUpdating || outdated.isEmpty) return;
+    setState(() => _batchUpdating = true);
+    try {
+      final statusNotifier = ref.read(tileRepositoryStatusProvider.notifier);
+      TileRepositoryManager? manager;
+      try {
+        manager = ref.read(tileRepositoryManagerProvider);
+      } catch (_) {}
+      if (manager != null) {
+        await manager.updateAllOutdatedRegions(
+          regions: outdated,
+          downloadVector: (path) => statusNotifier.downloadVector(path),
+        );
+      } else {
+        for (final region in outdated) {
+          await statusNotifier.downloadVector(region.path);
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        final l10n = AppLocalizations.of(context)!;
+        ref
+            .read(toastProvider.notifier)
+            .add(
+              ToastMessage(
+                type: ToastType.error,
+                icon: FontAwesomeIcons.circleExclamation,
+                text: l10n.error_saving_settings,
+              ),
+            );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _batchUpdating = false);
+      }
+    }
+  }
+
   Future<void> _refreshCatalog() async {
     try {
       final hierarchyRows = await ref
@@ -114,11 +151,7 @@ class _SettingsOfflineRegionsScreenState
       if (!mounted) return;
       ref.invalidate(regionListNotifierProvider);
       setState(() {
-        // The backend already prunes to enabled leaves + ancestor groups
-        // (`?enabled=true`), so the tree is rendered as-received — no local
-        // pruning pass.
         _treeRoots = buildRegionTree(hierarchyRows);
-        // Reseed default-expand against the new tree shape on the next build.
         _expandedSeeded = false;
         _hierarchyLoadInFlight = false;
       });
@@ -150,25 +183,16 @@ class _SettingsOfflineRegionsScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final canvas = isDark ? HiikoTokens.darkBackground : HiikoTokens.sage;
     final regions = ref.watch(regionListNotifierProvider);
 
-    // Recreate the disk-usage future only when the region-list snapshot
-    // identity changes (e.g. after ref.invalidate post-mutation) — not on
-    // every unrelated rebuild (search typing, etc).
     if (!identical(_diskUsageRegions, regions)) {
       _diskUsageRegions = regions;
       _diskUsageFuture = totalRegionDiskUsageBytes(regions);
     }
 
-    // Render-time join — cheap on every build; the
-    // tree shape itself (`_treeRoots`) is NEVER rebuilt here, only in
-    // `_refreshCatalog` after a genuine fetch.
-    //
-    // Joined on `path`, never on the catalog's node id: the backend re-mints
-    // region record ids on every rebuild (see `RegionEntity.id`), so an
-    // id-keyed join silently stopped finding the downloaded row and rendered
-    // every region as "not downloaded" while the disk-usage summary — which
-    // iterates the same rows directly — still counted its bytes.
     final byPath = {for (final r in regions) r.path: r};
 
     if (_treeRoots != null && !_expandedSeeded) {
@@ -197,109 +221,159 @@ class _SettingsOfflineRegionsScreenState
         ? const <_RegionRow>[]
         : flattenVisible(_treeRoots!, _expandedIds, filterMatches);
 
-    // Fresh-install edge case only: zero cached regions AND the initial
-    // catalog fetch failed. Reuse AsyncLoader/WandererError verbatim per
-    // UI-SPEC's copy table — every other case renders the synchronous
-    // snapshot unconditionally.
     final showFullScreenError = regions.isEmpty && _freshInstallError != null;
+    final outdoorPrefs = ref.watch(smartOutdoorPrefsProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-        ),
-        title: WandererSearchBar(
+      backgroundColor: canvas,
+      appBar: HiikoPageHeader(
+        backgroundColor: canvas,
+        backTooltip: l10n.trail_action_back,
+        onBack: () => context.pop(),
+        title: HiikoSearchBar(
           hintText: l10n.regions_search_hint,
           onChanged: (value) => setState(() => _searchQuery = value),
         ),
       ),
       body: showFullScreenError
           ? _buildFreshInstallError()
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-                  child: _buildDiskUsageSummary(l10n, regions),
-                ),
-                Expanded(
-                  child: _buildRegionArea(
-                    l10n,
-                    visibleRows,
-                    byPath,
-                    hasSearchQuery: trimmedQuery.isNotEmpty,
+          : CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+                        child: _buildDiskUsageSummary(l10n, regions),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: _buildOfflineProfileCard(l10n, outdoorPrefs),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: _buildOfflineAutoUpdateCard(l10n, outdoorPrefs),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: _MassifPacksSection(
+                          regions: regions,
+                          parentSearchQuery: trimmedQuery,
+                          profile: OfflineDownloadProfile.fromPrefs(
+                            outdoorPrefs,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                ),
+                ..._buildRegionSlivers(
+                  l10n,
+                  visibleRows,
+                  byPath,
+                  hasSearchQuery: trimmedQuery.isNotEmpty,
                 ),
               ],
             ),
     );
   }
 
-  /// Fresh-install edge case only (see `showFullScreenError` in `build`): zero
-  /// cached regions AND the initial catalog fetch failed. Reuses
-  /// AsyncLoader/WandererError verbatim per UI-SPEC's copy table.
+  void _retryCatalogFetch() {
+    setState(() {
+      _freshInstallError = null;
+      _freshInstallStackTrace = null;
+      _hierarchyLoadInFlight = true;
+    });
+    _refreshCatalog();
+  }
+
   Widget _buildFreshInstallError() {
-    return AsyncLoader<List<RegionEntity>>(
-      asyncValue: AsyncValue<List<RegionEntity>>.error(
-        _freshInstallError!,
-        _freshInstallStackTrace ?? StackTrace.current,
-      ),
-      mockData: const [],
-      builder: (_) => const SizedBox.shrink(),
+    final l10n = AppLocalizations.of(context)!;
+    final err = _freshInstallError!;
+    final isGuest401 =
+        isUnauthorizedError(err) && ref.read(authProvider).value == null;
+
+    if (isGuest401) {
+      return HiikoError(
+        err: err,
+        stack: _freshInstallStackTrace,
+        title: l10n.settings_offline_regions_title,
+        message: l10n.error_offline_maps_auth_required,
+        primaryActionLabel: l10n.welcome_sign_in,
+        onPrimaryAction: () async {
+          await context.push(AccountRoutes.login);
+          if (!mounted) return;
+          _retryCatalogFetch();
+        },
+        onRetry: _retryCatalogFetch,
+      );
+    }
+
+    return HiikoError(
+      err: err,
+      stack: _freshInstallStackTrace,
+      message: l10n.error_offline_maps_load_failed,
+      onRetry: _retryCatalogFetch,
     );
   }
 
-  /// The scrollable area below the disk-usage summary. Resolves, in order, the
-  /// three non-list states before falling through to the region list:
-  ///   1. No hierarchy fetched yet (`_treeRoots == null`) — still loading
-  ///      (skeleton) vs. resolved with no tree (offline empty state).
-  ///   2. Tree fetched but nothing visible — empty catalog vs. no search match.
-  ///   3. Otherwise, the region list itself.
-  Widget _buildRegionArea(
+  List<Widget> _buildRegionSlivers(
     AppLocalizations l10n,
     List<_RegionRow> visibleRows,
     Map<String, RegionEntity> byPath, {
     required bool hasSearchQuery,
   }) {
     if (_treeRoots == null) {
-      // `_hierarchyLoadInFlight` disambiguates "still loading" from "fetch
-      // resolved with no tree": both share the `_treeRoots == null` condition,
-      // so without this gate the offline "no connection" message flashed on
-      // every screen open before the initial load resolved.
-      if (_hierarchyLoadInFlight) return _buildSkeleton();
-      return _buildEmptyState(
-        title: l10n.regions_offline_unavailable_title,
-        body: l10n.regions_offline_unavailable_body,
-        // font_awesome_flutter's free icon set has no `wifiSlash` glyph
-        // (Pro-only in upstream Font Awesome 6) — `linkSlash` ("broken link")
-        // is the closest already-vetted disconnected/offline glyph in this
-        // dependency (Rule 1 fix).
-        icon: FontAwesomeIcons.linkSlash,
-      );
+      if (_hierarchyLoadInFlight) {
+        return [SliverToBoxAdapter(child: _buildSkeleton())];
+      }
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: _buildEmptyState(
+            title: l10n.regions_offline_unavailable_title,
+            body: l10n.regions_offline_unavailable_body,
+            icon: FontAwesomeIcons.linkSlash,
+          ),
+        ),
+      ];
     }
 
     if (visibleRows.isEmpty) {
       if (hasSearchQuery) {
-        return _buildEmptyState(
-          title: l10n.regions_empty_search_title,
-          body: l10n.regions_empty_search_body,
-        );
+        return [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _buildEmptyState(
+              title: l10n.regions_empty_search_title,
+              body: l10n.regions_empty_search_body,
+            ),
+          ),
+        ];
       }
-      return _buildEmptyState(
-        title: l10n.regions_empty_catalog_title,
-        body: l10n.regions_empty_catalog_body,
-      );
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: _buildEmptyState(
+            title: l10n.regions_empty_catalog_title,
+            body: l10n.regions_empty_catalog_body,
+          ),
+        ),
+      ];
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 16),
-      itemCount: visibleRows.length,
-      itemBuilder: (context, index) =>
-          _buildTreeRow(visibleRows[index], byPath),
-    );
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.only(bottom: 16),
+        sliver: SliverList.builder(
+          itemCount: visibleRows.length,
+          itemBuilder: (context, index) =>
+              _buildTreeRow(visibleRows[index], byPath),
+        ),
+      ),
+    ];
   }
 
-  /// A single flattened tree row: either a group header or a leaf region card.
   Widget _buildTreeRow(_RegionRow row, Map<String, RegionEntity> byPath) {
     if (row.node.kind != RegionNodeKind.leaf) {
       return KeyedSubtree(
@@ -310,8 +384,6 @@ class _SettingsOfflineRegionsScreenState
 
     final entity = byPath[row.node.path];
     if (entity == null) {
-      // Pitfall 6: a hierarchy row with no matching RegionEntity (e.g. a
-      // mid-refresh race) must never crash the render.
       return SizedBox.shrink(key: ValueKey(row.node.id));
     }
     return Padding(
@@ -321,24 +393,17 @@ class _SettingsOfflineRegionsScreenState
     );
   }
 
-  /// Depth-based left indent for a tree row (UI-SPEC Spacing): 16px base,
-  /// +16px per level, capped at depth 4 (80px total) — CoMaps hierarchy can
-  /// nest several levels deep, and uncapped indentation would eventually
-  /// leave no room for the row label on a narrow phone.
   double _indentFor(int depth) => 16.0 + (depth.clamp(0, 4) * 16.0);
 
-  /// A group row: the entire row width toggles expand/collapse
-  /// on tap (UI-SPEC Interaction Contract), with a chevron that swaps
-  /// instantly (no rotation animation) and a `Semantics` label for screen
-  /// readers. Unlike a leaf's bordered card, a group row has NO card/border —
-  /// it sits directly on the screen background so it reads as structural
-  /// chrome, not a peer of the download-action leaf cards.
   Widget _buildGroupRow(RegionTreeNode node, int depth) {
     final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final mutedColor = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textMuted;
     final isExpanded = _expandedIds.contains(node.id);
-    final mutedColor = Theme.of(
-      context,
-    ).colorScheme.onSurface.withValues(alpha: 0.6);
 
     return Semantics(
       button: true,
@@ -358,7 +423,7 @@ class _SettingsOfflineRegionsScreenState
           });
         },
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
             padding: EdgeInsets.only(left: _indentFor(depth), right: 16),
             child: Row(
@@ -374,9 +439,12 @@ class _SettingsOfflineRegionsScreenState
                 Expanded(
                   child: Text(
                     node.name,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                      fontWeight: FontWeight.bold,
+                    style: theme.textTheme.bodyLarge!.copyWith(
+                      fontFamily: HiikoTokens.fontFamily,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
                     ),
                   ),
                 ),
@@ -388,43 +456,223 @@ class _SettingsOfflineRegionsScreenState
     );
   }
 
-  /// Disk-usage summary card: a Display-role headline byte
-  /// figure over a Label-role sub-text stating how many regions contribute
-  /// to it. `totalRegionDiskUsageBytes` reads real on-disk bytes (including
-  /// `.part` partial files) — see `util/region/disk_usage.dart`.
+  int _reportedBytesForRegions(List<RegionEntity> regions) {
+    var total = 0;
+    for (final region in regions) {
+      final vector = region.vectorPackage.target;
+      if (vector != null &&
+          (vector.status == PackageStatus.downloaded ||
+              vector.status == PackageStatus.downloading)) {
+        total += vector.sizeBytesOnDisk ?? region.vectorSize ?? 0;
+      }
+      final dem = region.demPackage.target;
+      if (dem != null &&
+          (dem.status == PackageStatus.downloaded ||
+              dem.status == PackageStatus.downloading)) {
+        total += dem.sizeBytesOnDisk ?? region.demSize ?? 0;
+      }
+    }
+    return total;
+  }
+
+  DateTime? _latestDownloadedAtUtc(Iterable<RegionEntity> regions) {
+    DateTime? latest;
+    for (final region in regions) {
+      for (final pkg in [region.vectorPackage.target, region.demPackage.target]) {
+        final dt = pkg?.downloadedAtUtc;
+        if (pkg?.status == PackageStatus.downloaded && dt != null) {
+          if (latest == null || dt.isAfter(latest)) {
+            latest = dt;
+          }
+        }
+      }
+    }
+    return latest;
+  }
+
+  String _formatDateLabel(BuildContext context, DateTime utc) {
+    final local = utc.toLocal();
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    try {
+      return dateFormatYMMMd(locale).format(local);
+    } catch (_) {
+      final mm = local.month.toString().padLeft(2, '0');
+      final dd = local.day.toString().padLeft(2, '0');
+      return '${local.year}-$mm-$dd';
+    }
+  }
+
+  /// Disk-usage summary card + RD7-4 storage summary bar (`offline-storage-bar`).
   Widget _buildDiskUsageSummary(
     AppLocalizations l10n,
     List<RegionEntity> regions,
   ) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = isDark ? HiikoTokens.darkSurface : HiikoTokens.surface;
+    final border = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final textSecondary = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final primary = isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest;
+    final trackBg = isDark
+        ? HiikoTokens.darkSurfaceElevated
+        : HiikoTokens.mint;
+    final safeColor = isDark ? HiikoTokens.darkSafe : HiikoTokens.safe;
+
+    final outdated = findOutdatedRegions(regions);
+    final outdatedBytes = estimateOutdatedRegionsBytes(outdated);
+    final mbValue = outdatedBytes / (1024 * 1024);
+    final sizeMbLabel = mbValue >= 1.0
+        ? mbValue.ceil().toString()
+        : formatDecimal(mbValue, maxDecimals: 1, fixedDecimals: true, locale: Localizations.maybeLocaleOf(context)?.languageCode);
+    final latestUpdatedUtc = _latestDownloadedAtUtc(regions);
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outline),
-        borderRadius: BorderRadius.all(Radius.circular(8)),
-        color: Theme.of(context).brightness == Brightness.light
-            ? Colors.grey.shade100
-            : Theme.of(context).colorScheme.secondaryContainer,
+        border: Border.all(color: border),
+        borderRadius: BorderRadius.circular(18),
+        color: surface,
       ),
       padding: const EdgeInsets.all(16),
       child: FutureBuilder<int>(
         future: _diskUsageFuture,
         builder: (context, snapshot) {
-          final totalBytes = snapshot.data ?? 0;
+          final fallbackBytes = _reportedBytesForRegions(regions);
+          final totalBytes = snapshot.hasError
+              ? fallbackBytes
+              : (snapshot.data ?? fallbackBytes);
           final count = regions.where(_hasAnyDiskUsage).length;
+          final hasDownloaded = count > 0 || totalBytes > 0;
+          final progressRatio = hasDownloaded && totalBytes > 0
+              ? (totalBytes / _kStorageReferenceBudgetBytes).clamp(0.04, 1.0)
+              : 0.0;
+
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                formatBytes(totalBytes),
-                style: Theme.of(context).textTheme.headlineSmall!.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+              Column(
+                key: const ValueKey('offline-storage-bar'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.sd_storage_outlined,
+                        size: 18,
+                        color: primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          hasDownloaded
+                              ? l10n.offline_storage_summary(
+                                  formatBytes(totalBytes),
+                                )
+                              : l10n.offline_storage_empty,
+                          style: HiikoTokens.numbers.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: progressRatio,
+                      minHeight: 8,
+                      color: primary,
+                      backgroundColor: trackBg,
+                    ),
+                  ),
+                  if (latestUpdatedUtc != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      l10n.offline_last_updated(
+                        _formatDateLabel(context, latestUpdatedUtc),
+                      ),
+                      key: const ValueKey('offline-storage-last-updated'),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontFamily: HiikoTokens.fontFamily,
+                        color: textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               Text(
                 l10n.regions_disk_usage_summary(formatBytes(totalBytes), count),
-                style: Theme.of(context).textTheme.bodySmall,
+                style: HiikoTokens.numbers.copyWith(
+                  fontSize: 12.5,
+                  color: textSecondary,
+                ),
               ),
+              const SizedBox(height: 10),
+              if (outdated.isNotEmpty)
+                FilledButton.tonalIcon(
+                  key: const ValueKey('offline-delta-update-all-button'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: trackBg,
+                    foregroundColor: primary,
+                    minimumSize: const Size(48, 48),
+                    textStyle: const TextStyle(
+                      fontFamily: HiikoTokens.fontFamily,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: _batchUpdating
+                      ? null
+                      : () => _onUpdateAllOutdated(outdated),
+                  icon: _batchUpdating
+                      ? SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: primary,
+                          ),
+                        )
+                      : Icon(
+                          Icons.system_update_alt,
+                          size: 16,
+                          color: primary,
+                        ),
+                  label: Text(
+                    l10n.offlineDeltaUpdateAllButton(
+                      outdated.length,
+                      sizeMbLabel,
+                    ),
+                  ),
+                )
+              else
+                Row(
+                  key: const ValueKey('offline-delta-up-to-date-badge'),
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline,
+                      size: 16,
+                      color: safeColor,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        l10n.offlineDeltaUpToDateBadge,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontFamily: HiikoTokens.fontFamily,
+                          color: safeColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
             ],
           );
         },
@@ -432,10 +680,302 @@ class _SettingsOfflineRegionsScreenState
     );
   }
 
-  /// A region contributes to the disk-usage region COUNT (distinct from the
-  /// byte sum itself) when it has at least one package that is downloaded
-  /// or mid-flight (downloading) — a partial `.part` file still occupies
-  /// real disk space.
+  Widget _buildOfflineProfileCard(
+    AppLocalizations l10n,
+    SmartOutdoorPrefs outdoorPrefs,
+  ) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = isDark ? HiikoTokens.darkSurface : HiikoTokens.surface;
+    final border = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final textSecondary = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final primary = isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest;
+
+    return Material(
+      key: const ValueKey('offline-profile-card'),
+      color: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            key: const ValueKey('offline-profile-card-toggle'),
+            onTap: () => setState(() => _profileExpanded = !_profileExpanded),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.tune, size: 18, color: primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l10n.offlineProfileTitle,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontFamily: HiikoTokens.fontFamily,
+                          color: ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      _profileExpanded
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                      size: 20,
+                      color: textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_profileExpanded) ...[
+            Divider(height: 1, color: border),
+            SwitchListTile.adaptive(
+              key: const ValueKey('offline-profile-include-dem'),
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              activeThumbColor: primary,
+              title: Text(
+                l10n.offlineProfileIncludeDem,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: HiikoTokens.fontFamily,
+                  color: ink,
+                ),
+              ),
+              value: outdoorPrefs.offlineIncludeDem,
+              onChanged: (v) =>
+                  _updateOutdoorPrefs((p) => p.copyWith(offlineIncludeDem: v)),
+            ),
+            SwitchListTile.adaptive(
+              key: const ValueKey('offline-profile-include-photos'),
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              activeThumbColor: primary,
+              title: Text(
+                l10n.offlineProfileIncludePhotos,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: HiikoTokens.fontFamily,
+                  color: ink,
+                ),
+              ),
+              value: outdoorPrefs.offlineIncludePhotos,
+              onChanged: (v) => _updateOutdoorPrefs(
+                (p) => p.copyWith(offlineIncludePhotos: v),
+              ),
+            ),
+            SwitchListTile.adaptive(
+              key: const ValueKey('offline-profile-include-highlights'),
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              activeThumbColor: primary,
+              title: Text(
+                l10n.offlineProfileIncludeHighlights,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: HiikoTokens.fontFamily,
+                  color: ink,
+                ),
+              ),
+              value: outdoorPrefs.offlineIncludeHighlights,
+              onChanged: (v) => _updateOutdoorPrefs(
+                (p) => p.copyWith(offlineIncludeHighlights: v),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOfflineAutoUpdateCard(
+    AppLocalizations l10n,
+    SmartOutdoorPrefs outdoorPrefs,
+  ) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = isDark ? HiikoTokens.darkSurface : HiikoTokens.surface;
+    final border = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final textSecondary = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final primary = isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest;
+
+    final options = <(OfflineAutoUpdatePolicy, String)>[
+      (OfflineAutoUpdatePolicy.wifiOnly, l10n.offlineAutoUpdateWifiOnly),
+      (
+        OfflineAutoUpdatePolicy.wifiAndCellular,
+        l10n.offlineAutoUpdateWifiAndCellular,
+      ),
+      (OfflineAutoUpdatePolicy.manual, l10n.offlineAutoUpdateManual),
+    ];
+
+    return Material(
+      key: const ValueKey('offline-auto-update-card'),
+      color: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.sync_outlined, size: 18, color: primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.offlineAutoUpdateTitle,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontFamily: HiikoTokens.fontFamily,
+                      color: ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (policy, label) in options)
+                  _buildAutoUpdatePolicyChip(
+                    isDark: isDark,
+                    theme: theme,
+                    policy: policy,
+                    label: label,
+                    selected: outdoorPrefs.offlineAutoUpdatePolicy == policy,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.offlineAutoUpdateFooter,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontFamily: HiikoTokens.fontFamily,
+                color: textSecondary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Builder(
+              builder: (context) {
+                final lastResult = ref.watch(
+                  lastOfflineAutoUpdateResultProvider,
+                );
+                final resultCheckedAtMs =
+                    lastResult != null && lastResult.executed
+                    ? lastResult.checkedAtMs
+                    : null;
+                final prefCheckedAtMs = outdoorPrefs.offlineLastAutoUpdateAtMs;
+                final effectiveLastCheckedAtMs =
+                    (resultCheckedAtMs != null &&
+                        (prefCheckedAtMs == null ||
+                            resultCheckedAtMs > prefCheckedAtMs))
+                    ? resultCheckedAtMs
+                    : prefCheckedAtMs;
+                return Text(
+                  _formatAutoUpdateLastChecked(
+                    context,
+                    l10n,
+                    effectiveLastCheckedAtMs,
+                  ),
+                  key: const ValueKey('offline-auto-update-last-checked'),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontFamily: HiikoTokens.fontFamily,
+                    color: textSecondary,
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAutoUpdatePolicyChip({
+    required bool isDark,
+    required ThemeData theme,
+    required OfflineAutoUpdatePolicy policy,
+    required String label,
+    required bool selected,
+  }) {
+    final primary = isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest;
+    final onPrimary = isDark ? HiikoTokens.darkOnPrimary : Colors.white;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final canvas = isDark ? HiikoTokens.darkBackground : HiikoTokens.sage;
+    final border = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+
+    return ChoiceChip(
+      key: ValueKey('offline-auto-update-policy-${policy.name}'),
+      label: Text(
+        label,
+        style: theme.textTheme.labelMedium?.copyWith(
+          fontFamily: HiikoTokens.fontFamily,
+          color: selected ? onPrimary : ink,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: primary,
+      backgroundColor: canvas,
+      side: BorderSide(color: selected ? primary : border),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      onSelected: (_) {
+        unawaited(
+          ref
+              .read(smartOutdoorPrefsProvider.notifier)
+              .setOfflineAutoUpdatePolicy(policy),
+        );
+      },
+    );
+  }
+
+  String _formatAutoUpdateLastChecked(
+    BuildContext context,
+    AppLocalizations l10n,
+    int? lastCheckedAtMs,
+  ) {
+    if (lastCheckedAtMs == null || lastCheckedAtMs <= 0) {
+      return l10n.offlineAutoUpdateLastChecked(l10n.offlineAutoUpdateNever);
+    }
+    final dt = DateTime.fromMillisecondsSinceEpoch(lastCheckedAtMs).toLocal();
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    String formatted;
+    try {
+      formatted =
+          '${dateFormatYMMMd(locale).format(dt)} ${DateFormat.Hm(locale).format(dt)}';
+    } catch (_) {
+      final mm = dt.month.toString().padLeft(2, '0');
+      final dd = dt.day.toString().padLeft(2, '0');
+      final hh = dt.hour.toString().padLeft(2, '0');
+      final min = dt.minute.toString().padLeft(2, '0');
+      formatted = '${dt.year}-$mm-$dd $hh:$min';
+    }
+    return l10n.offlineAutoUpdateLastChecked(formatted);
+  }
+
   bool _hasAnyDiskUsage(RegionEntity region) {
     bool packageOccupiesDisk(PackageStatus? status) =>
         status == PackageStatus.downloaded ||
@@ -449,6 +989,14 @@ class _SettingsOfflineRegionsScreenState
     required String body,
     FaIconData? icon,
   }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final textSecondary = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final muted = isDark ? HiikoTokens.darkTextSecondary : HiikoTokens.textMuted;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -456,24 +1004,25 @@ class _SettingsOfflineRegionsScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              FaIcon(
-                icon,
-                size: 32,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.5),
-              ),
+              FaIcon(icon, size: 32, color: muted),
               const SizedBox(height: 16),
             ],
             Text(
               title,
-              style: Theme.of(context).textTheme.bodyLarge,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                fontFamily: HiikoTokens.fontFamily,
+                fontWeight: FontWeight.w600,
+                color: ink,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
               body,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontFamily: HiikoTokens.fontFamily,
+                color: textSecondary,
+              ),
               textAlign: TextAlign.center,
             ),
           ],
@@ -482,30 +1031,26 @@ class _SettingsOfflineRegionsScreenState
     );
   }
 
-  /// Shimmer placeholder shown while the initial catalog + hierarchy fetch is
-  /// in flight (`_hierarchyLoadInFlight`). `skeletonizer` paints these fake
-  /// group headers and leaf cards as animated "bones", so the screen reads as
-  /// loading rather than flashing the offline empty state (both share the
-  /// `_treeRoots == null` condition). The fake rows deliberately mirror the
-  /// real `_buildGroupRow` / `_buildActiveRow` shapes so the bones land where
-  /// the real content will — the literal placeholder strings are never visible
-  /// (Skeletonizer replaces them), they only size the bones.
   Widget _buildSkeleton() {
-    final outline = Theme.of(context).colorScheme.outline;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+    final surface = isDark ? HiikoTokens.darkSurface : HiikoTokens.surface;
+
     return Skeletonizer(
       enabled: true,
       child: ListView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 16),
         itemCount: 4,
         itemBuilder: (context, groupIndex) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Group header placeholder — mirrors `_buildGroupRow` (depth 0).
               Padding(
                 padding: EdgeInsets.only(left: _indentFor(0), right: 16),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Row(
                     children: [
                       const FaIcon(FontAwesomeIcons.angleDown, size: 16),
@@ -514,14 +1059,16 @@ class _SettingsOfflineRegionsScreenState
                         child: Text(
                           'Region group placeholder',
                           style: Theme.of(context).textTheme.bodyLarge!
-                              .copyWith(fontWeight: FontWeight.bold),
+                              .copyWith(
+                                fontFamily: HiikoTokens.fontFamily,
+                                fontWeight: FontWeight.bold,
+                              ),
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-              // Two leaf-card placeholders — mirror `_buildActiveRow` (depth 1).
               for (var i = 0; i < 2; i++)
                 Padding(
                   padding: EdgeInsets.only(
@@ -531,8 +1078,9 @@ class _SettingsOfflineRegionsScreenState
                   ),
                   child: Container(
                     decoration: BoxDecoration(
-                      border: Border.all(color: outline),
-                      borderRadius: const BorderRadius.all(Radius.circular(8)),
+                      color: surface,
+                      border: Border.all(color: border),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -542,7 +1090,10 @@ class _SettingsOfflineRegionsScreenState
                           child: Text(
                             'Region name placeholder',
                             style: Theme.of(context).textTheme.bodyLarge!
-                                .copyWith(fontWeight: FontWeight.bold),
+                                .copyWith(
+                                  fontFamily: HiikoTokens.fontFamily,
+                                  fontWeight: FontWeight.bold,
+                                ),
                           ),
                         ),
                         const ListTile(
@@ -573,11 +1124,6 @@ class _SettingsOfflineRegionsScreenState
     );
   }
 
-  /// CATALOG-STATUS PRECEDENCE GATE — must run
-  /// BEFORE any RegionStatus/download-action rendering. A `building`/`error`
-  /// catalog region always renders disabled with a caption and NO download
-  /// action, regardless of what the local `status` getter would otherwise
-  /// compute (always `notDownloaded`, since no package row exists yet).
   Widget _buildRegionRow(RegionEntity region) {
     if (region.catalogStatus == CatalogStatus.building) {
       return _buildDisabledRow(
@@ -595,6 +1141,13 @@ class _SettingsOfflineRegionsScreenState
   }
 
   Widget _buildDisabledRow(RegionEntity region, {required String caption}) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final textSecondary = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+
     return Opacity(
       opacity: 0.6,
       child: Padding(
@@ -608,12 +1161,20 @@ class _SettingsOfflineRegionsScreenState
                   Text(
                     region.name,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                      fontWeight: FontWeight.bold,
+                    style: theme.textTheme.bodyLarge!.copyWith(
+                      fontFamily: HiikoTokens.fontFamily,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(caption, style: Theme.of(context).textTheme.bodySmall),
+                  Text(
+                    caption,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: HiikoTokens.fontFamily,
+                      color: textSecondary,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -623,80 +1184,112 @@ class _SettingsOfflineRegionsScreenState
     );
   }
 
-  /// Reached only when `catalogStatus == CatalogStatus.ready`. Renders the
-  /// region name, then a Vector tile and (when `region.demUrl != null`) an
-  /// Elevation data tile — each independently downloadable/cancellable/
-  /// deletable. Deleting the Vector tile cascades to delete DEM
-  /// too; deleting the DEM tile removes only the DEM package.
   Widget _buildActiveRow(RegionEntity region) {
     final l10n = AppLocalizations.of(context)!;
-    final downloadState = ref.watch(tileRepositoryStatusProvider)[region.path];
-    final colorScheme = Theme.of(context).colorScheme;
-    final accentColor = Theme.of(context).brightness == Brightness.dark
-        ? colorScheme.onSurface
-        : colorScheme.primary;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = isDark ? HiikoTokens.darkSurface : HiikoTokens.surface;
+    final border = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final textSecondary = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final accentColor = isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest;
 
+    final downloadState = ref.watch(tileRepositoryStatusProvider)[region.path];
     final vectorStatus = resolveVectorTileStatus(
       region.status,
       downloadState?.vectorProgress,
     );
+    final regionUpdatedUtc = _latestDownloadedAtUtc([region]);
 
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outline),
-        borderRadius: const BorderRadius.all(Radius.circular(8)),
-      ),
-      margin: const EdgeInsets.symmetric(horizontal: 16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  region.name,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.bold),
-                ),
-                IconButton(
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.transparent,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      child: Material(
+        color: surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          region.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge!.copyWith(
+                            fontFamily: HiikoTokens.fontFamily,
+                            fontWeight: FontWeight.w700,
+                            color: ink,
+                          ),
+                        ),
+                        if (regionUpdatedUtc != null)
+                          Text(
+                            l10n.offline_last_updated(
+                              _formatDateLabel(context, regionUpdatedUtc),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontFamily: HiikoTokens.fontFamily,
+                              color: textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  icon: FaIcon(
-                    FontAwesomeIcons.mapLocationDot,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.onSurface,
+                  IconButton(
+                    tooltip: l10n.map,
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                    ),
+                    icon: FaIcon(
+                      FontAwesomeIcons.mapLocationDot,
+                      size: 18,
+                      color: accentColor,
+                    ),
+                    onPressed: () => context.push(
+                      '/settings/region/map?path=${Uri.encodeComponent(region.path)}',
+                    ),
                   ),
-                  onPressed: () => context.push(
-                    '/settings/region/map?path=${Uri.encodeComponent(region.path)}',
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          _buildVectorTile(
-            region,
-            vectorStatus,
-            downloadState?.vectorProgress,
-            l10n,
-            accentColor,
-          ),
-          if (region.demUrl != null)
-            _buildDemTile(
+            _buildVectorTile(
               region,
-              downloadState?.demProgress,
+              vectorStatus,
+              downloadState?.vectorProgress,
               l10n,
               accentColor,
-              vectorAvailable:
-                  vectorStatus == RegionStatus.downloaded ||
-                  vectorStatus == RegionStatus.updateAvailable,
             ),
-          const SizedBox(height: 4),
-        ],
+            if (region.demUrl != null)
+              _buildDemTile(
+                region,
+                downloadState?.demProgress,
+                l10n,
+                accentColor,
+                vectorAvailable:
+                    vectorStatus == RegionStatus.downloaded ||
+                    vectorStatus == RegionStatus.updateAvailable,
+              ),
+            const SizedBox(height: 4),
+          ],
+        ),
       ),
     );
   }
@@ -708,6 +1301,13 @@ class _SettingsOfflineRegionsScreenState
     AppLocalizations l10n,
     Color accentColor,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final dangerColor = isDark ? HiikoTokens.darkSos : HiikoTokens.sos;
+    final warningColor = isDark
+        ? HiikoTokens.darkWarning
+        : HiikoTokens.warning;
+
     final isDownloading = status == RegionStatus.downloading;
     final isDone =
         status == RegionStatus.downloaded ||
@@ -719,10 +1319,10 @@ class _SettingsOfflineRegionsScreenState
     final Color? subtitleColor;
     if (isError) {
       subtitleText = l10n.regions_download_failed;
-      subtitleColor = Colors.redAccent;
+      subtitleColor = dangerColor;
     } else if (status == RegionStatus.updateAvailable) {
       subtitleText = l10n.regions_update_available;
-      subtitleColor = Colors.orange;
+      subtitleColor = warningColor;
     } else {
       subtitleText = formatBytes(
         (status == RegionStatus.downloaded ? onDiskBytes : null) ??
@@ -734,10 +1334,17 @@ class _SettingsOfflineRegionsScreenState
 
     return ListTile(
       dense: true,
-      minTileHeight: 12,
+      minTileHeight: 48,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16),
       leading: _tileLeadingIcon(done: isDone, error: isError),
-      title: Text(l10n.regions_vector_tile_title),
+      title: Text(
+        l10n.regions_vector_tile_title,
+        style: TextStyle(
+          fontFamily: HiikoTokens.fontFamily,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
+      ),
       subtitle: _tileSubtitle(
         downloading: isDownloading,
         progress: liveProgress,
@@ -755,6 +1362,9 @@ class _SettingsOfflineRegionsScreenState
     AppLocalizations l10n,
     Color accentColor,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dangerColor = isDark ? HiikoTokens.darkSos : HiikoTokens.sos;
+
     switch (status) {
       case RegionStatus.notDownloaded:
         return IconButton(
@@ -772,7 +1382,8 @@ class _SettingsOfflineRegionsScreenState
       case RegionStatus.downloaded:
         return IconButton(
           icon: const FaIcon(FontAwesomeIcons.trash, size: 16),
-          color: Colors.redAccent,
+          color: dangerColor,
+          tooltip: l10n.delete,
           onPressed: () => _onDeleteRegion(region),
         );
       case RegionStatus.updateAvailable:
@@ -787,7 +1398,8 @@ class _SettingsOfflineRegionsScreenState
             ),
             IconButton(
               icon: const FaIcon(FontAwesomeIcons.trash, size: 16),
-              color: Colors.redAccent,
+              color: dangerColor,
+              tooltip: l10n.delete,
               onPressed: () => _onDeleteRegion(region),
             ),
           ],
@@ -804,7 +1416,8 @@ class _SettingsOfflineRegionsScreenState
             ),
             IconButton(
               icon: const FaIcon(FontAwesomeIcons.trash, size: 16),
-              color: Colors.redAccent,
+              color: dangerColor,
+              tooltip: l10n.delete,
               onPressed: () => _onDeleteRegion(region),
             ),
           ],
@@ -812,10 +1425,6 @@ class _SettingsOfflineRegionsScreenState
     }
   }
 
-  /// [vectorAvailable] gates the DEM tile on the Vector package being
-  /// `downloaded`/`updateAvailable` — hillshading over a basemap that
-  /// doesn't exist yet is meaningless, so the DEM download action stays
-  /// disabled (with an explanatory subtitle) until Vector is present.
   Widget _buildDemTile(
     RegionEntity region,
     double? liveProgress,
@@ -823,6 +1432,10 @@ class _SettingsOfflineRegionsScreenState
     Color accentColor, {
     required bool vectorAvailable,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final dangerColor = isDark ? HiikoTokens.darkSos : HiikoTokens.sos;
+
     final persisted =
         region.demPackage.target?.status ?? PackageStatus.notDownloaded;
     final status = resolveDemTileStatus(persisted, liveProgress);
@@ -839,7 +1452,7 @@ class _SettingsOfflineRegionsScreenState
       subtitleColor = null;
     } else if (isError) {
       subtitleText = l10n.regions_download_failed;
-      subtitleColor = Colors.redAccent;
+      subtitleColor = dangerColor;
     } else {
       subtitleText = formatBytes(
         (isDone ? onDiskBytes : null) ?? region.demSize ?? 0,
@@ -849,10 +1462,17 @@ class _SettingsOfflineRegionsScreenState
 
     return ListTile(
       dense: true,
-      minTileHeight: 12,
+      minTileHeight: 48,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16),
       leading: _tileLeadingIcon(done: isDone, error: isError),
-      title: Text(l10n.regions_dem_tile_title),
+      title: Text(
+        l10n.regions_dem_tile_title,
+        style: TextStyle(
+          fontFamily: HiikoTokens.fontFamily,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
+      ),
       subtitle: _tileSubtitle(
         downloading: isDownloading,
         progress: liveProgress,
@@ -863,6 +1483,7 @@ class _SettingsOfflineRegionsScreenState
       trailing: isLocked
           ? IconButton(
               icon: const FaIcon(FontAwesomeIcons.download, size: 16),
+              tooltip: l10n.regions_dem_locked_subtitle,
               onPressed: null,
             )
           : _buildDemTrailing(region, status, l10n, accentColor),
@@ -875,6 +1496,9 @@ class _SettingsOfflineRegionsScreenState
     AppLocalizations l10n,
     Color accentColor,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dangerColor = isDark ? HiikoTokens.darkSos : HiikoTokens.sos;
+
     switch (status) {
       case PackageStatus.notDownloaded:
         return IconButton(
@@ -892,7 +1516,8 @@ class _SettingsOfflineRegionsScreenState
       case PackageStatus.downloaded:
         return IconButton(
           icon: const FaIcon(FontAwesomeIcons.trash, size: 16),
-          color: Colors.redAccent,
+          color: dangerColor,
+          tooltip: l10n.delete,
           onPressed: () => _onDeleteDemPackage(region),
         );
       case PackageStatus.error:
@@ -900,14 +1525,15 @@ class _SettingsOfflineRegionsScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              icon: const FaIcon(FontAwesomeIcons.arrowsRotate),
+              icon: const FaIcon(FontAwesomeIcons.arrowsRotate, size: 16),
               color: accentColor,
               tooltip: l10n.regions_retry,
               onPressed: () => _onDownloadDem(region),
             ),
             IconButton(
-              icon: const FaIcon(FontAwesomeIcons.trash),
-              color: Colors.redAccent,
+              icon: const FaIcon(FontAwesomeIcons.trash, size: 16),
+              color: dangerColor,
+              tooltip: l10n.delete,
               onPressed: () => _onDeleteDemPackage(region),
             ),
           ],
@@ -915,27 +1541,23 @@ class _SettingsOfflineRegionsScreenState
     }
   }
 
-  /// Shared leading status glyph for both tiles: a green check once that
-  /// package is downloaded (or stale-but-downloaded, for Vector), a red
-  /// exclamation on error, otherwise nothing (the notDownloaded/downloading
-  /// states read entirely from the subtitle + trailing action).
   Widget? _tileLeadingIcon({required bool done, required bool error}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (error) {
-      return const FaIcon(
+      return FaIcon(
         FontAwesomeIcons.circleExclamation,
-        color: Colors.redAccent,
+        color: isDark ? HiikoTokens.darkSos : HiikoTokens.sos,
       );
     }
     if (done) {
-      return const FaIcon(FontAwesomeIcons.circleCheck, color: Colors.green);
+      return FaIcon(
+        FontAwesomeIcons.circleCheck,
+        color: isDark ? HiikoTokens.darkSafe : HiikoTokens.safe,
+      );
     }
     return null;
   }
 
-  /// Shared subtitle for both tiles: a progress bar while that specific
-  /// package is downloading (per-tile, not a combined average,
-  /// since vector/DEM downloads are fully independent), otherwise [text]
-  /// (byte size, "Update available", or "Download failed").
   Widget _tileSubtitle({
     required bool downloading,
     required double? progress,
@@ -943,33 +1565,35 @@ class _SettingsOfflineRegionsScreenState
     required Color? textColor,
     required Color accentColor,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final trackBg = isDark
+        ? HiikoTokens.darkSurfaceElevated
+        : HiikoTokens.mint;
     if (downloading) {
       return Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: LinearProgressIndicator(value: progress, color: accentColor),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: progress,
+            color: accentColor,
+            backgroundColor: trackBg,
+          ),
+        ),
       );
     }
-    final mutedColor = Theme.of(
-      context,
-    ).colorScheme.onSurface.withValues(alpha: 0.5);
+    final mutedColor = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
     return Text(
       text,
-      style: Theme.of(
-        context,
-      ).textTheme.bodySmall?.copyWith(color: textColor ?? mutedColor),
+      style: HiikoTokens.numbers.copyWith(
+        fontSize: 12.5,
+        color: textColor ?? mutedColor,
+      ),
     );
   }
 
-  /// Persists [op] and surfaces only an error toast on failure — mirrors
-  /// `settings_categories_screen.dart`'s `_save` wrapper.
-  ///
-  /// Deliberately does NOT invalidate `regionListNotifierProvider` itself.
-  /// That refresh is mandatory after every mutation (ObjectBox
-  /// `ToOne.target` caches per-instance after first read), but a
-  /// `mounted`-guarded invalidate here silently skipped it whenever the user
-  /// left the screen mid-download, so a finished download came back rendering
-  /// as `notDownloaded`. `TileRepositoryStatus` (keepAlive) now owns the
-  /// refresh at every terminal point, screen or no screen.
   Future<void> _save(Future<void> Function() op) async {
     try {
       await op();
@@ -996,12 +1620,6 @@ class _SettingsOfflineRegionsScreenState
     );
   }
 
-  /// Cancel is synchronous: `cancelVector` clears the ephemeral progress
-  /// (which Riverpod immediately re-renders from — the tile flips back to a
-  /// Download button at once) and refreshes the region list itself, so the
-  /// disk-usage summary and persisted reads follow. No pause/resume: the
-  /// manager deletes the `.part` file, so a later download restarts from
-  /// byte 0.
   void _onCancelVector(RegionEntity region) {
     ref.read(tileRepositoryStatusProvider.notifier).cancelVector(region.path);
   }
@@ -1014,14 +1632,10 @@ class _SettingsOfflineRegionsScreenState
     );
   }
 
-  /// See [_onCancelVector] — the DEM-side mirror, fully independent.
   void _onCancelDem(RegionEntity region) {
     ref.read(tileRepositoryStatusProvider.notifier).cancelDem(region.path);
   }
 
-  /// The DEM tile's own delete action — removes ONLY the DEM
-  /// package, IMMEDIATELY — deliberately no confirm dialog, asymmetric with
-  /// the Vector tile's cascading [_onDeleteRegion].
   void _onDeleteDemPackage(RegionEntity region) {
     _save(
       () => ref
@@ -1030,13 +1644,11 @@ class _SettingsOfflineRegionsScreenState
     );
   }
 
-  /// The Vector tile's delete action cascades to remove the DEM
-  /// package too (one on-device region has one storage directory), so it
-  /// requires a confirm dialog first — mirrors
-  /// `settings_categories_screen.dart`'s confirm-before-disable dialog shape
-  /// (2 actions: Cancel/Delete, no middle "view detail" action).
   Future<void> _onDeleteRegion(RegionEntity region) async {
     final l10n = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dangerColor = isDark ? HiikoTokens.darkSos : HiikoTokens.sos;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1051,7 +1663,7 @@ class _SettingsOfflineRegionsScreenState
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(
               l10n.regions_delete_confirm_action,
-              style: TextStyle(color: Colors.red.shade400),
+              style: TextStyle(color: dangerColor),
             ),
           ),
         ],
@@ -1063,6 +1675,384 @@ class _SettingsOfflineRegionsScreenState
 
     await _save(
       () => ref.read(tileRepositoryStatusProvider.notifier).delete(region.path),
+    );
+  }
+}
+
+String _normalizeMassifSearch(String input) =>
+    stripRomanianDiacritics(input, asciiOnly: false).trim().toLowerCase();
+
+/// Top "Massif Packs" section (`I3-4`) allowing 1-tap offline download across
+/// the 32 Romanian Carpathian massifs with quick search, MB estimate, and
+/// ready-offline badge.
+class _MassifPacksSection extends ConsumerStatefulWidget {
+  const _MassifPacksSection({
+    required this.regions,
+    required this.parentSearchQuery,
+    this.profile = const OfflineDownloadProfile(),
+  });
+
+  final List<RegionEntity> regions;
+  final String parentSearchQuery;
+  final OfflineDownloadProfile profile;
+
+  @override
+  ConsumerState<_MassifPacksSection> createState() =>
+      _MassifPacksSectionState();
+}
+
+class _MassifPacksSectionState extends ConsumerState<_MassifPacksSection> {
+  String _massifQuery = '';
+  final MassifPackEstimateCache _estimateCache = MassifPackEstimateCache();
+
+  List<Trail> _safeTrails() {
+    try {
+      return ref.watch(trailLibraryProvider);
+    } catch (_) {
+      return const <Trail>[];
+    }
+  }
+
+  Set<String> _safeDownloadedIds() {
+    try {
+      return ref.watch(downloadedTrailIdsProvider);
+    } catch (_) {
+      return const <String>{};
+    }
+  }
+
+  Future<void> _downloadMassif(
+    Massif massif,
+    List<Trail> trails,
+    Set<String> downloadedIds,
+  ) async {
+    final controller = ref.read(massifPackDownloadsProvider.notifier);
+    final current = ref.read(massifPackDownloadsProvider)[massif.id];
+    if (current != null && current.isActive) {
+      controller.cancelDownload(massif.id);
+      return;
+    }
+
+    await controller.startDownload(
+      massif: massif,
+      trails: trails,
+      regions: widget.regions,
+      downloadedIds: downloadedIds,
+      profile: widget.profile,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = isDark ? HiikoTokens.darkSurface : HiikoTokens.surface;
+    final canvas = isDark ? HiikoTokens.darkBackground : HiikoTokens.sage;
+    final border = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final textSecondary = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final primary = isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest;
+    final safeColor = isDark ? HiikoTokens.darkSafe : HiikoTokens.safe;
+    final isRo = Localizations.maybeLocaleOf(context)?.languageCode == 'ro';
+
+    ref.listen<Map<String, MassifDownloadTaskState>>(
+      massifPackDownloadsProvider,
+      (prev, next) {
+        if (!mounted) return;
+        for (final entry in next.entries) {
+          final prevStatus = prev?[entry.key]?.status;
+          final task = entry.value;
+          if (task.status == MassifDownloadStatus.failed &&
+              prevStatus != MassifDownloadStatus.failed &&
+              task.isInsufficientDiskSpace &&
+              task.errorMessage != null) {
+            ScaffoldMessenger.maybeOf(context)
+              ?..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(content: Text(task.errorMessage!)));
+          }
+        }
+      },
+    );
+    final activeDownloads = ref.watch(massifPackDownloadsProvider);
+
+    final massifs =
+        ref.watch(massifCatalogProvider).value ?? kDefaultRomanianMassifs;
+    final effectiveQuery = _normalizeMassifSearch(
+      _massifQuery.isNotEmpty ? _massifQuery : widget.parentSearchQuery,
+    );
+    final filteredMassifs = effectiveQuery.isEmpty
+        ? massifs
+        : massifs
+              .where(
+                (m) => _normalizeMassifSearch(m.name).contains(effectiveQuery),
+              )
+              .toList(growable: false);
+
+    final trails = _safeTrails();
+    final downloadedIds = _safeDownloadedIds();
+
+    Widget buildSearchField() => SizedBox(
+      height: 36,
+      child: TextField(
+        key: const ValueKey('massif-pack-search-field'),
+        onChanged: (v) => setState(() => _massifQuery = v),
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontFamily: HiikoTokens.fontFamily,
+          color: ink,
+        ),
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: canvas,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 6,
+          ),
+          prefixIcon: Icon(Icons.search, size: 16, color: textSecondary),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 28,
+            minHeight: 28,
+          ),
+          hintText: isRo ? 'Caută masiv…' : 'Filter massif…',
+          hintStyle: TextStyle(
+            fontFamily: HiikoTokens.fontFamily,
+            color: textSecondary,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: primary),
+          ),
+        ),
+      ),
+    );
+
+    return Container(
+      key: const ValueKey('massif-packs-section'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final titleRow = Row(
+                children: [
+                  Icon(Icons.landscape_outlined, size: 18, color: primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isRo ? 'Pachete pe Masive (32)' : 'Massif Packs (32)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontFamily: HiikoTokens.fontFamily,
+                        color: ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+
+              if (constraints.maxWidth < 310) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    titleRow,
+                    const SizedBox(height: 8),
+                    buildSearchField(),
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: titleRow),
+                  const SizedBox(width: 8),
+                  SizedBox(width: 156, child: buildSearchField()),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          if (filteredMassifs.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                l10n.regions_empty_search_title,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: HiikoTokens.fontFamily,
+                  color: textSecondary,
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              height: 104,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: filteredMassifs.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (context, index) {
+                  final massif = filteredMassifs[index];
+                  final evaluated = _estimateCache.evaluate(
+                    massif: massif,
+                    trails: trails,
+                    regions: widget.regions,
+                    downloadedTrailIds: downloadedIds,
+                    profile: widget.profile,
+                    catalog: massifs,
+                  );
+                  final estimate = evaluated.estimate;
+                  final isReady = evaluated.isReady;
+                  final taskState = activeDownloads[massif.id];
+                  final active = taskState?.progress;
+                  final isDownloading = taskState?.isActive ?? false;
+
+                  return Container(
+                    key: ValueKey('massif-pack-card-${massif.id}'),
+                    width: 214,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: canvas,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isReady ? safeColor : border,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                massif.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontFamily: HiikoTokens.fontFamily,
+                                  color: ink,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (estimate.trailCount > 0) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                '${estimate.trailCount}',
+                                style: HiikoTokens.numbers.copyWith(
+                                  fontSize: 12,
+                                  color: textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (isReady)
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.offline_pin,
+                                size: 15,
+                                color: safeColor,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  l10n.massifPackReadyBadge,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontFamily: HiikoTokens.fontFamily,
+                                    color: safeColor,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton(
+                              key: ValueKey(
+                                'massif-pack-download-${massif.id}',
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(48, 36),
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 6,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                side: BorderSide(color: primary),
+                              ),
+                              onPressed: () => _downloadMassif(
+                                massif,
+                                trails,
+                                downloadedIds,
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (isDownloading)
+                                    SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        value: active?.fraction,
+                                        strokeWidth: 2,
+                                        color: primary,
+                                      ),
+                                    )
+                                  else
+                                    Icon(
+                                      Icons.download_for_offline_outlined,
+                                      size: 15,
+                                      color: primary,
+                                    ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      l10n.massifPackDownloadButton(
+                                        estimate.totalEstimatedMb,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: HiikoTokens.numbers.copyWith(
+                                        fontSize: 12,
+                                        color: primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

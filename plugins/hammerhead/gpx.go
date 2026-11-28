@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
-	sdkgpx "github.com/open-wanderer/wanderer/plugins/sdk/gpx"
-	"github.com/open-wanderer/wanderer/plugins/sdk/polyline"
+	sdkgpx "hiiko.ro/plugins/sdk/gpx"
+	"hiiko.ro/plugins/sdk/polyline"
 )
 
 func activityGPX(activity *activity) ([]byte, error) {
@@ -33,7 +33,7 @@ func activityGPX(activity *activity) ([]byte, error) {
 			Time:      &pointTime,
 		})
 	}
-	return sdkgpx.Track("wanderer Hammerhead plugin", activity.ActivityData.Name, points)
+	return sdkgpx.Track("hiiko Hammerhead plugin", activity.ActivityData.Name, points)
 }
 
 func tourGPX(tour *tour) ([]byte, error) {
@@ -63,5 +63,5 @@ func tourGPX(tour *tour) ([]byte, error) {
 			Elevation: elevation,
 		})
 	}
-	return sdkgpx.Track("wanderer Hammerhead plugin", tour.Name, points)
+	return sdkgpx.Track("hiiko Hammerhead plugin", tour.Name, points)
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/map/location_marker_layer.dart';
-import 'package:wanderer/util/map/compass_rate_policy.dart';
+import 'package:hiiko/components/map/location_marker_layer.dart';
+import 'package:hiiko/util/map/compass_rate_policy.dart';
 
 void main() {
   group('resolveCompassRatePolicy', () {

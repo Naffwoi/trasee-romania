@@ -2,7 +2,7 @@ import { proxyJsonResponse } from "#lib/server/http.ts";
 import {
 	CLIENT_SOS_ID_RE,
 	forwardLiveToDb,
-	liveRateLimiters,
+	reportStalePushEndpoint,
 	resolveActorId,
 	resolveDeviceIdentity,
 	SOS_CLAIM_SECRET_RE,
@@ -20,10 +20,9 @@ export async function POST(event: RequestEvent) {
 		return identity.response;
 	}
 
-	const rateLimited = liveRateLimiters.sos.enforce(identity.deviceHash);
-	if (rateLimited) {
-		return rateLimited;
-	}
+	// No web-side SOS-create limiter: the Go server enforces 5/15 min for brand-new
+	// alerts only and exempts owner replays/claims, which a blanket proxy limit
+	// here would wrongly throttle.
 
 	let body: Record<string, unknown>;
 	try {
@@ -36,10 +35,22 @@ export async function POST(event: RequestEvent) {
 		return Response.json({ message: "invalid_json" }, { status: 400 });
 	}
 
-	const lat = Number(body.lat);
-	const lon = Number(body.lon);
-	if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
-		return Response.json({ message: "invalid_coordinates" }, { status: 400 });
+	// An SOS without any GPS fix must still go through (S0-2): the app then sends
+	// no lat/lon and `location: null`, and the server records it as "no location".
+	const coordsMissing =
+		(body.lat === undefined || body.lat === null) && (body.lon === undefined || body.lon === null);
+	let lat: number | undefined;
+	let lon: number | undefined;
+	if (!coordsMissing) {
+		lat = Number(body.lat);
+		lon = Number(body.lon);
+		if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+			return Response.json({ message: "invalid_coordinates" }, { status: 400 });
+		}
+	}
+	let locationAgeSec: number | undefined;
+	if (typeof body.locationAgeSec === "number" && Number.isFinite(body.locationAgeSec) && body.locationAgeSec >= 0) {
+		locationAgeSec = Math.trunc(body.locationAgeSec);
 	}
 
 	let clientSosId: string | undefined;
@@ -65,6 +76,17 @@ export async function POST(event: RequestEvent) {
 		sosClaimSecret = body.sosClaimSecret.trim().toLowerCase();
 	}
 
+	// The packet stamp and its age on the sender's own clock: the server decides
+	// whether a held packet is stale from the age alone.
+	let packetEpochSec: number | undefined;
+	if (typeof body.packetEpochSec === "number" && Number.isFinite(body.packetEpochSec)) {
+		packetEpochSec = Math.trunc(body.packetEpochSec);
+	}
+	let packetAgeSec: number | undefined;
+	if (typeof body.packetAgeSec === "number" && Number.isFinite(body.packetAgeSec) && body.packetAgeSec >= 0) {
+		packetAgeSec = Math.trunc(body.packetAgeSec);
+	}
+
 	const actorId = resolveActorId(event);
 
 	let upstream: Response;
@@ -78,11 +100,18 @@ export async function POST(event: RequestEvent) {
 					reason: typeof body.reason === "string" ? body.reason.trim() : "other",
 					message: typeof body.message === "string" ? body.message : "",
 					requesterName: typeof body.requesterName === "string" ? body.requesterName : "",
-					lat,
-					lon,
-					ele: typeof body.ele === "number" && Number.isFinite(body.ele) ? body.ele : undefined,
+					...(coordsMissing
+						? { location: null }
+						: {
+								lat,
+								lon,
+								ele: typeof body.ele === "number" && Number.isFinite(body.ele) ? body.ele : undefined,
+								...(locationAgeSec !== undefined ? { locationAgeSec } : {}),
+							}),
 					...(clientSosId !== undefined ? { clientSosId } : {}),
 					...(sosClaimSecret !== undefined ? { sosClaimSecret } : {}),
+					...(packetEpochSec !== undefined ? { packetEpochSec } : {}),
+					...(packetAgeSec !== undefined ? { packetAgeSec } : {}),
 				}),
 			},
 			identity.deviceHash,
@@ -110,17 +139,11 @@ export async function POST(event: RequestEvent) {
 	const pushTargets = Array.isArray(upstreamJson?.pushTargets) ? upstreamJson.pushTargets : [];
 
 	if (sos && pushTargets.length > 0) {
-		void dispatchSosPushNotifications(sos, pushTargets, async (staleEndpoint) => {
-			await forwardLiveToDb(
-				"/push/subscribe",
-				{
-					method: "DELETE",
-					body: JSON.stringify({ endpoint: staleEndpoint }),
-				},
-				identity.deviceHash,
-				actorId,
-			);
-		}).catch((err) => {
+		void dispatchSosPushNotifications(
+			sos,
+			pushTargets,
+			(endpoint) => reportStalePushEndpoint(endpoint),
+		).catch((err) => {
 			console.error("[live/sos] Web Push dispatch failed:", err);
 		});
 	}

@@ -50,7 +50,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("login")} | wanderer</title>
+    <title>{$_("login")} | hiiko</title>
 </svelte:head>
 <main class="flex justify-center">
     <form

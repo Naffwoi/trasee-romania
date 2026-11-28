@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/map/location_marker_layer.dart';
+import 'package:hiiko/components/map/location_marker_layer.dart';
 
 void main() {
   testWidgets(

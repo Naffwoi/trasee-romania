@@ -9,7 +9,8 @@
 /// `ProfileTrailsNotifier`.
 library;
 
-import 'package:wanderer/models/trail.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/trail.dart';
 
 /// Applies [filter] to [trails], then sorts by [TrailFilter.sort]/
 /// [TrailFilter.sortOrder].
@@ -46,15 +47,90 @@ import 'package:wanderer/models/trail.dart';
 /// `Trail.difficulty` is a `TrailDifficulty` enum whose index maps to the
 /// filter's 0/1/2; a trail with an unknown (null) difficulty only passes while
 /// all three are selected. `Trail.category`/`Trail.subcategory` hold record IDs.
+/// Shared category/subcategory predicate matching `TrailFilter.toFilterText()`:
+/// a category whose subcategories are also selected is represented by those
+/// subcategories rather than by itself, so selecting a subcategory narrows its
+/// parent instead of widening back out to all trails in the parent category.
+bool matchesTrailCategoryFilter(
+  TrailFilter filter, {
+  required String? categoryId,
+  required String? subcategoryId,
+}) {
+  if (filter.category.isEmpty && filter.subcategory.isEmpty) {
+    return true;
+  }
+  final selectedSubcategoryParentIds = filter.subcategory
+      .map((s) => s.category)
+      .toSet();
+  final categoryIdsWithoutSub = filter.category
+      .where((c) => !selectedSubcategoryParentIds.contains(c.id))
+      .map((c) => c.id)
+      .toSet();
+  final subcategoryIds = filter.subcategory.map((s) => s.id).toSet();
+  if (categoryIdsWithoutSub.isEmpty && subcategoryIds.isEmpty) {
+    return true;
+  }
+  final matchesCategory =
+      categoryId != null && categoryIdsWithoutSub.contains(categoryId);
+  final matchesSubcategory =
+      subcategoryId != null && subcategoryIds.contains(subcategoryId);
+  return matchesCategory || matchesSubcategory;
+}
+
+/// Client-side equivalent of [TrailFilter.toFilterText] for [TrailSearchResult]
+/// items already fetched for the visible region (used for live hit counts).
+bool matchesTrailSearchFilter(TrailSearchResult trail, TrailFilter filter) {
+  if (filter.difficulty.length < 3 &&
+      !filter.difficulty.contains(trail.difficulty)) {
+    return false;
+  }
+  if (trail.distance < filter.distanceMin) return false;
+  if (filter.distanceMax < filter.distanceLimit &&
+      trail.distance > filter.distanceMax) {
+    return false;
+  }
+  if (trail.elevationGain < filter.elevationGainMin) return false;
+  if (filter.elevationGainMax < filter.elevationGainLimit &&
+      trail.elevationGain > filter.elevationGainMax) {
+    return false;
+  }
+  if (trail.elevationLoss < filter.elevationLossMin) return false;
+  if (filter.elevationLossMax < filter.elevationLossLimit &&
+      trail.elevationLoss > filter.elevationLossMax) {
+    return false;
+  }
+  if (filter.trainAccessible && !trail.trainAccessible) return false;
+  if (filter.isLoop && !trail.isLoop) return false;
+  if (filter.durationMax != null && trail.duration > filter.durationMax!) {
+    return false;
+  }
+  if (filter.completed != null && trail.completed != filter.completed) {
+    return false;
+  }
+  if (!matchesTrailCategoryFilter(
+    filter,
+    categoryId: trail.categoryId,
+    subcategoryId: trail.subcategoryId,
+  )) {
+    return false;
+  }
+  if (filter.tags.isNotEmpty) {
+    final trailTags = trail.tags?.toSet() ?? const <String>{};
+    for (final tag in filter.tags) {
+      if (!trailTags.contains(tag.name) && !trailTags.contains(tag.id)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 List<Trail> applyTrailFilter(
   List<Trail> trails,
   TrailFilter filter, {
   Set<String> downloadedIds = const {},
 }) {
-  // Category/subcategory form ONE OR-group, matching toFilterText(): a
-  // category whose subcategories are also selected is represented by those
-  // subcategories rather than by itself, so selecting a subcategory narrows
-  // its parent instead of being widened back out by it.
+  // Precompute category/subcategory sets once for the whole list.
   final selectedSubcategoryParentIds = filter.subcategory
       .map((s) => s.category)
       .toSet();
@@ -102,6 +178,10 @@ List<Trail> applyTrailFilter(
     }
 
     if (filter.trainAccessible && !trail.trainAccessible) {
+      return false;
+    }
+
+    if (filter.isLoop && !trail.isLoop) {
       return false;
     }
 

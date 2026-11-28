@@ -97,7 +97,7 @@
     },
     {
       "id": "3:7655646596805638170",
-      "lastPropertyId": "15:5363316924739740034",
+      "lastPropertyId": "16:8404913719776157138",
       "name": "WaypointEntity",
       "properties": [
         {
@@ -179,6 +179,11 @@
         {
           "id": "15:5363316924739740034",
           "name": "localKey",
+          "type": 9
+        },
+        {
+          "id": "16:8404913719776157138",
+          "name": "pendingServerId",
           "type": 9
         }
       ],
@@ -358,7 +363,7 @@
     },
     {
       "id": "6:5034082009762803572",
-      "lastPropertyId": "43:6714850291729218023",
+      "lastPropertyId": "45:6553273523600085582",
       "name": "TrailEntity",
       "properties": [
         {
@@ -576,6 +581,16 @@
           "id": "43:6714850291729218023",
           "name": "trackHeightsRecalculated",
           "type": 1
+        },
+        {
+          "id": "44:4089732751825689129",
+          "name": "releasedFromAccountId",
+          "type": 9
+        },
+        {
+          "id": "45:6553273523600085582",
+          "name": "pendingServerId",
+          "type": 9
         }
       ],
       "relations": []
@@ -643,7 +658,7 @@
     },
     {
       "id": "8:5734302023385580278",
-      "lastPropertyId": "15:6680969442463424996",
+      "lastPropertyId": "16:2349028182048032658",
       "name": "LocalSettingsEntity",
       "properties": [
         {
@@ -715,6 +730,11 @@
         {
           "id": "15:6680969442463424996",
           "name": "mapOverlaysJson",
+          "type": 9
+        },
+        {
+          "id": "16:2349028182048032658",
+          "name": "lastAccountId",
           "type": 9
         }
       ],

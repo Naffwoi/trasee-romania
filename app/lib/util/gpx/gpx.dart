@@ -1,6 +1,6 @@
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/gpx/conversion.dart' show haversineMeters;
+import 'package:hiiko/util/gpx/conversion.dart' show haversineMeters;
 
 // sanitizeGpxEmail lived here. The non-standard
 // `<email>user@example.com</email>` text form is now handled where the

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/actor.dart';
-import 'package:wanderer/models/user.dart';
+import 'package:hiiko/models/actor.dart';
+import 'package:hiiko/models/user.dart';
 
 void main() {
   final created = DateTime.utc(2025, 11, 17);
@@ -39,9 +39,9 @@ void main() {
   test('keeps the URL the user signed in through, not the actor IRI', () {
     final entity = userWithActorIri(
       'http://192.168.1.20:3000/api/v1/activitypub/user/bob',
-    ).toEntity(serverUrl: 'https://wanderer.example.com');
+    ).toEntity(serverUrl: 'https://hiiko.example.com');
 
-    expect(entity.serverUrl, 'https://wanderer.example.com');
+    expect(entity.serverUrl, 'https://hiiko.example.com');
     expect(entity.iri, 'http://192.168.1.20:3000/api/v1/activitypub/user/bob');
   });
 }

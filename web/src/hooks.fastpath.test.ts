@@ -32,4 +32,22 @@ describe("hooks.server classifyFastPathRequest", () => {
 			null,
 		);
 	});
+
+	it("short-circuits public legal GETs, but not other legal methods", () => {
+		expect(classifyFastPathRequest("/api/v1/legal/privacy", "GET", false)).toBe("public_legal");
+		expect(classifyFastPathRequest("/api/v1/legal/terms", "GET", true)).toBe("public_legal");
+		expect(classifyFastPathRequest("/api/v1/legal/privacy", "POST", false)).toBe(null);
+	});
+
+	it("short-circuits public cluster tile GETs regardless of instance privacy, but not non-GET methods", () => {
+		expect(classifyFastPathRequest("/api/v1/trails/clusters/11/1024/700", "GET", false)).toBe(
+			"public_tile",
+		);
+		expect(classifyFastPathRequest("/api/v1/trails/clusters/0/0/0", "GET", true)).toBe(
+			"public_tile",
+		);
+		expect(classifyFastPathRequest("/api/v1/trails/clusters/11/1024/700", "POST", false)).toBe(
+			null,
+		);
+	});
 });

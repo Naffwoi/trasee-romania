@@ -133,9 +133,9 @@ func TestTrailLiveSosRelayMultiMuleDedupDriftAndClamping(t *testing.T) {
 		dev  string
 		body string
 	}{
-		{"dev-mule-b", `{"endpoint":"https://push.example/mule-b","p256dh":"k-b","auth":"a-b","lat":45.4450,"lon":25.4560,"trailId":"trail-omu"}`},
-		{"dev-near", `{"endpoint":"https://push.example/near","p256dh":"k-near","auth":"a-near","lat":45.4350,"lon":25.4560,"trailId":"trail-other"}`},
-		{"dev-far", `{"endpoint":"https://push.example/far","p256dh":"k-far","auth":"a-far","lat":44.4268,"lon":26.1025,"trailId":"trail-bucharest"}`},
+		{"dev-mule-b", `{"endpoint":"https://fcm.googleapis.com/fcm/send/mule-b","p256dh":"k-b","auth":"a-b","lat":45.4450,"lon":25.4560,"trailId":"trail-omu"}`},
+		{"dev-near", `{"endpoint":"https://fcm.googleapis.com/fcm/send/near","p256dh":"k-near","auth":"a-near","lat":45.4350,"lon":25.4560,"trailId":"trail-other"}`},
+		{"dev-far", `{"endpoint":"https://fcm.googleapis.com/fcm/send/far","p256dh":"k-far","auth":"a-far","lat":44.4268,"lon":26.1025,"trailId":"trail-bucharest"}`},
 	} {
 		st, raw := invokeLiveHandler(t, app, handler.PushSubscribe, liveCallOptions{
 			method:     http.MethodPost,
@@ -193,7 +193,7 @@ func TestTrailLiveSosRelayMultiMuleDedupDriftAndClamping(t *testing.T) {
 	if respB.Sos.ClientSosID != clientSosID || respB.Sos.Message != "Fractură sub Omu" || respB.Sos.Status != "active" {
 		t.Fatalf("unexpected relayed SOS DTO: %+v", respB.Sos)
 	}
-	if len(respB.PushTargets) != 1 || respB.PushTargets[0].Endpoint != "https://push.example/near" {
+	if len(respB.PushTargets) != 1 || respB.PushTargets[0].Endpoint != "https://fcm.googleapis.com/fcm/send/near" {
 		t.Fatalf("expected only dev-near pushTarget (excluding dev-mule-b and dev-far), got %+v", respB.PushTargets)
 	}
 
@@ -516,7 +516,7 @@ func TestTrailLiveSosVictim4GRecoveryClaimAndUpdateSos(t *testing.T) {
 	_, _ = invokeLiveHandler(t, app, handler.PushSubscribe, liveCallOptions{
 		method:     http.MethodPost,
 		target:     "/live/push/subscribe",
-		body:       `{"endpoint":"https://push.example/rescuer","p256dh":"k-r","auth":"a-r","lat":45.4400,"lon":25.4560,"trailId":"trail-omu"}`,
+		body:       `{"endpoint":"https://fcm.googleapis.com/fcm/send/rescuer","p256dh":"k-r","auth":"a-r","lat":45.4400,"lon":25.4560,"trailId":"trail-omu"}`,
 		secret:     testLiveSecret,
 		deviceHash: "dev-rescuer-1",
 	})
@@ -779,8 +779,8 @@ func TestTrailLiveCreateGroupWithPreferredCodeOfflineSyncAndRouterMux(t *testing
 		t.Fatalf("expected group K7M4P2 with Ana, got %+v", sess1)
 	}
 
-	// 3. Second offline groupmate regains 4G 4 seconds later and also calls POST /live/groups with preferredCode "K7M4P2"!
-	// Must join/upsert into the SAME active group without collision!
+	// 3. Second caller sending an already-active preferredCode "K7M4P2" must get 409 {"error":"code_taken"}
+	// with NO member data leaked (joiners must use POST /live/groups/{code}/join instead).
 	curTime = t0.Add(4 * time.Second)
 	st, raw2 := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
 		method:     http.MethodPost,
@@ -789,16 +789,15 @@ func TestTrailLiveCreateGroupWithPreferredCodeOfflineSyncAndRouterMux(t *testing
 		secret:     testLiveSecret,
 		deviceHash: "dev-groupmate-2",
 	})
-	if st != http.StatusOK {
-		t.Fatalf("CreateGroup #2 with existing active preferredCode status = %d: %s", st, raw2)
+	if st != http.StatusConflict {
+		t.Fatalf("CreateGroup #2 with existing active preferredCode status = %d, want 409: %s", st, raw2)
 	}
-	var sess2 GroupSessionDto
-	if err := json.Unmarshal(raw2, &sess2); err != nil {
-		t.Fatal(err)
+	var errResp map[string]string
+	if err := json.Unmarshal(raw2, &errResp); err != nil || errResp["error"] != "code_taken" {
+		t.Fatalf("expected {\"error\":\"code_taken\"}, got %s (err=%v)", raw2, err)
 	}
-	wantMember2 := expectedDerivedMemberID("K7M4P2", "dev-groupmate-2")
-	if sess2.Code != "K7M4P2" || sess2.SelfMemberID != wantMember2 || len(sess2.Members) != 2 {
-		t.Fatalf("expected merged 2-member group K7M4P2 for Bogdan, got %+v", sess2)
+	if strings.Contains(string(raw2), "Ana") || strings.Contains(string(raw2), "members") {
+		t.Fatalf("CreateGroup 409 leaked member data: %s", raw2)
 	}
 
 	// 3b. After 13h (> 12h TTL, before cron GC runs), an expired group with code K7M4P2 is cleanly replaced by a fresh group!

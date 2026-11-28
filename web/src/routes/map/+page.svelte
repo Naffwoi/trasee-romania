@@ -2,6 +2,8 @@
     import { replaceState } from "$app/navigation";
     import { page } from "$app/state";
     import GroupSheet from "#lib/components/navigation/group_sheet.svelte";
+    import { rankBestTrails } from "#lib/components/trail/map_card_util.ts";
+    import MapDesktopPanel from "#lib/components/trail/map_desktop_panel.svelte";
     import TrailSearchBar from "#lib/components/trail/trail_search_bar.svelte";
     import TrailResultControls from "#lib/components/trail/trail_result_controls.svelte";
     import TrailMapResults, { type MapCamera } from "#lib/components/trail/trail_map_results.svelte";
@@ -20,24 +22,29 @@
         openSharedGroupSheet,
         restoreSharedGroupSession,
     } from "#lib/stores/group_store.ts";
-    import { loadSearchLayout, searchLayout, updateSearchLayout } from "#lib/stores/search_layout_store.ts";
+    import { loadSearchLayout } from "#lib/stores/search_layout_store.ts";
     import { trails_search_filter, trails_search_map_data } from "#lib/stores/trail_store.ts";
     import { currentUser } from "#lib/stores/user_store.ts";
     import { sanitizeTrailFilter } from "#lib/util/trail_filter_util.ts";
     import { isTrailSearchBounds, trailSearchBoundsFromUrl, type TrailSearchBounds } from "#lib/util/trail_search_util.ts";
     import type { Snapshot } from "@sveltejs/kit";
     import type { FeatureCollection } from "geojson";
-    import { LngLat } from "maplibre-gl";
     import { onMount, tick, untrack } from "svelte";
     import { _ } from "svelte-i18n";
     import { MediaQuery } from "svelte/reactivity";
 
     const PAGE_SIZE = 48;
+    const DEFAULT_ROMANIA_BOUNDS: TrailSearchBounds = {
+        northEast: { lat: 48.3, lng: 29.8 },
+        southWest: { lat: 43.6, lng: 20.2 },
+    };
+
     type MapSnapshot = { filter: TrailFilter; viewport?: TrailSearchBounds; zoom?: number; camera?: MapCamera; expanded?: boolean };
     let filter: TrailFilter = $state(untrack(() => page.state.mapSearchFilter
-        ? { ...sanitizeTrailFilter(page.state.mapSearchFilter, page.data.filter), ...(page.state.mapSearchFilter.shared === undefined ? { shared: undefined } : {}) } : page.data.filter));
+        ? { ...sanitizeTrailFilter(page.state.mapSearchFilter, page.data.filter), ...(page.state.mapSearchFilter.shared === undefined ? { shared: undefined } : {}) }
+        : { ...page.data.filter, sort: "like_count", sortOrder: "-" }));
     let viewport = $state<TrailSearchBounds | undefined>(trailSearchBoundsFromUrl(page.url.searchParams));
-    let zoom = 11;
+    let zoom = 6.5;
     let restoredCamera = $state<MapCamera>();
     let renderedViewport: TrailSearchBounds | undefined;
     const initialCenter = untrack(() => {
@@ -57,11 +64,13 @@
     let fullscreenDisplay: MediaQueryList | undefined;
     const mobile = new MediaQuery("(width < 768px)", false);
     const expandedLayout = $derived(expanded && (!mobile.current || showMap));
-    const mobileMap = $derived(mobile.current && showMap);
     let resultDisplay = $state<"cards" | "list" | "table">("cards");
     let trails: Trail[] = $state([]);
     let mapTrails: Trail[] = $state([]);
     let clusters = $state<FeatureCollection>();
+    let selectedTrail = $state<Trail | null>(null);
+    let totalCount = $state(0);
+    let areaDirty = $state(false);
     let pagination = $state({ page: 1, totalPages: 1 });
     let loading = $state(true);
     let refreshing = $state(false);
@@ -80,17 +89,42 @@
     let mounted = false;
     let routerReady = false;
     let appliedPlace = untrack(() => placeKey(filter));
+    let displayedTrails = $derived(
+        filter.sort === "like_count" && filter.sortOrder === "-"
+            ? rankBestTrails(trails)
+            : trails,
+    );
     let hasMore = $derived(pagination.page < pagination.totalPages);
     const sortKeys = ["name", "distance", "duration", "difficulty", "elevation_gain", "elevation_loss", "like_count", "created", "date"] as const;
-    let displayOptions = $derived([
-        { text: $_("card", { values: { n: 2 } }), value: "cards" },
-        { text: $_("list", { values: { n: 1 } }), value: "list" },
-        { text: $_("table"), value: "table" },
-    ]);
     let sortOptions = $derived([
         ...(filter.q.trim() ? [{ text: $_("trail-results-relevance"), value: "relevance" }] : []),
         ...sortKeys.map(key => ({ value: key, text: $_(({ elevation_gain: "elevation-gain", elevation_loss: "elevation-loss", like_count: "likes", created: "creation-date" } as Record<string, string>)[key] ?? key) })),
     ]);
+
+    function initialMountViewport(): { bounds: TrailSearchBounds; zoom: number } {
+        if (viewport) return { bounds: viewport, zoom: 11 };
+        if (initialCenter) {
+            return {
+                bounds: {
+                    northEast: { lat: Math.min(90, initialCenter.lat + 0.25), lng: Math.min(180, initialCenter.lon + 0.35) },
+                    southWest: { lat: Math.max(-90, initialCenter.lat - 0.25), lng: Math.max(-180, initialCenter.lon - 0.35) },
+                },
+                zoom: 12,
+            };
+        }
+        const bb = page.data.boundingBox;
+        const hasTrails = bb?.has_trails ?? Boolean(bb && (bb.min_lon !== 0 || bb.max_lon !== 0 || bb.min_lat !== 0 || bb.max_lat !== 0));
+        if (page.data.settings?.mapFocus === "trails" && hasTrails && bb) {
+            return {
+                bounds: {
+                    northEast: { lat: bb.max_lat, lng: bb.max_lon },
+                    southWest: { lat: bb.min_lat, lng: bb.min_lon },
+                },
+                zoom: 8,
+            };
+        }
+        return { bounds: DEFAULT_ROMANIA_BOUNDS, zoom: 6.5 };
+    }
 
     export const snapshot: Snapshot<MapSnapshot | TrailFilter> = {
         capture: () => $state.snapshot({ filter, viewport, zoom, camera: mapResults?.captureView(), expanded: expanded && !fullscreenOwned }),
@@ -114,8 +148,6 @@
                 void tick().then(() => {
                     const positioned = restoredCamera ? mapResults?.focusCamera(restoredCamera)
                         : viewport ? mapResults?.focusBounds(viewport) : false;
-                    // Before oninit, initializeViewport owns the fitted bounds
-                    // and its single search. Never query the unfitted snapshot.
                     if (positioned) refresh();
                 });
             }
@@ -139,6 +171,15 @@
             const stored = localStorage.getItem("mapResultsDisplay");
             if (stored === "cards" || stored === "list" || stored === "table") resultDisplay = stored;
         } catch { /* Keep the default view when storage is unavailable. */ }
+
+        // Request clusters & initial trails at mount instead of waiting for map.on('load').
+        const eager = initialMountViewport();
+        if (!viewport) viewport = eager.bounds;
+        renderedViewport = eager.bounds;
+        zoom = eager.zoom;
+        void searchResults();
+        void refreshMapData();
+
         const frame = requestAnimationFrame(() => { routerReady = true; syncUrl(); });
         return () => {
             mounted = false;
@@ -162,19 +203,13 @@
             fullscreenOwned = false;
         }
     }
-    function toggleExpanded() {
-        expanded = !expanded;
-        fullscreenOwned = false;
-    }
 
     function handleEscape(event: KeyboardEvent) {
         if (fullscreenOwned || !expandedLayout || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
         if (document.querySelector("dialog:modal")) return;
         const focused = document.activeElement;
         if (focused?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
-        // Read open state before child handlers close their panel on this Escape.
         if (document.querySelector('.map-page .search-form.expanded, .map-search-toolbar [aria-expanded="true"], .map-page .dropdown .menu')) return;
-        // A new task runs after every keydown listener, also for real key presses.
         setTimeout(() => { if (!event.defaultPrevented) expanded = false; }, 0);
     }
 
@@ -193,8 +228,6 @@
         const url = new URL(window.location.href);
         for (const key of ["lat", "lon", "view", "page", ...(clearLinkFilters ? ["author", "category", "subcategory"] : [])]) url.searchParams.delete(key);
         const linkedBounds = trailSearchBoundsFromUrl(url.searchParams);
-        // Map fits can differ by floating-point noise. Keep the existing URL
-        // when it already represents the same search area.
         if (!linkedBounds || searchKey(filter, linkedBounds) !== searchKey()) setAreaParams(url.searchParams, viewport);
         if (url.search !== window.location.search) replaceState(url, $state.snapshot(page.state));
     }
@@ -221,7 +254,7 @@
         loadingMore = false;
         mapLoading = false;
     }
-    function onViewport(next: TrailSearchBounds, nextZoom: number) {
+    function onViewport(next: TrailSearchBounds, nextZoom: number, userInitiated = false) {
         if (document.querySelector("dialog:modal") || document.body.style.position === "fixed") {
             onMapRender(nextZoom, next);
             return;
@@ -229,6 +262,7 @@
         const previous = searchKey();
         viewport = renderedViewport = next;
         zoom = nextZoom;
+        if (userInitiated) areaDirty = true;
         if (previous !== searchKey()) {
             searchController?.abort();
             searchController = undefined;
@@ -257,6 +291,13 @@
         }
         cancelScheduled();
         scheduled = setTimeout(() => { scheduled = undefined; void refreshMapData(); }, 200);
+    }
+    function searchThisArea() {
+        areaDirty = false;
+        loadedSearchKey = "";
+        loadedMapKey = "";
+        syncUrl();
+        refresh();
     }
     function refresh() {
         cancelScheduled();
@@ -288,6 +329,7 @@
                 const ids = new Set(trails.map(trail => trail.id));
                 trails = [...trails, ...result.items.filter(trail => !ids.has(trail.id))];
             }
+            totalCount = result.totalHits ?? result.items.length;
             pagination = { page: result.page, totalPages: result.totalPages };
             loadedSearchKey = key;
         } catch {
@@ -317,8 +359,9 @@
         const area = renderedViewport ?? viewport;
         const currentFilter = JSON.parse(JSON.stringify(filter)) as TrailFilter;
         try {
-            const data = await trails_search_map_data(new LngLat(area.northEast.lng, area.northEast.lat),
-                new LngLat(area.southWest.lng, area.southWest.lat), currentFilter, zoom,
+            const data = await trails_search_map_data(
+                { lat: area.northEast.lat, lng: area.northEast.lng },
+                { lat: area.southWest.lat, lng: area.southWest.lng }, currentFilter, zoom,
                 (url, options) => fetch(url, { ...options, signal: controller.signal }));
             if (controller !== mapController || key !== mapKey()) return;
             mapTrails = data.mapTrails;
@@ -332,6 +375,7 @@
     }
     function applySearch(next: TrailFilter, resetBounds = false) {
         filter = next;
+        areaDirty = false;
         const place = placeKey(next);
         const focus = Boolean(place && (place !== appliedPlace || resetBounds));
         appliedPlace = place;
@@ -348,8 +392,6 @@
                 const updated = updates.get(trail.id);
                 return updated ? { ...trail, ...updated, author: trail.author, expand: { ...trail.expand, ...updated.expand } } : trail;
             };
-            // Meili indexes asynchronously. Keep successful bulk edits locally
-            // so an immediate search cannot overwrite them with stale records.
             trails = trails.map(mergeUpdated);
             mapTrails = mapTrails.map(mergeUpdated);
             return;
@@ -364,21 +406,45 @@
         if (loading || refreshing || loadingMore || scheduled !== undefined || !hasMore) return;
         void searchResults(false);
     }
-    function selectResultDisplay(display: string) {
-        if (display !== "cards" && display !== "list" && display !== "table") return;
-        resultDisplay = display;
-        try { localStorage.setItem("mapResultsDisplay", display); } catch { /* Keep the view usable without storage. */ }
-    }
     function sortTable(sort: string) {
         const sortOrder = sort === filter.sort && filter.sortOrder === "+" ? "-" : "+";
         applySearch({ ...filter, sort: sort as TrailFilter["sort"], sortOrder });
     }
 </script>
 
-<svelte:head><title>{$_("map")} | wanderer</title></svelte:head>
+<svelte:head><title>{$_("map")} | hiiko</title></svelte:head>
 
-<main class="map-page" class:show-map={showMap} class:expanded={expandedLayout}>
-    <div class="map-search-header">
+<main class="map-page lg:flex" class:show-map={showMap} class:expanded={expandedLayout}>
+    {#snippet loadMoreControls()}
+        {#if hasMore}
+            <div class="load-more">
+                {#if moreError}<p role="alert">{$_("trail-search-error")}</p>{/if}
+                <button type="button" disabled={loadingMore || refreshing || scheduled !== undefined} onclick={loadMore}>
+                    {$_(loadingMore ? "trail-results-loading-more" : moreError ? "trail-search-retry" : "trail-results-load-more")}
+                </button>
+            </div>
+        {/if}
+    {/snippet}
+
+    <MapDesktopPanel
+        trails={displayedTrails}
+        {loading}
+        {selectedTrail}
+        bind:filter
+        defaults={page.data.filter}
+        categories={page.data.categories}
+        subcategories={page.data.subcategories}
+        filterSections={page.data.settings?.behavior?.searchFilterSections}
+        bind:activeFilterCount
+        {totalCount}
+        onapply={applySearch}
+        onplaceselect={location => mapResults?.focusLocation(location)}
+        onSelectTrail={(t) => mapResults?.selectTrail(t)}
+        onHoverTrail={(t) => mapResults?.hoverTrail(t)}
+        moreResults={loadMoreControls}
+    />
+
+    <div class="map-search-header lg:hidden">
         <div class="map-search-pill">
             <TrailSearchBar
                 bind:this={searchBar}
@@ -424,7 +490,7 @@
                 aria-label="Grup Live"
             >
                 {#if $activeGroupSession}
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true"></span>
+                    <span class="w-2 h-2 rounded-full bg-forest shrink-0" aria-hidden="true"></span>
                 {/if}
                 <i class="fa-solid fa-user-group text-xs opacity-80" aria-hidden="true"></i>
                 <span>{$activeGroupSession ? $activeGroupSession.code : "Grup"}</span>
@@ -434,26 +500,18 @@
             <p class="map-error" role="alert">{$_("trail-search-error")} <button type="button" onclick={refresh}>{$_("trail-search-retry")}</button></p>
         {/if}
     </div>
-    <div class="map-content">
+
+    <div class="map-content lg:flex-1 lg:min-w-0">
         <div class="map-results-container" aria-busy={loading || refreshing}>
-            <TrailMapResults bind:this={mapResults} bind:showMap
-                {trails} {mapTrails} {clusters} {loading} {mapLoading}
-                expanded={expandedLayout} onenlarge={toggleExpanded}
+            <TrailMapResults bind:this={mapResults} bind:showMap bind:selectedTrail
+                trails={displayedTrails} {mapTrails} {clusters} {loading} {mapLoading} {areaDirty} onsearcharea={searchThisArea}
+                expanded={expandedLayout} onenlarge={() => (expanded = !expanded)}
                 initialBounds={viewport} initialCamera={restoredCamera} {initialCenter} boundingBox={page.data.boundingBox}
                 settings={page.data.settings} display={resultDisplay} near={filter.near} onviewport={onViewport}
                 ongroup={(t) => openSharedGroupSheet({ trailId: t.id, trailName: t.name })}
-                onupdate={handleTrailsUpdated} {filter} tableHeader={sortOptions.filter(option => option.value !== "elevation_loss" && option.value !== "relevance")} onsort={sortTable}>
-                {#snippet moreResults()}
-                    {#if hasMore}
-                        <div class="load-more">
-                            {#if moreError}<p role="alert">{$_("trail-search-error")}</p>{/if}
-                            <button type="button" disabled={loadingMore || refreshing || scheduled !== undefined} onclick={loadMore}>
-                                {$_(loadingMore ? "trail-results-loading-more" : moreError ? "trail-search-retry" : "trail-results-load-more")}
-                            </button>
-                        </div>
-                    {/if}
-                {/snippet}
-            </TrailMapResults>
+                onupdate={handleTrailsUpdated} {filter} tableHeader={sortOptions.filter(option => option.value !== "elevation_loss" && option.value !== "relevance")} onsort={sortTable}
+                moreResults={loadMoreControls}
+            />
         </div>
     </div>
 </main>
@@ -473,10 +531,19 @@
 <style>
     .map-page {
         position: fixed;
-        inset: 0;
+        top: 76px;
+        left: 0;
+        right: 0;
+        bottom: 0;
         width: 100vw;
-        height: 100dvh;
+        height: calc(100dvh - 76px);
         overflow: hidden;
+    }
+    @media (display-mode: fullscreen) {
+        .map-page {
+            inset: 0;
+            height: 100dvh;
+        }
     }
     .map-content,
     .map-results-container {
@@ -485,7 +552,7 @@
     }
     .map-search-header {
         position: fixed;
-        top: calc(14px + env(safe-area-inset-top, 0px));
+        top: calc(76px + 12px + env(safe-area-inset-top, 0px));
         left: 16px;
         right: 16px;
         max-width: 520px;
@@ -530,7 +597,7 @@
         padding-inline: 0.3rem;
         border-radius: 9999px;
         background: rgba(var(--primary));
-        color: white;
+        color: rgba(var(--content-inverse));
         font-size: 0.7rem;
         font-weight: 700;
     }
@@ -543,6 +610,6 @@
         box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
     }
     .load-more { display: grid; justify-content: center; padding: .5rem 0; }
-    .load-more button { border: 1px solid rgba(var(--input-border)); border-radius: .5rem; cursor: pointer; padding: .7rem 1.3rem; }
+    .load-more button { border: 1px solid rgba(var(--input-border)); border-radius: 9999px; cursor: pointer; padding: .55rem 1.3rem; font-size: .85rem; font-weight: 600; }
     .load-more button:disabled { cursor: wait; opacity: .6; }
 </style>

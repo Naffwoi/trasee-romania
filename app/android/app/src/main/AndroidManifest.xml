@@ -30,22 +30,15 @@
          prominent disclosure Play requires before the system prompt. -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
-    <!-- tracelet-sdk declares ACTIVITY_RECOGNITION so it can use the hardware
-         pedometer for stationary detection. wanderer never requested the
-         runtime permission, so it has always run on tracelet's location-based
-         fallback anyway ("slightly more battery" per tracelet's docs).
-         Declaring it would pull the app into Play's Health apps policy for a
-         feature it does not use, so it is stripped from the merged manifest.
-         To adopt it later: drop this block, call
-         Tracelet.requestMotionAuthorization() alongside the location request,
-         clear disableMotionActivityUpdates below, and file the Health apps
-         declaration. -->
-    <uses-permission
-        android:name="android.permission.ACTIVITY_RECOGNITION"
-        tools:node="remove" />
+    <!-- ACTIVITY_RECOGNITION: the app's own step counter (TYPE_STEP_COUNTER in
+         MountainMotionPlugin) tells standing from walking, so the position
+         stops jumping (Wave F, DF-1). Play Data safety: Fitness info, not
+         collected / not shared. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application
-        android:label="wanderer"
+        android:label="hiiko"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
         android:networkSecurityConfig="@xml/network_security_config">
@@ -97,15 +90,15 @@
         </activity>
         <!-- Callback activity for flutter_web_auth_2: catches the OAuth
              redirect relayed from the web app's /login/redirect page via the
-             wanderer:// custom scheme. -->
+             hiiko:// custom scheme. -->
         <activity
             android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
             android:exported="true">
-            <intent-filter android:label="wanderer_oauth_callback">
+            <intent-filter android:label="hiiko_oauth_callback">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="wanderer"/>
+                <data android:scheme="hiiko"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
@@ -122,6 +115,10 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- Required for offline voice coach (TTS engines on Android 11+). -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

@@ -28,7 +28,7 @@ import (
 // index cannot collide with a user. util.SplitHandle splits only on @ and keeps
 // the name whole, and a mention tokenizer either takes the whole token or none
 // of it.
-// WebFinger in Wanderer resolves user IRIs only, and person lookups exclude
+// WebFinger in hiiko resolves user IRIs only, and person lookups exclude
 // instance actors by type anyway.
 const InstanceActorUsername = "-instance"
 
@@ -82,7 +82,7 @@ func FindLocalInstanceActor(app core.App) (*core.Record, error) {
 // database then holds a second local instance actor from a development build:
 // delete the newer one in the PocketBase admin and restart.
 func InitInstanceActor(app core.App) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -133,7 +133,7 @@ func InitInstanceActor(app core.App) error {
 	record := core.NewRecord(collection)
 	record.Set("actor_type", "instance")
 	record.Set("preferred_username", InstanceActorUsername)
-	record.Set("username", fmt.Sprintf("Wanderer at %s", domain))
+	record.Set("username", fmt.Sprintf("hiiko · %s", domain))
 	record.Set("domain", domain)
 	record.Set("iri", iri)
 	record.Set("inbox", iri+"/inbox")
@@ -152,7 +152,7 @@ func InitInstanceActor(app core.App) error {
 func updateInstanceActorIdentity(app core.App, actor *core.Record, iri, domain string) error {
 	want := map[string]string{
 		"preferred_username": InstanceActorUsername,
-		"username":           fmt.Sprintf("Wanderer at %s", domain),
+		"username":           fmt.Sprintf("hiiko · %s", domain),
 		"domain":             domain,
 		"iri":                iri,
 		"inbox":              iri + "/inbox",
@@ -213,11 +213,11 @@ func noteContentPrefetch(app core.App, host string) bool {
 	return true
 }
 
-// instanceActorPath is the path of a Wanderer instance actor on its origin.
+// instanceActorPath is the path of a hiiko instance actor on its origin.
 const instanceActorPath = "/api/v1/activitypub/instance"
 
 // isInstanceActorIRI reports whether iri is exactly the canonical instance actor
-// IRI of a Wanderer origin: http or https on the default port, path
+// IRI of a hiiko origin: http or https on the default port, path
 // instanceActorPath, no query, fragment, userinfo or trailing-dot host. It also
 // returns the normalized scheme://hostname+path, used as a rate-limit key.
 func isInstanceActorIRI(iri string) (string, bool) {
@@ -292,7 +292,7 @@ func NewInstanceInboxHandler(resolveSender InboxSenderResolver) func(*core.Reque
 
 func handleInstanceInbox(e *core.RequestEvent, resolveSender InboxSenderResolver) error {
 	received := time.Now()
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -341,7 +341,7 @@ func handleInstanceInbox(e *core.RequestEvent, resolveSender InboxSenderResolver
 		}
 	}
 
-	// Every wanderer has the same instance inbox path, so a delivery must be
+	// Every hiiko instance has the same instance inbox path, so a delivery must be
 	// bound to this instance and this inbox, not only to its body and time.
 	signature, err := util.CheckRequestSignature(e.Request, body, time.Now())
 	if err == nil && (!signature.Covers("(request-target)") || !signature.Covers("host")) {

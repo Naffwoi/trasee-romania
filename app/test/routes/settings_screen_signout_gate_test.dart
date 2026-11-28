@@ -24,7 +24,7 @@ void main() {
         'lib/routes/settings_screen.dart',
       ).readAsStringSync();
 
-      final onPressedStart = source.indexOf('onPressed: () async {');
+      final onPressedStart = source.indexOf(': () async {');
       expect(
         onPressedStart,
         isNot(-1),

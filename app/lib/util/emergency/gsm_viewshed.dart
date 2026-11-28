@@ -3,18 +3,28 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:maplibre/maplibre.dart' show Geographic;
-import 'package:wanderer/util/navigation/dem_tile_grid.dart';
+import 'package:hiiko/util/format.dart';
+import 'package:hiiko/util/geo/geo_math.dart'
+    show bearingDeg, cardinal8, cardinal8Index, haversineMeters, kEarthRadiusM;
+import 'package:hiiko/util/navigation/dem_tile_grid.dart';
 
-const double _rEarthM = 6371000.0;
+const double _rEarthM = kEarthRadiusM;
 const double _rEff43M = (4.0 / 3.0) * _rEarthM;
 const double _gsmWavelengthM = 0.353;
 const double _userHandAntennaM = 1.7;
 const double _maxTowerSearchM = 30000.0;
 const double _maxSafeSlopeRatio = 0.70;
 
-enum GsmLosClass { clearLos, grazingLos, diffracted, blocked }
+enum GsmLosClass { clearLos, grazingLos, diffracted, blocked, terrainUnknown }
 
-enum GsmSignalStatus { alreadyLos, climbRecommended, noLosWithin400m }
+enum GsmSignalStatus {
+  alreadyLos,
+  climbRecommended,
+  noLosWithin400m,
+  terrainUnknown,
+}
+
+enum CardinalDirection { n, ne, e, se, s, sw, w, nw }
 
 class CellTowerEntry {
   const CellTowerEntry({
@@ -55,25 +65,34 @@ class GsmSignalRecommendation {
     required this.status,
     required this.targetLat,
     required this.targetLon,
+    this.targetEleM,
     required this.walkDistanceM,
     required this.ascentM,
     required this.estimatedWalkMinutes,
     required this.bearingDeg,
+    this.cardinal = CardinalDirection.n,
     required this.cardinalRo,
     required this.onTrail,
     required this.reachableTowerCount,
     required this.nearestTowerDistanceKm,
     required this.losQuality,
     required this.instructionRo,
+    this.terrainUnknown = false,
   });
+
+  /// True when there was no (or too little) elevation data to judge
+  /// line-of-sight. Callers must not present such a result as a verdict.
+  final bool terrainUnknown;
 
   final GsmSignalStatus status;
   final double targetLat;
   final double targetLon;
+  final double? targetEleM;
   final int walkDistanceM;
   final int ascentM;
   final int estimatedWalkMinutes;
   final double bearingDeg;
+  final CardinalDirection cardinal;
   final String cardinalRo;
   final bool onTrail;
   final int reachableTowerCount;
@@ -84,33 +103,27 @@ class GsmSignalRecommendation {
 
 double _toRad(double d) => d * math.pi / 180.0;
 
-double _haversineM(double lat1, double lon1, double lat2, double lon2) {
-  final dLat = _toRad(lat2 - lat1);
-  final dLon = _toRad(lon2 - lon1);
-  final a =
-      math.pow(math.sin(dLat / 2), 2) +
-      math.cos(_toRad(lat1)) *
-          math.cos(_toRad(lat2)) *
-          math.pow(math.sin(dLon / 2), 2);
-  return 2 *
-      _rEarthM *
-      math.atan2(math.sqrt(a), math.sqrt(math.max(0.0, 1.0 - a)));
+double _haversineM(double lat1, double lon1, double lat2, double lon2) =>
+    haversineMeters(lat1, lon1, lat2, lon2);
+
+double _bearingDeg(double lat1, double lon1, double lat2, double lon2) =>
+    bearingDeg(lat1, lon1, lat2, lon2);
+
+CardinalDirection _cardinal8(double deg) {
+  const dirs = [
+    CardinalDirection.n,
+    CardinalDirection.ne,
+    CardinalDirection.e,
+    CardinalDirection.se,
+    CardinalDirection.s,
+    CardinalDirection.sw,
+    CardinalDirection.w,
+    CardinalDirection.nw,
+  ];
+  return dirs[cardinal8Index(deg)];
 }
 
-double _bearingDeg(double lat1, double lon1, double lat2, double lon2) {
-  final p1 = _toRad(lat1);
-  final p2 = _toRad(lat2);
-  final dl = _toRad(lon2 - lon1);
-  final y = math.sin(dl) * math.cos(p2);
-  final x =
-      math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl);
-  return ((math.atan2(y, x) * 180.0 / math.pi) + 360.0) % 360.0;
-}
-
-String _cardinal8Ro(double deg) {
-  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV'];
-  return dirs[((((deg % 360.0) + 360.0) % 360.0) / 45.0).round() % 8];
-}
+String _cardinal8Ro(double deg) => cardinal8(deg, isRo: true);
 
 ({double lat, double lon}) _destinationPoint(
   double lat,
@@ -281,7 +294,13 @@ class EmergencySpatialIndex {
   }
 }
 
-({GsmLosClass losClass, double distanceM, double bearingDeg}) evaluateTowerLos({
+({
+  GsmLosClass losClass,
+  double distanceM,
+  double bearingDeg,
+  bool terrainGap,
+})
+evaluateTowerLos({
   required double userLat,
   required double userLon,
   required double userGroundEleM,
@@ -291,7 +310,12 @@ class EmergencySpatialIndex {
   final distM = _haversineM(userLat, userLon, tower.lat, tower.lon);
   final az = _bearingDeg(userLat, userLon, tower.lat, tower.lon);
   if (distM < 60.0) {
-    return (losClass: GsmLosClass.clearLos, distanceM: distM, bearingDeg: az);
+    return (
+      losClass: GsmLosClass.clearLos,
+      distanceM: distM,
+      bearingDeg: az,
+      terrainGap: false,
+    );
   }
 
   final h0 = userGroundEleM + _userHandAntennaM;
@@ -299,17 +323,24 @@ class EmergencySpatialIndex {
       dem.sampleElevation(tower.lat, tower.lon) ?? tower.groundEleM.toDouble();
   final hT = towerGround + tower.mastHeightM;
 
+  var totalSteps = 0;
+  var evaluatedSamples = 0;
+  var skippedSamples = 0;
   var minClearanceM = double.infinity;
   var minFresnelMarginM = double.infinity;
   var maxNu = double.negativeInfinity;
 
   var d = 40.0;
   while (d < distM - 30.0) {
+    totalSteps++;
     final t = d / distM;
     final sLat = userLat + (tower.lat - userLat) * t;
     final sLon = userLon + (tower.lon - userLon) * t;
     final zTer = dem.sampleElevation(sLat, sLon);
-    if (zTer != null && zTer.isFinite) {
+    if (zTer == null || !zTer.isFinite) {
+      skippedSamples++;
+    } else {
+      evaluatedSamples++;
       final bulge = (d * (distM - d)) / (2.0 * _rEff43M);
       final hRay = h0 + t * (hT - h0) - bulge;
       final clearance = hRay - zTer;
@@ -327,20 +358,37 @@ class EmergencySpatialIndex {
           losClass: GsmLosClass.blocked,
           distanceM: distM,
           bearingDeg: az,
+          terrainGap: skippedSamples > 0,
         );
       }
     }
     d += d < 4000.0 ? 40.0 : 120.0;
   }
 
+  if (totalSteps > 0 &&
+      (evaluatedSamples == 0 || evaluatedSamples / totalSteps < 0.25)) {
+    return (
+      losClass: GsmLosClass.terrainUnknown,
+      distanceM: distM,
+      bearingDeg: az,
+      terrainGap: true,
+    );
+  }
+
   if (minFresnelMarginM >= 0.0) {
-    return (losClass: GsmLosClass.clearLos, distanceM: distM, bearingDeg: az);
+    return (
+      losClass: GsmLosClass.clearLos,
+      distanceM: distM,
+      bearingDeg: az,
+      terrainGap: skippedSamples > 0,
+    );
   }
   if (minClearanceM >= 0.0) {
     return (
       losClass: GsmLosClass.grazingLos,
       distanceM: distM,
       bearingDeg: az,
+      terrainGap: skippedSamples > 0,
     );
   }
   if (minClearanceM >= -12.0 && maxNu <= 1.2) {
@@ -348,9 +396,15 @@ class EmergencySpatialIndex {
       losClass: GsmLosClass.diffracted,
       distanceM: distM,
       bearingDeg: az,
+      terrainGap: skippedSamples > 0,
     );
   }
-  return (losClass: GsmLosClass.blocked, distanceM: distM, bearingDeg: az);
+  return (
+    losClass: GsmLosClass.blocked,
+    distanceM: distM,
+    bearingDeg: az,
+    terrainGap: skippedSamples > 0,
+  );
 }
 
 GsmSignalRecommendation findBestGsm112SignalSpot({
@@ -364,17 +418,49 @@ GsmSignalRecommendation findBestGsm112SignalSpot({
       .findTowersWithin(lat, lon)
       .take(12)
       .toList(growable: false);
-  final userEle = dem.sampleElevation(lat, lon) ?? 1200.0;
+  final userEleSample = dem.sampleElevation(lat, lon);
+  final userEle = (userEleSample != null && userEleSample.isFinite)
+      ? userEleSample
+      : 1200.0;
+  // Without terrain data we cannot judge line-of-sight at all: never invent a
+  // verdict (a flat guess makes every tower look visible).
+  var sawTerrainGap = userEleSample == null || !userEleSample.isFinite;
+
+  GsmSignalRecommendation unknown(double bearing) => GsmSignalRecommendation(
+    status: GsmSignalStatus.terrainUnknown,
+    targetLat: lat,
+    targetLon: lon,
+    targetEleM: null,
+    walkDistanceM: 0,
+    ascentM: 0,
+    estimatedWalkMinutes: 0,
+    bearingDeg: bearing,
+    cardinal: _cardinal8(bearing),
+    cardinalRo: _cardinal8Ro(bearing),
+    onTrail: false,
+    reachableTowerCount: 0,
+    nearestTowerDistanceKm: 0,
+    losQuality: GsmLosClass.terrainUnknown,
+    instructionRo:
+        'Fără date de teren offline aici. Urcă spre o creastă deschisă și încearcă 112.',
+    terrainUnknown: true,
+  );
+
+  if (sawTerrainGap && towers.isNotEmpty) {
+    return unknown(_bearingDeg(lat, lon, towers.first.lat, towers.first.lon));
+  }
 
   if (towers.isEmpty) {
     return GsmSignalRecommendation(
       status: GsmSignalStatus.noLosWithin400m,
       targetLat: lat,
       targetLon: lon,
+      targetEleM: userEle,
       walkDistanceM: 0,
       ascentM: 0,
       estimatedWalkMinutes: 0,
       bearingDeg: 0,
+      cardinal: CardinalDirection.n,
       cardinalRo: 'N',
       onTrail: false,
       reachableTowerCount: 0,
@@ -404,6 +490,9 @@ GsmSignalRecommendation findBestGsm112SignalSpot({
         tower: t,
         dem: dem,
       );
+      if (res.losClass == GsmLosClass.terrainUnknown) {
+        sawTerrainGap = true;
+      }
       if (res.losClass == GsmLosClass.clearLos ||
           res.losClass == GsmLosClass.grazingLos) {
         losCount++;
@@ -433,17 +522,19 @@ GsmSignalRecommendation findBestGsm112SignalSpot({
       status: GsmSignalStatus.alreadyLos,
       targetLat: lat,
       targetLon: lon,
+      targetEleM: userEle,
       walkDistanceM: 0,
       ascentM: 0,
       estimatedWalkMinutes: 0,
       bearingDeg: here.nearestAz,
+      cardinal: _cardinal8(here.nearestAz),
       cardinalRo: dir,
       onTrail: true,
       reachableTowerCount: here.losCount,
       nearestTowerDistanceKm: km,
       losQuality: here.bestClass,
       instructionRo:
-          'Ai deja linie vizuală spre ${here.losCount == 1 ? 'un releu GSM' : '${here.losCount} relee GSM'} ($km km $dir). Ridică telefonul și sună la 112.',
+          'Ai deja linie vizuală spre ${here.losCount == 1 ? 'un releu GSM' : '${here.losCount} relee GSM'} (${formatDecimal(km, maxDecimals: 1, locale: 'ro')} km $dir). Ridică telefonul și sună la 112.',
     );
   }
 
@@ -527,33 +618,37 @@ GsmSignalRecommendation findBestGsm112SignalSpot({
         status: GsmSignalStatus.climbRecommended,
         targetLat: cand.lat,
         targetLon: cand.lon,
+        targetEleM: targetEle,
         walkDistanceM: walkM,
         ascentM: climbRound,
         estimatedWalkMinutes: walkMin,
         bearingDeg: moveAz,
+        cardinal: _cardinal8(moveAz),
         cardinalRo: moveDir,
         onTrail: cand.onTrail,
         reachableTowerCount: spot.losCount,
         nearestTowerDistanceKm: towerKm,
         losQuality: spot.bestClass,
         instructionRo:
-            'Urcă $walkM m $whereLabel spre $moveDir (+$climbRound m, ~$walkMin min) pentru linie vizuală către ${spot.losCount == 1 ? '1 releu GSM' : '${spot.losCount} relee GSM'} ($towerKm km $towerDir).',
+            'Urcă $walkM m $whereLabel spre $moveDir (+$climbRound m, ~$walkMin min) pentru linie vizuală către ${spot.losCount == 1 ? '1 releu GSM' : '${spot.losCount} relee GSM'} (${formatDecimal(towerKm, maxDecimals: 1, locale: 'ro')} km $towerDir).',
       );
     }
   }
 
+  final fallbackAz = _bearingDeg(lat, lon, towers.first.lat, towers.first.lon);
+  if (bestRec == null && sawTerrainGap) return unknown(fallbackAz);
   return bestRec ??
       GsmSignalRecommendation(
         status: GsmSignalStatus.noLosWithin400m,
         targetLat: lat,
         targetLon: lon,
+        targetEleM: userEle,
         walkDistanceM: 0,
         ascentM: 0,
         estimatedWalkMinutes: 0,
-        bearingDeg: _bearingDeg(lat, lon, towers.first.lat, towers.first.lon),
-        cardinalRo: _cardinal8Ro(
-          _bearingDeg(lat, lon, towers.first.lat, towers.first.lon),
-        ),
+        bearingDeg: fallbackAz,
+        cardinal: _cardinal8(fallbackAz),
+        cardinalRo: _cardinal8Ro(fallbackAz),
         onTrail: false,
         reachableTowerCount: 0,
         nearestTowerDistanceKm: double.parse(

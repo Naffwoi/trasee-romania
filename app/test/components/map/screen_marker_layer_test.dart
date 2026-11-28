@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/map/map_marker_gestures.dart';
-import 'package:wanderer/components/map/screen_marker_layer.dart';
+import 'package:hiiko/components/map/map_marker_gestures.dart';
+import 'package:hiiko/components/map/screen_marker_layer.dart';
 
 import 'map_test_harness.dart';
 

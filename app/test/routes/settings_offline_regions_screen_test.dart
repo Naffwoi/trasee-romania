@@ -7,16 +7,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/entities/downloaded_tile_package_entity.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/region_download_state.dart';
-import 'package:wanderer/models/region_hierarchy_row.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/region/region_provider.dart';
-import 'package:wanderer/provider/region/tile_repository_provider.dart';
-import 'package:wanderer/routes/settings_offline_regions_screen.dart';
+import 'package:hiiko/entities/downloaded_tile_package_entity.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/region_download_state.dart';
+import 'package:hiiko/models/region_hierarchy_row.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/region/region_provider.dart';
+import 'package:hiiko/provider/region/tile_repository_provider.dart';
+import 'package:hiiko/routes/settings_offline_regions_screen.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 // ---------------------------------------------------------------------------
@@ -105,6 +107,30 @@ class _StubRegionListNotifier extends RegionListNotifier {
 class _StubTileRepositoryStatus extends TileRepositoryStatus {
   @override
   Map<String, RegionDownloadState> build() => {};
+}
+
+class _GuestAuth extends Auth {
+  @override
+  Future<UserEntity?> build() async => null;
+}
+
+class _Failing401RegionRepository extends RegionRepository {
+  _Failing401RegionRepository() : super(Dio(), _FakeStore());
+
+  @override
+  Future<List<RegionHierarchyRow>> refreshCatalogAndFetchHierarchy() async {
+    throw RegionCatalogException(
+      'failed to fetch region catalog',
+      DioException(
+        requestOptions: RequestOptions(path: '/regions'),
+        response: Response<void>(
+          requestOptions: RequestOptions(path: '/regions'),
+          statusCode: 401,
+        ),
+        type: DioExceptionType.badResponse,
+      ),
+    );
+  }
 }
 
 List<RegionHierarchyRow> _fixtureHierarchyRows() => [
@@ -363,6 +389,55 @@ void main() {
       // skeleton waits out a request that cannot succeed.
       expect(find.text("Can't load regions"), findsOneWidget);
       expect(find.byType(SkeletonizerScope), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'guest 401 catalog error renders friendly Romanian message + Intră în cont + retry without raw exception text',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(_GuestAuth.new),
+            regionRepositoryProvider.overrideWithValue(
+              _Failing401RegionRepository(),
+            ),
+            regionListNotifierProvider.overrideWith(
+              () => _StubRegionListNotifier(const []),
+            ),
+            tileRepositoryStatusProvider.overrideWith(
+              _StubTileRepositoryStatus.new,
+            ),
+          ],
+          child: const MaterialApp(
+            localizationsDelegates: [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: Locale('ro'),
+            home: SettingsOfflineRegionsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('RegionCatalogException'), findsNothing);
+      expect(find.textContaining('DioException'), findsNothing);
+      expect(find.textContaining('401'), findsNothing);
+      expect(
+        find.text('Intră în cont ca să vezi și să descarci hărțile fără net.'),
+        findsOneWidget,
+      );
+      expect(find.text('Intră în cont'), findsOneWidget);
+      expect(find.text('Încearcă din nou'), findsOneWidget);
     },
   );
 }

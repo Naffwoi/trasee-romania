@@ -57,19 +57,19 @@
     }
 </script>
 
-<MetaTags title="Instalează Trasee România pe iPhone & Android" />
+<MetaTags title="Instalează hiiko pe iPhone & Android" />
 
 <main class="max-w-xl mx-auto px-4 pt-6 pb-28 text-content space-y-5">
     <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-3">
             <img
                 src="/apple-touch-icon.png"
-                alt="Trasee România"
+                alt="hiiko"
                 class="w-12 h-12 rounded-2xl shadow-md border border-input-border/50"
             />
             <div>
                 <h1 class="text-xl font-extrabold tracking-tight leading-tight">
-                    Trasee România
+                    hiiko
                 </h1>
                 <p class="text-xs text-content/65">
                     Instalare wireless pe iPhone și Android · fără cablu

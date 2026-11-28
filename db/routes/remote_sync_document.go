@@ -47,7 +47,7 @@ func fetchRemoteSyncDocument(ctx context.Context, client *http.Client, remoteURL
 		}
 		return nil, err
 	}
-	file, err := os.CreateTemp("", "wanderer-sync-document-*")
+	file, err := os.CreateTemp("", "hiiko-sync-document-*")
 	if err != nil {
 		return nil, err
 	}

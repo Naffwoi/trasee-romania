@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpx/gpx.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/gpx/offline_trail_transcoder.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/gpx/offline_trail_transcoder.dart';
 
 /// Builds a valid minimal binary Garmin `.fit` file containing 1 definition
 /// message for `record` (global mesg 20) and 2 trackpoint data records.

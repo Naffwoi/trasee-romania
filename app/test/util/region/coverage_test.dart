@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/entities/downloaded_tile_package_entity.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/util/region/coverage.dart';
+import 'package:hiiko/entities/downloaded_tile_package_entity.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/util/region/coverage.dart';
 
 /// Table-driven unit tests for the pure trail/region coverage functions.
 /// Mirrors the group/test style of

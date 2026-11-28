@@ -2,7 +2,9 @@ import { get } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "#lib/models/user.ts";
 import { APIError } from "#lib/util/api_util.ts";
-import { currentUser, users_update } from "./user_store";
+import { currentUser, login, oauth_login, users_update } from "./user_store";
+import * as userStore from "./user_store";
+import { getPb } from "#lib/pocketbase.ts";
 
 vi.mock("#lib/pocketbase.ts", () => ({ getPb: vi.fn() }));
 
@@ -75,5 +77,56 @@ describe("users_update error responses", () => {
         expect(error).toBeInstanceOf(APIError);
         expect(error.detail).toEqual(detail);
         expect(get(currentUser)).toEqual(user);
+    });
+});
+
+describe("login and oauth_login consent surfacing & deprecated delete removal", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.clearAllMocks();
+    });
+
+    it("login returns consentRequired parsed from X-Consent-Required header", async () => {
+        const loadFromCookie = vi.fn();
+        vi.mocked(getPb).mockReturnValue({ authStore: { loadFromCookie } } as any);
+        vi.stubGlobal("document", { cookie: "pb_auth=abc" });
+        vi.stubGlobal(
+            "fetch",
+            vi.fn().mockResolvedValue(
+                new Response(JSON.stringify({ record: user }), {
+                    status: 200,
+                    headers: { "X-Consent-Required": "privacy,terms" },
+                }),
+            ),
+        );
+
+        const result = await login(user);
+
+        expect(loadFromCookie).toHaveBeenCalledWith("pb_auth=abc");
+        expect(result).toEqual({ consentRequired: ["privacy", "terms"] });
+    });
+
+    it("oauth_login returns consentRequired parsed from X-Consent-Required header", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn().mockResolvedValue(
+                new Response(JSON.stringify({ record: user }), {
+                    status: 200,
+                    headers: { "X-Consent-Required": "terms" },
+                }),
+            ),
+        );
+
+        const result = await oauth_login({
+            name: "google",
+            code: "c1",
+            codeVerifier: "v1",
+        });
+
+        expect(result).toEqual({ consentRequired: ["terms"] });
+    });
+
+    it("does not export legacy users_delete calling DELETE /api/v1/user/[id]", () => {
+        expect("users_delete" in userStore).toBe(false);
     });
 });

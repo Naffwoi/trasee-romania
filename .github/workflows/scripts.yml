@@ -1,0 +1,49 @@
+name: Scripts
+
+on:
+  push:
+    branches: [ main, dev ]
+    paths:
+      - '.github/workflows/scripts.yml'
+      - 'scripts/**'
+      - 'Makefile'
+      - 'web/src/lib/data/salvamont_ro.json'
+      - 'app/assets/data/salvamont_ro.json'
+      - 'web/static/data/romania_*.json'
+      - 'app/assets/data/romania_*.json'
+  pull_request:
+    paths:
+      - '.github/workflows/scripts.yml'
+      - 'scripts/**'
+      - 'Makefile'
+      - 'web/src/lib/data/salvamont_ro.json'
+      - 'app/assets/data/salvamont_ro.json'
+      - 'web/static/data/romania_*.json'
+      - 'app/assets/data/romania_*.json'
+
+concurrency:
+  group: scripts-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scripts-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check Python script syntax
+        run: python3 -m compileall -q scripts
+
+      - name: Run Python script unit tests
+        run: make scripts-test
+
+      - name: Check file length limit
+        run: make check-file-length

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/settings.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/routes/settings_privacy_screen.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/settings.dart';
+import 'package:hiiko/provider/settings_provider.dart';
+import 'package:hiiko/routes/settings_privacy_screen.dart';
 
 void main() {
   testWidgets(

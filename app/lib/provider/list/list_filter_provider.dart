@@ -1,6 +1,6 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/list.dart';
-import 'package:wanderer/models/trail.dart';
+import 'package:hiiko/models/list.dart';
+import 'package:hiiko/models/trail.dart';
 
 part 'list_filter_provider.g.dart';
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/geo/reverse_geocode.dart';
+import 'package:hiiko/util/geo/reverse_geocode.dart';
 
 void main() {
   group('getLocationDescription', () {

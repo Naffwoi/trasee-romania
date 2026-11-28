@@ -36,27 +36,6 @@ enum Language {
   zh,
 }
 
-enum NotificationType {
-  @JsonValue('trail_share')
-  trailShare,
-  @JsonValue('trail_like')
-  trailLike,
-  @JsonValue('list_share')
-  listShare,
-  @JsonValue('new_follower')
-  newFollower,
-  @JsonValue('trail_comment')
-  trailComment,
-  @JsonValue('summit_log_create')
-  summitLogCreate,
-  @JsonValue('comment_mention')
-  commentMention,
-  @JsonValue('trail_mention')
-  trailMention,
-  @JsonValue('summit_log_mention')
-  summitLogMention,
-}
-
 @freezed
 abstract class SettingsLocation with _$SettingsLocation {
   const factory SettingsLocation({

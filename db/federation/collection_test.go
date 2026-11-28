@@ -39,10 +39,10 @@ func collectionServer(t *testing.T, style string, size int) string {
 		// start is the index of the page's first item, or -1 for the root.
 		start := -1
 		switch style {
-		case "mastodon", "wanderer", "wanderer-old":
+		case "mastodon", "hiiko", "hiiko-old":
 			if n, err := strconv.Atoi(q.Get("page")); err == nil {
 				start = (n - 1) * size
-			} else if style == "wanderer-old" {
+			} else if style == "hiiko-old" {
 				start = 0
 			}
 		case "gotosocial":
@@ -67,8 +67,8 @@ func collectionServer(t *testing.T, style string, size int) string {
 				switch style {
 				case "gotosocial":
 					body["next"] = fmt.Sprintf("%s?limit=%d&max_id=%d", coll, size, end)
-				case "wanderer-old":
-					// Older wanderer versions pointed followers' next at the outbox.
+				case "hiiko-old":
+					// Older hiiko versions pointed followers' next at the outbox.
 					body["next"] = fmt.Sprintf("%s/users/alice/outbox?page=%d", srv.URL, end/size+1)
 				default:
 					body["next"] = fmt.Sprintf("%s?page=%d", coll, end/size+1)
@@ -104,7 +104,7 @@ func TestFetchCollectionPage(t *testing.T) {
 		return out
 	}
 
-	for _, style := range []string{"mastodon", "gotosocial", "wanderer", "wanderer-old"} {
+	for _, style := range []string{"mastodon", "gotosocial", "hiiko", "hiiko-old"} {
 		t.Run(style, func(t *testing.T) {
 			url := collectionServer(t, style, 3)
 			for page, items := range map[int][]string{1: want(0, 3), 2: want(3, 6), 3: want(6, 7), 4: nil} {
@@ -199,7 +199,7 @@ func TestFetchCollectionCursor(t *testing.T) {
 	drainTestAppStartupLogs(t, app)
 	ctx := context.Background()
 
-	for _, style := range []string{"mastodon", "gotosocial", "wanderer", "wanderer-old"} {
+	for _, style := range []string{"mastodon", "gotosocial", "hiiko", "hiiko-old"} {
 		t.Run(style, func(t *testing.T) {
 			url := collectionServer(t, style, 3)
 
@@ -213,7 +213,7 @@ func TestFetchCollectionCursor(t *testing.T) {
 			}
 
 			for n := 2; n <= 3; n++ {
-				if style == "wanderer-old" && strings.Contains(next, "/outbox") {
+				if style == "hiiko-old" && strings.Contains(next, "/outbox") {
 					t.Fatalf("next %q was not resolved onto the collection", next)
 				}
 				counter.n.Store(0)

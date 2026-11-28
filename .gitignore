@@ -12,6 +12,12 @@ build*.sh
 start*.*
 
 data*/
+!data/
+data/*
+!data/trail_photos/
+data/trail_photos/*
+!data/trail_photos/README.md
+!data/trail_photos/manifest.jsonl
 !web/src/lib/data/
 !web/src/lib/data/**
 !web/static/data/
@@ -34,3 +40,6 @@ __pycache__/
 
 .stitch/
 graphify-out/
+
+# Real field-test tracks (owner location data), local only
+app/test/fixtures/field/

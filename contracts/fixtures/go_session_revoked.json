@@ -1,0 +1,5 @@
+{
+  "code": "session_revoked",
+  "error": "session_revoked",
+  "message": "Device session revoked"
+}

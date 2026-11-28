@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/region/tile_repository_provider.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/region/tile_status.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/region/tile_repository_provider.dart';
+import 'package:hiiko/util/format.dart';
+import 'package:hiiko/util/region/tile_status.dart';
 
 /// The user's checkbox selection from [showMissingCoverageSheet] — the
 /// regions whose Vector package the user checked, and the regions whose DEM

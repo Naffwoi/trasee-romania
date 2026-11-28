@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/provider/auth_provider.dart';
+import 'package:hiiko/provider/auth_provider.dart';
 
 // ---------------------------------------------------------------------------
 // Behavioral contract for Auth.refresh()

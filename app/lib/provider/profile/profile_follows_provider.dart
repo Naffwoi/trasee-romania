@@ -1,8 +1,8 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/actor.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/paged_load_more.dart';
+import 'package:hiiko/models/actor.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/paged_load_more.dart';
 
 part 'profile_follows_provider.freezed.dart';
 part 'profile_follows_provider.g.dart';

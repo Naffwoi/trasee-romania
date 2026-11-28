@@ -4,15 +4,17 @@
 
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { onMount, tick, untrack } from "svelte";
+    import { onMount, tick } from "svelte";
     import type { FeatureCollection } from "geojson";
     import * as M from "maplibre-gl";
+    import { _ } from "svelte-i18n";
     import type { Settings } from "#lib/models/settings.ts";
     import type { Trail, TrailBoundingBox, TrailFilter } from "#lib/models/trail.ts";
     import type { TrailSearchBounds } from "#lib/util/trail_search_util.ts";
     import type { SelectItem } from "../base/select.svelte";
     import MobileSelectedTrailCard from "../mobile_shell/mobile_selected_trail_card.svelte";
     import MobileTrailsSheet, { type SheetSnap } from "../mobile_shell/mobile_trails_sheet.svelte";
+    import MapTrailPopup from "./map_trail_popup.svelte";
     import MapWithElevationMaplibre from "./map_with_elevation_maplibre.svelte";
     import MergeDialog from "./trail_merge_dialog.svelte";
 
@@ -31,13 +33,16 @@
         onupdate?: (updatedTrails?: Trail[]) => void;
         active?: boolean;
         mapLoading?: boolean;
+        areaDirty?: boolean;
+        onsearcharea?: () => void;
+        selectedTrail?: Trail | null;
         initialBounds?: TrailSearchBounds;
         initialCenter?: { lat: number; lon: number };
         initialCamera?: MapCamera;
         boundingBox: TrailBoundingBox;
         settings?: Settings;
         near: TrailFilter["near"];
-        onviewport: (bounds: TrailSearchBounds, zoom: number) => void;
+        onviewport: (bounds: TrailSearchBounds, zoom: number, userInitiated?: boolean) => void;
         ongroup?: (trail: Trail) => void;
         moreResults: Snippet;
     }
@@ -56,6 +61,9 @@
         onupdate: _onupdate,
         active = true,
         mapLoading = false,
+        areaDirty = false,
+        onsearcharea,
+        selectedTrail = $bindable(null),
         initialBounds,
         initialCenter,
         boundingBox,
@@ -68,20 +76,21 @@
     }: Props = $props();
 
     let root: HTMLDivElement;
-    let mapElement: HTMLDivElement;
+    let mapElement = $state<HTMLDivElement>();
     let map: M.Map | undefined = $state();
     let mapWithElevation: MapWithElevationMaplibre | undefined = $state();
     let ready = false;
     let initialized = false;
-    let selectedTrail = $state<Trail | null>(null);
+    let terrain3dEnabled = $state(false);
     let sheetSnap = $state<SheetSnap>("peek");
+    let popupCoords = $state<{ x: number; y: number } | null>(null);
 
-    function hoverTrail(trail?: Trail) {
+    export function hoverTrail(trail?: Trail) {
         if (trail) mapWithElevation?.highlightCluster(trail);
         else mapWithElevation?.unHighlightCluster();
     }
 
-    function selectTrail(trail: Trail) {
+    export function selectTrail(trail: Trail) {
         const enrichedFromMap = mapTrails.find((item) => item.id === trail.id);
         const enrichedFromList = trails.find((item) => item.id === trail.id);
         const merged = enrichedFromMap
@@ -93,20 +102,46 @@
             : { ...trail, ...(enrichedFromList ?? {}) };
         selectedTrail = merged;
         sheetSnap = "peek";
+        updatePopupPosition();
     }
+
+    const selectedIndex = $derived(
+        selectedTrail ? trails.findIndex((t) => t.id === selectedTrail?.id) : -1,
+    );
+
+    function updatePopupPosition() {
+        if (!map || !mapElement || !selectedTrail) {
+            popupCoords = null;
+            return;
+        }
+        const lon = selectedTrail.lon;
+        const lat = selectedTrail.lat;
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+            popupCoords = null;
+            return;
+        }
+        const pt = map.project([lon!, lat!]);
+        const width = mapElement.clientWidth;
+        const height = mapElement.clientHeight;
+        const clampedX = Math.max(175, Math.min(Math.max(175, width - 175), pt.x));
+        const clampedY = Math.max(330, Math.min(Math.max(330, height - 24), pt.y));
+        popupCoords = { x: clampedX, y: clampedY };
+    }
+
+    $effect(() => {
+        selectedTrail;
+        updatePopupPosition();
+    });
 
     let lastViewport: TrailSearchBounds | undefined;
     let hiddenArea: TrailSearchBounds | undefined;
     let cameraPositioned = false;
     let initializingViewport = false;
+    let programmaticMove = false;
     let defaultCamera: MapCamera | undefined;
     let resumeRevision = 0;
     let locationRequest = 0;
     let pendingLocation: { lat: number; lon: number } | undefined;
-
-    function mapVisible() {
-        return true;
-    }
 
     function renderedBounds(): TrailSearchBounds | undefined {
         if (!map) return;
@@ -119,23 +154,18 @@
         };
     }
 
-    function insets() {
-        return { left: 0, top: 0 };
-    }
-
     function fitPadding(margin: number) {
-        return { left: margin, top: margin + 104, right: margin, bottom: margin + 72 };
-    }
-
-    function visibleBounds(): TrailSearchBounds | undefined {
-        return renderedBounds();
+        return { left: margin, top: margin + 72, right: margin, bottom: margin + 48 };
     }
 
     function handleMoveEnd() {
-        if (!ready || initializingViewport || !mapVisible()) return;
+        updatePopupPosition();
+        if (!ready || initializingViewport) return;
         if (hiddenArea) { focusBounds(hiddenArea); return; }
+        const wasProgrammatic = programmaticMove;
+        programmaticMove = false;
         cameraPositioned = true;
-        notifyViewport();
+        notifyViewport(!wasProgrammatic);
     }
 
     $effect(() => {
@@ -146,7 +176,7 @@
             if (!active || !ready || revision !== resumeRevision) return;
             if (!initialized) initializeViewport();
             else if (initialBounds && JSON.stringify(initialBounds) !== JSON.stringify(lastViewport)) focusBounds(initialBounds);
-            else notifyViewport();
+            else notifyViewport(false);
         });
     });
 
@@ -158,10 +188,10 @@
         };
     });
 
-    function notifyViewport() {
+    function notifyViewport(userInitiated = false) {
         if (!active || !ready || !map) return;
-        lastViewport = visibleBounds();
-        if (lastViewport) onviewport(lastViewport, map.getZoom());
+        lastViewport = renderedBounds();
+        if (lastViewport) onviewport(lastViewport, map.getZoom(), userInitiated);
     }
 
     export function focusBounds(bounds: TrailSearchBounds) {
@@ -169,6 +199,7 @@
         const east = bounds.northEast.lng < bounds.southWest.lng ? bounds.northEast.lng + 360 : bounds.northEast.lng;
         hiddenArea = undefined;
         cameraPositioned = true;
+        programmaticMove = true;
         map.fitBounds([[bounds.southWest.lng, bounds.southWest.lat], [east, bounds.northEast.lat]], {
             animate: false,
             ...(expanded ? { padding: fitPadding(0) } : {}),
@@ -181,6 +212,7 @@
     export function focusPlace(place: TrailFilter["near"], _reveal = true) {
         if (!ready || !map || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) return;
         showMap = true;
+        programmaticMove = true;
         map.fitBounds(M.LngLatBounds.fromLngLat(new M.LngLat(place.lon!, place.lat!), place.radius), {
             padding: fitPadding(32),
             maxZoom: 14,
@@ -206,6 +238,7 @@
                 bearing: map.getBearing(),
                 pitch: map.getPitch(),
             };
+            map.on("move", updatePopupPosition);
         }
         if (active) initializeViewport();
     }
@@ -224,7 +257,8 @@
         else focusDefaultViewport();
         if (!hiddenArea) cameraPositioned = true;
         initializingViewport = false;
-        notifyViewport();
+        programmaticMove = false;
+        notifyViewport(false);
     }
 
     export function captureView(): MapCamera | undefined {
@@ -236,14 +270,15 @@
         if (!ready || !map) return false;
         hiddenArea = undefined;
         cameraPositioned = true;
+        programmaticMove = true;
         map.jumpTo(camera);
         return true;
     }
 
     function centerOn(location: { lat: number; lon: number }, zoom: number) {
         const center: [number, number] = [location.lon, location.lat];
-        const { left, top } = insets();
-        map?.easeTo({ center, zoom, offset: [left / 2, top / 2], duration: 0 });
+        programmaticMove = true;
+        map?.easeTo({ center, zoom, duration: 0 });
     }
 
     function focusDefaultViewport() {
@@ -265,8 +300,8 @@
             navigator.geolocation?.getCurrentPosition(position => {
                 if (!ready || !map || request !== locationRequest || map.isMoving() || camera() !== requestedCamera) return;
                 centerOn({ lon: position.coords.longitude, lat: position.coords.latitude }, 12);
-                lastViewport = visibleBounds();
-                notifyViewport();
+                lastViewport = renderedBounds();
+                notifyViewport(false);
             }, () => { /* Keep the default camera when location is unavailable. */ });
         }
     }
@@ -278,11 +313,13 @@
             <MapWithElevationMaplibre
                 onmoveend={handleMoveEnd}
                 oninit={handleMapInit}
-                scalePosition="top-left"
+                controlLayout="canvas"
                 trails={mapTrails}
                 serverClusters={clusters}
                 showElevation={false}
-                showTerrain={true}
+                showTerrain={terrain3dEnabled}
+                enable3D={terrain3dEnabled}
+                onToggle3D={() => (terrain3dEnabled = !terrain3dEnabled)}
                 showInfoPopup={false}
                 showClusterPopups={false}
                 mobileChrome={true}
@@ -298,26 +335,61 @@
                 bind:this={mapWithElevation}
             />
         </div>
+
+        {#if areaDirty && onsearcharea}
+            <div class="pointer-events-none absolute inset-x-0 top-4 lg:top-4 max-lg:top-[128px] flex justify-center z-25">
+                <button
+                    type="button"
+                    data-testid="map-search-in-area-btn"
+                    onclick={onsearcharea}
+                    class="pointer-events-auto inline-flex items-center gap-2 h-[42px] px-4 rounded-full bg-ink hover:bg-forest-hover text-white text-[13.5px] font-semibold shadow-lg transition-colors cursor-pointer"
+                >
+                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                        <path d="M21 3v5h-5" />
+                    </svg>
+                    <span>{$_("map-search-in-area", { default: "Caută în zona asta" })}</span>
+                </button>
+            </div>
+        {/if}
+
+        {#if selectedTrail}
+            <div
+                class="hidden lg:block absolute z-30 pointer-events-none"
+                style={popupCoords
+                    ? `left: ${popupCoords.x}px; top: ${popupCoords.y}px; transform: translate(-50%, calc(-100% - 14px));`
+                    : "left: 50%; top: 50%; transform: translate(-50%, -50%);"}
+            >
+                <MapTrailPopup
+                    trail={selectedTrail}
+                    index={Math.max(0, selectedIndex)}
+                    total={trails.length}
+                    ondismiss={() => (selectedTrail = null)}
+                />
+            </div>
+        {/if}
     </div>
 
-    {#if selectedTrail}
-        <div class="selected-card-overlay">
-            <MobileSelectedTrailCard
-                trail={selectedTrail}
-                ondismiss={() => (selectedTrail = null)}
-                {ongroup}
+    <div class="lg:hidden">
+        {#if selectedTrail}
+            <div class="selected-card-overlay">
+                <MobileSelectedTrailCard
+                    trail={selectedTrail}
+                    ondismiss={() => (selectedTrail = null)}
+                    {ongroup}
+                />
+            </div>
+        {:else}
+            <MobileTrailsSheet
+                bind:snap={sheetSnap}
+                {trails}
+                {loading}
+                onSelectTrail={(t) => selectTrail(t)}
+                onHoverTrail={hoverTrail}
+                {moreResults}
             />
-        </div>
-    {:else}
-        <MobileTrailsSheet
-            bind:snap={sheetSnap}
-            {trails}
-            {loading}
-            onSelectTrail={(t) => selectTrail(t)}
-            onHoverTrail={hoverTrail}
-            {moreResults}
-        />
-    {/if}
+        {/if}
+    </div>
 </div>
 
 <MergeDialog />
@@ -331,6 +403,7 @@
     }
     .map-pane,
     #trail-map {
+        position: relative;
         width: 100%;
         height: 100%;
         border: 0;
@@ -346,54 +419,99 @@
         margin-inline: auto;
         z-index: 35;
     }
-    #trail-map :global(.maplibregl-ctrl-top-left) {
-        top: calc(124px + env(safe-area-inset-top, 0px));
-        left: 16px;
-    }
     #trail-map :global(.maplibregl-ctrl-scale) {
-        background: rgba(255, 255, 255, 0.78);
+        background: rgba(var(--menu-background), 0.88);
         border: none;
-        border-bottom: 2px solid #242734;
+        border-bottom: 2px solid rgba(var(--content));
         border-radius: 3px;
-        color: #242734;
+        color: rgba(var(--content));
         font-size: 11px;
         font-weight: 700;
         padding: 1px 6px;
         box-shadow: none;
     }
     #trail-map :global(.maplibregl-ctrl-top-right) {
-        top: 68px;
-        right: 14px;
+        top: 16px;
+        right: 16px;
         display: flex;
         flex-direction: column;
         align-items: flex-end;
         gap: 8px;
         z-index: 20;
     }
-    #trail-map :global(.maplibregl-ctrl-top-right .maplibregl-ctrl-group) {
+    @media (width < 1024px) {
+        #trail-map :global(.maplibregl-ctrl-top-right) {
+            top: calc(124px + env(safe-area-inset-top, 0px));
+            right: 12px;
+        }
+    }
+    #trail-map :global(.hiiko-style-switcher),
+    #trail-map :global(.hiiko-3d-ctrl) {
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+    }
+    #trail-map :global(.hiiko-style-pill),
+    #trail-map :global(.hiiko-3d-pill) {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        width: auto !important;
+        height: 40px !important;
+        padding: 0 14px !important;
+        border-radius: 9999px !important;
+        background: rgba(var(--menu-background)) !important;
+        color: rgba(var(--content)) !important;
+        font-size: 13px;
+        font-weight: 700;
+        border: 1px solid var(--color-border) !important;
+        box-shadow: 0 4px 14px rgb(20 36 32 / 0.14);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    #trail-map :global(.hiiko-3d-pill[aria-pressed="true"]) {
+        background: var(--color-forest) !important;
+        color: #ffffff !important;
+        border-color: var(--color-forest) !important;
+    }
+    #trail-map :global(.maplibregl-ctrl-bottom-right) {
+        bottom: 16px;
+        right: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 10px;
+    }
+    #trail-map :global(.maplibregl-ctrl-bottom-left) {
+        bottom: 16px;
+        left: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+    }
+    @media (width < 1024px) {
+        #trail-map :global(.maplibregl-ctrl-bottom-right) {
+            bottom: 124px;
+            right: 10px;
+        }
+        #trail-map :global(.maplibregl-ctrl-bottom-left) {
+            bottom: 124px;
+            left: 10px;
+        }
+    }
+    #trail-map :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group) {
         border-radius: 9999px;
-        box-shadow: 0 3px 12px rgb(0 0 0 / 0.18);
-        border: 1.5px solid rgba(36, 39, 52, 0.18);
+        box-shadow: 0 4px 14px rgb(20 36 32 / 0.14);
+        border: 1px solid var(--color-border);
         overflow: hidden;
         margin: 0;
         background: rgba(var(--menu-background));
     }
-    #trail-map :global(.maplibregl-ctrl-top-right .maplibregl-ctrl-group.wanderer-style-switcher) {
-        overflow: visible;
-    }
-    #trail-map :global(.maplibregl-ctrl-top-right .maplibregl-ctrl-group.wanderer-style-switcher > button) {
-        border-radius: 9999px;
-    }
-    #trail-map :global(.maplibregl-ctrl-top-right .maplibregl-ctrl-group button) {
+    #trail-map :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group button) {
         width: 40px;
         height: 40px;
-    }
-    #trail-map :global(.maplibregl-ctrl-bottom-right) {
-        bottom: 120px;
-        right: 8px;
-    }
-    #trail-map :global(.maplibregl-ctrl-bottom-left) {
-        bottom: 120px;
-        left: 8px;
     }
 </style>

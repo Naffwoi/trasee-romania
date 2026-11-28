@@ -81,15 +81,15 @@ interface SwGlobal {
 }
 
 const sw = self as unknown as SwGlobal;
-const IMMUTABLE_CACHE = "wanderer-immutable-v1";
-const STATIC_SHELL_CACHE = "wanderer-static-v1";
+const IMMUTABLE_CACHE = "hiiko-immutable-v1";
+const STATIC_SHELL_CACHE = "hiiko-static-v1";
 const ACTIVE_CACHES = new Set([
 	IMMUTABLE_CACHE,
 	STATIC_SHELL_CACHE,
-	"wanderer-gpx-v1",
-	"wanderer-dem16-v1",
-	"wanderer-emergency-v1",
-	"wanderer-peaks-v1",
+	"hiiko-gpx-v1",
+	"hiiko-dem16-v1",
+	"hiiko-emergency-v1",
+	"hiiko-peaks-v1",
 ]);
 
 function isStaticShellAsset(pathname: string): boolean {
@@ -114,7 +114,7 @@ sw.addEventListener("activate", (event) => {
 				const keys = await caches.keys();
 				await Promise.all(
 					keys
-						.filter((k) => k.startsWith("wanderer-") && !ACTIVE_CACHES.has(k))
+						.filter((k) => k.startsWith("hiiko-") && !ACTIVE_CACHES.has(k))
 						.map((k) => caches.delete(k)),
 				);
 			}

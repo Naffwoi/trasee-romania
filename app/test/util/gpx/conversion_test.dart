@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:gpx/gpx.dart';
 import 'package:gpx/gpx.dart' as pub;
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
 
 void main() {
   // These groups used to assert on a pair of pre-parse regex sanitizers. The
@@ -660,7 +660,7 @@ void main() {
   group('trailFromGpx', () {
     test('name: metadata name wins over the trk name and fallbackName', () {
       final xml = '''<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>Metadata Name</name></metadata>
   <trk><name>Trk Name</name><trkseg><trkpt lat="47.0" lon="11.0"></trkpt></trkseg></trk>
 </gpx>''';
@@ -670,7 +670,7 @@ void main() {
 
     test('name: an empty metadata name falls through to the trk name', () {
       final xml = '''<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name></name></metadata>
   <trk><name>Trk Name</name><trkseg><trkpt lat="47.0" lon="11.0"></trkpt></trkseg></trk>
 </gpx>''';
@@ -680,7 +680,7 @@ void main() {
 
     test('name: empty metadata and trk names fall through to fallbackName', () {
       final xml = '''<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name></name></metadata>
   <trk><name></name><trkseg><trkpt lat="47.0" lon="11.0"></trkpt></trkseg></trk>
 </gpx>''';
@@ -801,7 +801,7 @@ void main() {
       'waypoint mapping: a known sym resolves through fontAwesomeIconsMap, an unknown sym falls back to the default circle',
       () {
         final xml = '''<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <wpt lat="47.1" lon="11.1"><name>Camp</name><desc>A camp</desc><sym>campground</sym></wpt>
   <wpt lat="47.2" lon="11.2"><name>Mystery</name><sym>not-a-real-icon</sym></wpt>
   <trk><trkseg><trkpt lat="47.0" lon="11.0"></trkpt></trkseg></trk>
@@ -818,7 +818,7 @@ void main() {
       "bounding-box guard leaves the model's 0 defaults for a trackless GPX",
       () {
         final xml = '''<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>No Track</name></metadata>
 </gpx>''';
         final trail = trailFromGpx(parseGpxSafely(xml));
@@ -1176,7 +1176,7 @@ void main() {
 /// suites stay comparable.
 String _gpxXml(List<String> trkpts) {
   return '''<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     <trkseg>
       ${trkpts.join('\n      ')}
@@ -1201,7 +1201,7 @@ String _gpxXmlSegments(List<List<String>> segments) {
       .join('\n    ');
 
   return '''<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     $trksegs
   </trk>

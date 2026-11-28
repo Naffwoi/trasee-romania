@@ -37,11 +37,13 @@ const int _proxyDemMaxZoom = 12;
 /// with write-through caching.
 ///
 /// [proxyBaseUrl] must be loopback — defense in depth against a style ever
-/// pointing at a remote host. [style] is deep-copied before mutation.
+/// pointing at a remote host. [style] is deep-copied before mutation unless
+/// [mutateInPlace] is true (use when the caller just decoded a fresh map).
 Map<String, dynamic> rewriteStyleForProxy(
   Map<String, dynamic> style, {
   required String proxyBaseUrl,
   bool dark = false,
+  bool mutateInPlace = false,
 }) {
   if (!proxyBaseUrl.startsWith('http://127.0.0.1:')) {
     throw ArgumentError.value(
@@ -51,7 +53,9 @@ Map<String, dynamic> rewriteStyleForProxy(
     );
   }
 
-  final out = jsonDecode(jsonEncode(style)) as Map<String, dynamic>;
+  final out = mutateInPlace
+      ? style
+      : jsonDecode(jsonEncode(style)) as Map<String, dynamic>;
 
   out['glyphs'] = '$proxyBaseUrl/glyphs/{fontstack}/{range}.pbf';
   out['sprite'] = '$proxyBaseUrl/sprite/${dark ? 'dark' : 'light'}';

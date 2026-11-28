@@ -95,7 +95,7 @@ func attachmentIsolatedTempDir(t *testing.T) string {
 
 func attachmentRequireNoTempFiles(t *testing.T, dir string) {
 	t.Helper()
-	left, err := filepath.Glob(filepath.Join(dir, "wanderer-attachment-*"))
+	left, err := filepath.Glob(filepath.Join(dir, "hiiko-attachment-*"))
 	if err != nil {
 		t.Fatal(err)
 	}

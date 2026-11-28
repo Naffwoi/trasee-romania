@@ -1,5 +1,6 @@
 import * as privateEnv from "$app/env/private";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import * as webpush from "web-push";
 
@@ -19,6 +20,7 @@ export interface SosPushAlertInfo {
 	lat?: number;
 	lon?: number;
 	ele?: number;
+	lastSeenAt?: string;
 }
 
 export interface SosPushTarget {
@@ -206,10 +208,75 @@ export function buildSosPushPayload(
 	};
 }
 
+const ALLOWED_WEB_PUSH_SUFFIXES = [
+	".push.services.mozilla.com",
+	".notify.windows.com",
+	".push.apple.com",
+] as const;
+
+function isAllowedWebPushHost(host: string): boolean {
+	if (host === "fcm.googleapis.com" || host === "web.push.apple.com") {
+		return true;
+	}
+	return ALLOWED_WEB_PUSH_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
+export function isPublicHttpsPushEndpoint(rawUrl: string): boolean {
+	if (typeof rawUrl !== "string") {
+		return false;
+	}
+	const trimmed = rawUrl.trim();
+	if (!trimmed || /[\u0000-\u0020\u007f]/.test(trimmed) || !/^https:\/\//i.test(trimmed)) {
+		return false;
+	}
+
+	const afterScheme = trimmed.slice("https://".length);
+	const authorityEnd = afterScheme.search(/[/?#]/);
+	const authority = authorityEnd === -1 ? afterScheme : afterScheme.slice(0, authorityEnd);
+	if (!authority || authority.includes("@") || authority.includes("\\")) {
+		return false;
+	}
+
+	let parsed: URL;
+	try {
+		parsed = new URL(trimmed);
+	} catch {
+		return false;
+	}
+
+	if (
+		parsed.protocol !== "https:" ||
+		parsed.username !== "" ||
+		parsed.password !== "" ||
+		(parsed.port !== "" && parsed.port !== "443")
+	) {
+		return false;
+	}
+
+	const rawHostname = parsed.hostname.toLowerCase();
+	if (!rawHostname || rawHostname.startsWith("[") || rawHostname.endsWith("]")) {
+		return false;
+	}
+
+	const host = rawHostname.endsWith(".") ? rawHostname.slice(0, -1) : rawHostname;
+	if (!host || net.isIP(host) !== 0) {
+		return false;
+	}
+
+	const labels = host.split(".");
+	if (labels.length < 2 || labels.some((label) => label.length === 0)) {
+		return false;
+	}
+
+	return isAllowedWebPushHost(host);
+}
+
+export const isAllowedWebPushEndpoint = isPublicHttpsPushEndpoint;
+
 export async function dispatchSosPushNotifications(
 	sos: SosPushAlertInfo,
 	pushTargets: SosPushTarget[],
-	removeStaleEndpoint: (endpoint: string) => Promise<unknown> | unknown,
+	removeStaleEndpoint?: ((endpoint: string) => Promise<unknown> | unknown) | null,
 	options: DispatchSosPushOptions = {},
 ): Promise<DispatchSosPushSummary> {
 	if (!Array.isArray(pushTargets) || pushTargets.length === 0) {
@@ -222,6 +289,7 @@ export async function dispatchSosPushNotifications(
 	});
 
 	const sendFn = options.sendNotification ?? webpush.sendNotification;
+	const onStaleEndpoint = removeStaleEndpoint ?? (() => {});
 	let sent = 0;
 	let staleRemoved = 0;
 	let failed = 0;
@@ -232,7 +300,7 @@ export async function dispatchSosPushNotifications(
 			const p256dh = (target.p256dh ?? target.keys?.p256dh ?? "").trim();
 			const auth = (target.auth ?? target.keys?.auth ?? "").trim();
 
-			if (!endpoint || !p256dh || !auth) {
+			if (!endpoint || !p256dh || !auth || !isPublicHttpsPushEndpoint(endpoint)) {
 				failed++;
 				return;
 			}
@@ -254,7 +322,7 @@ export async function dispatchSosPushNotifications(
 				if (res && (res.statusCode === 404 || res.statusCode === 410)) {
 					staleRemoved++;
 					try {
-						await removeStaleEndpoint(endpoint);
+						await onStaleEndpoint(endpoint);
 					} catch {
 						// Never fail notification batch if stale endpoint removal fails.
 					}
@@ -266,7 +334,7 @@ export async function dispatchSosPushNotifications(
 				if (statusCode === 404 || statusCode === 410) {
 					staleRemoved++;
 					try {
-						await removeStaleEndpoint(endpoint);
+						await onStaleEndpoint(endpoint);
 					} catch {
 						// Ignore cleanup error so other push notifications are unaffected.
 					}

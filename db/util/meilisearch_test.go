@@ -609,3 +609,48 @@ func TestDocumentFromTrailRecordIncludesMovingDuration(t *testing.T) {
 		t.Fatalf("document durations = %v / %v; want 3432 and a moving_duration of 1800", document["duration"], document["moving_duration"])
 	}
 }
+
+func TestMeiliTrailDocumentAndPartialRatingUpdate(t *testing.T) {
+	if SearchDocumentVersions["trails"] < 5 {
+		t.Fatalf("expected SearchDocumentVersions[trails] >= 5, got %d", SearchDocumentVersions["trails"])
+	}
+
+	author := newActorRecord("localauthor0002", "local", true, "example.com")
+	trail := newTrailRecord("ratedtrail00001", author.Id)
+	trail.Collection().Fields.Add(
+		&core.NumberField{Name: "rating_avg"},
+		&core.NumberField{Name: "rating_count"},
+	)
+	trail.Set("rating_avg", 4.5)
+	trail.Set("rating_count", 2)
+
+	for _, includeShares := range []bool{false, true} {
+		doc, err := documentFromTrailRecord(trail, author, includeShares)
+		if err != nil {
+			t.Fatalf("documentFromTrailRecord(includeShares=%v): %v", includeShares, err)
+		}
+		if doc["rating_avg"] != 4.5 || doc["rating_count"] != 2 {
+			t.Fatalf("includeShares=%v: rating_avg=%v rating_count=%v, want 4.5 and 2", includeShares, doc["rating_avg"], doc["rating_count"])
+		}
+	}
+
+	capture := &meiliCapture{}
+	server := httptest.NewServer(http.HandlerFunc(capture.serveHTTP))
+	t.Cleanup(server.Close)
+
+	if err := UpdateTrailRating("ratedtrail00001", 4.5, 2, meilisearch.New(server.URL)); err != nil {
+		t.Fatalf("UpdateTrailRating: %v", err)
+	}
+
+	reqs := capture.snapshot()
+	if len(reqs) != 1 || reqs[0].method != http.MethodPut || reqs[0].path != "/indexes/trails/documents" {
+		t.Fatalf("requests = %+v; want 1 PUT /indexes/trails/documents", reqs)
+	}
+	var docs []map[string]any
+	if err := json.Unmarshal(reqs[0].body, &docs); err != nil {
+		t.Fatalf("unmarshal meili body: %v", err)
+	}
+	if len(docs) != 1 || docs[0]["id"] != "ratedtrail00001" || docs[0]["rating_avg"] != 4.5 || docs[0]["rating_count"] != float64(2) {
+		t.Fatalf("partial rating update payload = %#v; want id=ratedtrail00001 rating_avg=4.5 rating_count=2", docs)
+	}
+}

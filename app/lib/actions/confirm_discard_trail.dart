@@ -4,7 +4,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
 
 /// Asks whether to discard the trail being edited and, if confirmed, leaves
 /// the screen — popping when there is a route below, otherwise replacing it

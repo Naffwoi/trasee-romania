@@ -262,7 +262,7 @@ function fetchSingleHop(target: ValidatedTarget, options: HopOptions = {}): Prom
                         cb(null, ip, family);
                     }
                 },
-                headers: { host: parsed.host, accept: "*/*", "user-agent": "wanderer", ...options.headers },
+                headers: { host: parsed.host, accept: "*/*", "user-agent": "hiiko", ...options.headers },
             },
             (res) => {
                 const status = res.statusCode ?? 0;

@@ -4,7 +4,8 @@ import { IncomingMessage } from "node:http";
 import { Socket } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 import { ClientResponseError } from "pocketbase";
-import { assertFileField, Collection, handleError, upload, uploadCreate, uploadUpdate } from "./api_util";
+import { z } from "zod";
+import { APIError, apiErrorFromResponse, assertFileField, Collection, handleError, update, upload, uploadCreate, uploadUpdate } from "./api_util";
 
 function uploadEvent(data: FormData) {
     const update = vi.fn().mockResolvedValue({ id: "record000000001" });
@@ -42,7 +43,7 @@ describe("handleError", () => {
         const response = handleError(httpError);
         expect(response?.status).toBe(401);
         expect(response?.headers.get("content-type")).toContain("application/json");
-        expect(await response?.json()).toEqual({ message: "Unauthorized" });
+        expect(await response?.json()).toEqual({ code: "unauthorized", message: "Unauthorized" });
     });
 
     it.each(["content-length", "chunked"])("preserves body size errors for %s uploads", async (framing) => {
@@ -73,7 +74,7 @@ describe("handleError", () => {
             expect(isHttpError(uploadError)).toBe(false);
             const response = handleError(uploadError);
             expect(response.status).toBe(413);
-            expect(await response.json()).toEqual({ message: uploadError.message });
+            expect(await response.json()).toEqual({ code: "payload_too_large", message: uploadError.message });
         } finally {
             incoming.destroy();
         }
@@ -83,7 +84,88 @@ describe("handleError", () => {
         const response = handleError(new Error("Unexpected failure"));
 
         expect(response.status).toBe(500);
-        expect(await response.json()).toEqual({ message: "Unexpected failure" });
+        expect(await response.json()).toEqual({ code: "internal_error", message: "Unexpected failure" });
+    });
+
+    it("wraps ZodError into bad_request envelope with details.issues and legacy detail", async () => {
+        const parsed = z.object({ name: z.string().min(1) }).safeParse({});
+        expect(parsed.success).toBe(false);
+        const zodErr = !parsed.success ? parsed.error : null;
+
+        const response = handleError(zodErr);
+        expect(response.status).toBe(400);
+        const body = await response.json();
+        expect(body.code).toBe("bad_request");
+        expect(body.message).toBe("invalid_params");
+        expect(Array.isArray(body.detail)).toBe(true);
+        expect(body.details).toEqual({ issues: body.detail });
+    });
+
+    it("preserves upstream ClientResponseError code, details, and retryAfterSec", async () => {
+        const conflictErr = new ClientResponseError({
+            status: 409,
+            response: {
+                code: "already_exists",
+                error: "already_exists",
+                message: "Record already exists",
+                details: { id: "trail0000000001" },
+            },
+        });
+        const conflictRes = handleError(conflictErr);
+        expect(conflictRes.status).toBe(409);
+        expect(await conflictRes.json()).toEqual({
+            code: "already_exists",
+            error: "already_exists",
+            message: "Record already exists",
+            details: { id: "trail0000000001" },
+            detail: { id: "trail0000000001" },
+        });
+
+        const rateErr = new ClientResponseError({
+            status: 429,
+            response: {
+                code: "rate_limited",
+                message: "Too many requests",
+                retryAfterSec: 45,
+            },
+        });
+        const rateRes = handleError(rateErr);
+        expect(rateRes.status).toBe(429);
+        expect(rateRes.headers.get("Retry-After")).toBe("45");
+        expect(await rateRes.json()).toEqual({
+            code: "rate_limited",
+            message: "Too many requests",
+            retryAfterSec: 45,
+        });
+    });
+
+    it.each([
+        ["id_taken", 409],
+        ["session_revoked", 401],
+        ["rate_limited", 429],
+    ])("passes a Go %s envelope without details through unchanged (SDK-shaped error)", async (code, status) => {
+        const goBody = { code, error: code, message: `msg ${code}` };
+        const err = new ClientResponseError({ url: "http://pb/x", status, data: goBody });
+        const res = handleError(err);
+        expect(res.status).toBe(status);
+        expect(await res.json()).toEqual({ code, error: code, message: `msg ${code}` });
+    });
+
+    it("populates APIError.code and detail in apiErrorFromResponse", async () => {
+        const res = Response.json(
+            {
+                code: "consent_required",
+                message: "Required legal consents missing",
+                details: { missing: ["terms"] },
+            },
+            { status: 403 },
+        );
+        const err = await apiErrorFromResponse(res);
+        expect(err).toBeInstanceOf(APIError);
+        expect(err.status).toBe(403);
+        expect(err.code).toBe("consent_required");
+        expect(err.message).toBe("Required legal consents missing");
+        expect(err.detail).toEqual({ missing: ["terms"] });
     });
 });
 
@@ -229,7 +311,23 @@ describe("immutable multipart update fields", () => {
         expect(forwarded.has("author+")).toBe(false);
         expect(forwarded.has("trail")).toBe(false);
         expect(forwarded.has("photos+")).toBe(true);
-        expect(JSON.parse(String(forwarded.get("@jsonPayload")))).toEqual({ name: "Edited waypoint" });
+        expect(forwarded.has("@jsonPayload")).toBe(false);
+        expect(forwarded.has("name")).toBe(false);
+    });
+
+    it("forwards only the declared file fields, never other record fields", async () => {
+        const data = new FormData();
+        data.set("avatar", new Blob(["img"]), "a.png");
+        data.set("phone", "+40999");
+        data.set("city", "x");
+        data.set("avatar-", "old.png");
+        data.set("@jsonPayload", JSON.stringify({ phone: "+40999" }));
+        const { event, update } = uploadEvent(data);
+
+        await upload(event, Collection.users, ["avatar"]);
+
+        const forwarded = update.mock.calls[0][1] as FormData;
+        expect([...forwarded.keys()].sort()).toEqual(["avatar", "avatar-"]);
     });
 
     it("keeps the record ID check before forwarding", async () => {
@@ -257,5 +355,80 @@ describe("immutable multipart update fields", () => {
         expect(create.mock.calls[0][0]).toBe(data);
         expect(data.get("author")).toBe("owner");
         expect(data.get("trail")).toBe("target");
+    });
+});
+
+describe("precondition header forwarding (P5)", () => {
+    it("forwards X-Expected-Updated and If-Unmodified-Since in update()", async () => {
+        const pbUpdate = vi.fn().mockResolvedValue({ id: "record000000001" });
+        const event = {
+            params: { id: "record000000001" },
+            url: new URL("https://example.com/api/v1/waypoint/record000000001?expand=author"),
+            request: new Request("https://example.com/api/v1/waypoint/record000000001", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Expected-Updated": "2026-11-19 12:00:00.123Z",
+                    "If-Unmodified-Since": "Thu, 19 Nov 2026 12:00:00 GMT",
+                },
+                body: JSON.stringify({ name: "Peak" }),
+            }),
+            locals: { pb: { collection: vi.fn(() => ({ update: pbUpdate })) } },
+        } as unknown as RequestEvent;
+
+        await update(event, z.object({ name: z.string() }), Collection.waypoints);
+
+        expect(pbUpdate).toHaveBeenCalledWith(
+            "record000000001",
+            { name: "Peak" },
+            expect.objectContaining({
+                expand: "author",
+                headers: {
+                    "X-Expected-Updated": "2026-11-19 12:00:00.123Z",
+                    "If-Unmodified-Since": "Thu, 19 Nov 2026 12:00:00 GMT",
+                },
+            }),
+        );
+    });
+
+    it("forwards precondition headers in uploadUpdate() and upload()", async () => {
+        const pbUpdate = vi.fn().mockResolvedValue({ id: "record000000001" });
+        const form = new FormData();
+        form.set("photos+", new Blob(["img"]), "p.jpg");
+        const headers = new Headers({
+            "X-Expected-Updated": "2026-11-19 12:34:56.000Z",
+        });
+
+        const makeReqEvent = () =>
+            ({
+                params: { id: "record000000001" },
+                url: new URL("https://example.com/api/v1/trail/record000000001/file"),
+                request: {
+                    headers,
+                    formData: async () => {
+                        const copy = new FormData();
+                        for (const [k, v] of form.entries()) copy.append(k, v);
+                        return copy;
+                    },
+                },
+                locals: {
+                    user: { id: "owner0000000001" },
+                    pb: { collection: vi.fn(() => ({ update: pbUpdate })) },
+                },
+            }) as unknown as RequestEvent;
+
+        await uploadUpdate(makeReqEvent(), Collection.trails);
+        expect(pbUpdate.mock.calls[0][2]).toEqual(
+            expect.objectContaining({
+                headers: { "X-Expected-Updated": "2026-11-19 12:34:56.000Z" },
+            }),
+        );
+
+        await upload(makeReqEvent(), Collection.trails, ["photos"]);
+        expect(pbUpdate.mock.calls[1][2]).toEqual(
+            expect.objectContaining({
+                headers: { "X-Expected-Updated": "2026-11-19 12:34:56.000Z" },
+            }),
+        );
     });
 });

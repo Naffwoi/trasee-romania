@@ -60,4 +60,84 @@ describe("PwaPowerGovernor (>90s Stationary Cabana Sleep + SOS override)", () =>
 		expect(sosSnap.highAccuracyGps).toBe(true);
 		expect(sosSnap.isStationary).toBe(false);
 	});
+
+	it("XDUP-16: matches Dart MountainPowerEngine (0.4 m/s + accuracy<=20m speed gate, accuracy-scaled 8.5m anchor, 3-fix displacement wake)", () => {
+		const gov = new PwaPowerGovernor();
+		const t0 = 1_700_000_000_000;
+
+		// Put governor into stationary_cabana_sleep at anchor (45.44, 25.55)
+		gov.ingestFix({ lat: 45.44, lon: 25.55, speed: 0, accuracy: 8, nowMs: t0 });
+		const asleep = gov.ingestFix({
+			lat: 45.44,
+			lon: 25.55,
+			speed: 0,
+			accuracy: 8,
+			nowMs: t0 + 95_000,
+		});
+		expect(asleep.state).toBe("stationary_cabana_sleep");
+
+		// 1. Speed 0.30 m/s (< 0.4 m/s Dart threshold) must NOT wake
+		const slowSnap = gov.ingestFix({
+			lat: 45.44001,
+			lon: 25.55,
+			speed: 0.3,
+			accuracy: 6,
+			nowMs: t0 + 100_000,
+		});
+		expect(slowSnap.state).toBe("stationary_cabana_sleep");
+
+		// 2. Speed 0.9 m/s with poor accuracy (30m > 20m) must NOT wake
+		const noisySpeedSnap = gov.ingestFix({
+			lat: 45.44001,
+			lon: 25.55,
+			speed: 0.9,
+			accuracy: 30,
+			nowMs: t0 + 105_000,
+		});
+		expect(noisySpeedSnap.state).toBe("stationary_cabana_sleep");
+
+		// 3. Accuracy-scaled anchor radius: at accuracy 20m, radius = 8.5 + 0.35*20 = 15.5m.
+		//    Three fixes at ~13m north (0.000117 deg) stay inside 15.5m and do NOT wake.
+		for (let i = 0; i < 3; i++) {
+			const withinScaled = gov.ingestFix({
+				lat: 45.440117,
+				lon: 25.55,
+				speed: 0.1,
+				accuracy: 20,
+				nowMs: t0 + 110_000 + i * 2_000,
+			});
+			expect(withinScaled.state).toBe("stationary_cabana_sleep");
+		}
+
+		// 4. Single displaced fix outside anchor (~25m north, 0.000225 deg) must NOT wake!
+		const disp1 = gov.ingestFix({
+			lat: 45.440225,
+			lon: 25.55,
+			speed: 0.1,
+			accuracy: 8,
+			nowMs: t0 + 120_000,
+		});
+		expect(disp1.state).toBe("stationary_cabana_sleep");
+
+		// Second consistent displaced fix still does NOT wake (needs 3)
+		const disp2 = gov.ingestFix({
+			lat: 45.44024,
+			lon: 25.55,
+			speed: 0.1,
+			accuracy: 8,
+			nowMs: t0 + 122_000,
+		});
+		expect(disp2.state).toBe("stationary_cabana_sleep");
+
+		// Third consistent displaced fix DOES wake to moving!
+		const disp3 = gov.ingestFix({
+			lat: 45.44026,
+			lon: 25.55,
+			speed: 0.1,
+			accuracy: 8,
+			nowMs: t0 + 124_000,
+		});
+		expect(disp3.state).toBe("moving");
+		expect(disp3.highAccuracyGps).toBe(true);
+	});
 });

@@ -96,7 +96,17 @@ _Trail _$TrailFromJson(Map<String, dynamic> json) => _Trail(
   railStationName: json['rail_station_name'] as String? ?? '',
   railStationDistanceM:
       (json['rail_station_distance_m'] as num?)?.toDouble() ?? 0,
+  railStationLat: (json['rail_station_lat'] as num?)?.toDouble(),
+  railStationLon: (json['rail_station_lon'] as num?)?.toDouble(),
   isWaterGorge: json['is_water_gorge'] as bool? ?? false,
+  isLoop: json['is_loop'] as bool? ?? false,
+  photoCredits: json['photo_credits'] == null
+      ? const <PhotoCredit>[]
+      : photoCreditsFromJson(json['photo_credits']),
+  googlePlaceId: json['google_place_id'] as String? ?? '',
+  ratingAvg: (json['rating_avg'] as num?)?.toDouble() ?? 0.0,
+  ratingCount: (json['rating_count'] as num?)?.toInt() ?? 0,
+  ascentCount: (json['ascent_count'] as num?)?.toInt() ?? 0,
   isLocal: json['isLocal'] as bool? ?? false,
   localPhotos:
       (json['localPhotos'] as List<dynamic>?)
@@ -143,7 +153,15 @@ Map<String, dynamic> _$TrailToJson(_Trail instance) => <String, dynamic>{
   'train_accessible': instance.trainAccessible,
   'rail_station_name': instance.railStationName,
   'rail_station_distance_m': instance.railStationDistanceM,
+  'rail_station_lat': instance.railStationLat,
+  'rail_station_lon': instance.railStationLon,
   'is_water_gorge': instance.isWaterGorge,
+  'is_loop': instance.isLoop,
+  'photo_credits': instance.photoCredits,
+  'google_place_id': instance.googlePlaceId,
+  'rating_avg': instance.ratingAvg,
+  'rating_count': instance.ratingCount,
+  'ascent_count': instance.ascentCount,
   'isLocal': instance.isLocal,
   'localPhotos': instance.localPhotos,
 };
@@ -156,14 +174,14 @@ const _$TrailDifficultyEnumMap = {
 
 _TrailFilterValues _$TrailFilterValuesFromJson(Map<String, dynamic> json) =>
     _TrailFilterValues(
-      minDistance: (json['min_distance'] as num).toDouble(),
-      maxDistance: (json['max_distance'] as num).toDouble(),
-      minElevationGain: (json['min_elevation_gain'] as num).toDouble(),
-      maxElevationGain: (json['max_elevation_gain'] as num).toDouble(),
-      minElevationLoss: (json['min_elevation_loss'] as num).toDouble(),
-      maxElevationLoss: (json['max_elevation_loss'] as num).toDouble(),
-      minDuration: (json['min_duration'] as num).toDouble(),
-      maxDuration: (json['max_duration'] as num).toDouble(),
+      minDistance: (json['min_distance'] as num?)?.toDouble() ?? 0,
+      maxDistance: (json['max_distance'] as num?)?.toDouble() ?? 0,
+      minElevationGain: (json['min_elevation_gain'] as num?)?.toDouble() ?? 0,
+      maxElevationGain: (json['max_elevation_gain'] as num?)?.toDouble() ?? 0,
+      minElevationLoss: (json['min_elevation_loss'] as num?)?.toDouble() ?? 0,
+      maxElevationLoss: (json['max_elevation_loss'] as num?)?.toDouble() ?? 0,
+      minDuration: (json['min_duration'] as num?)?.toDouble() ?? 0,
+      maxDuration: (json['max_duration'] as num?)?.toDouble() ?? 0,
     );
 
 Map<String, dynamic> _$TrailFilterValuesToJson(_TrailFilterValues instance) =>

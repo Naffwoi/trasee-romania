@@ -1,5 +1,6 @@
 import { toblerHikingSpeedKmh } from "./eta_calculator";
 import { interpolateTrackAtDistance } from "./geo_math";
+import { computeOffTrailEntryThreshold } from "./route_map_matcher";
 import type {
 	CoastingSnapshot,
 	GpsSignalState,
@@ -65,8 +66,8 @@ export class GpsPaceCoaster {
 		const paceFactor = this.sanitizePaceFactor(input.paceFactor);
 		const fusedSource = input.fusedSource ?? "self";
 
-		const inCanopyCorridor =
-			accuracy > 25 && crossTrackM <= Math.max(95, 2.2 * accuracy);
+		const offTrailThreshold = computeOffTrailEntryThreshold(accuracy);
+		const inCanopyCorridor = accuracy > 25 && crossTrackM <= offTrailThreshold;
 
 		let signalState: GpsSignalState;
 		let suppressOffTrail = false;
@@ -117,8 +118,7 @@ export class GpsPaceCoaster {
 		this.effectiveAlongM = nextAlongM;
 		this.lastFixMs = nowMs;
 		this.lastStepMs = nowMs;
-		this.genuinelyOffTrail =
-			!suppressOffTrail && crossTrackM > Math.max(35, Math.min(140, 1.5 * accuracy));
+		this.genuinelyOffTrail = !suppressOffTrail && crossTrackM > offTrailThreshold;
 
 		const interp = interpolateTrackAtDistance(this.points, nextAlongM);
 		return {

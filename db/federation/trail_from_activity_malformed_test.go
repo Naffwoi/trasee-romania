@@ -56,7 +56,7 @@ func setupMalformedObjectFixture(t *testing.T) (*addressingFixture, *core.Record
 	return f, sender
 }
 
-// malformedActivity decodes the baseline Create of a valid Wanderer trail with
+// malformedActivity decodes the baseline Create of a valid hiiko trail with
 // the given object id after mutate patched it. mutate may change object keys or
 // set activity["object"] to nil or delete it.
 func malformedActivity(t *testing.T, objectID string, mutate func(activity, object map[string]any)) pub.Activity {

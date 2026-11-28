@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/provider/location_tracking_mode_provider.dart';
-import 'package:wanderer/util/map/heading_math.dart';
+import 'package:hiiko/provider/location_tracking_mode_provider.dart';
+import 'package:hiiko/util/map/heading_math.dart';
 
 void main() {
   group('heading_math', () {
@@ -34,7 +34,7 @@ void main() {
     });
 
     test('maps accuracy to Google Maps cone half-angle', () {
-      expect(coneHalfAngleFromAccuracy(null), 25);
+      expect(coneHalfAngleFromAccuracy(null), 35);
       expect(coneHalfAngleFromAccuracy(12), 25);
       expect(coneHalfAngleFromAccuracy(28), 35);
       expect(coneHalfAngleFromAccuracy(48), 45);

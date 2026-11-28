@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/region/proxy_style_rewriter.dart';
+import 'package:hiiko/util/region/proxy_style_rewriter.dart';
 
 /// Collects the URL-bearing string fields of a composed style — every source's
 /// `tiles` entries + `url`, plus top-level `glyphs`/`sprite`. Deliberately
@@ -37,8 +37,8 @@ void main() {
 
   const proxyBaseUrl = 'http://127.0.0.1:54321';
   const assets = <String>[
-    'assets/map/wanderer_light.json',
-    'assets/map/wanderer_dark.json',
+    'assets/map/hiiko_light.json',
+    'assets/map/hiiko_dark.json',
   ];
 
   group('shipped style assets composed through rewriteStyleForProxy', () {

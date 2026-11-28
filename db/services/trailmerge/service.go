@@ -128,9 +128,10 @@ type targetSelectionStats struct {
 }
 
 type targetSelectionResult struct {
-	TrailID string
-	Reason  string
-	Stats   map[string]targetSelectionStats
+	TrailID         string
+	Reason          string
+	Stats           map[string]targetSelectionStats
+	CoordsByTrailID map[string][][2]float64
 }
 
 func DefaultPluginAutoMergeSettings() PluginAutoMergeSettings {
@@ -200,7 +201,7 @@ func Merge(app core.App, client meilisearch.ServiceManager, ctx context.Context,
 		if err != nil {
 			return err
 		}
-		if !CanMerge(txApp, actor.Id, source, target, settings.Delete) {
+		if !CanMerge(txApp, actor.Id, source, target) {
 			return ErrMergeNotAllowed
 		}
 
@@ -261,7 +262,7 @@ func Merge(app core.App, client meilisearch.ServiceManager, ctx context.Context,
 	return nil
 }
 
-func CanMerge(app core.App, actorID string, source *core.Record, target *core.Record, deleteSource bool) bool {
+func CanMerge(app core.App, actorID string, source *core.Record, target *core.Record) bool {
 	if actorID == "" || source == nil || target == nil {
 		return false
 	}
@@ -307,13 +308,44 @@ func chooseTargetTrail(app core.App, trails []*core.Record, referenceTrails []*c
 		coordsByTrailID[trail.Id] = coords
 	}
 
+	trailIDs := make([]any, 0, len(trails))
+	for _, trail := range trails {
+		trailIDs = append(trailIDs, trail.Id)
+	}
+	summitCounts, err := batchCountByTrail(app, "summit_logs", trailIDs)
+	if err != nil {
+		return nil, err
+	}
+	commentCounts, err := batchCountByTrail(app, "comments", trailIDs)
+	if err != nil {
+		return nil, err
+	}
+	likeCounts, err := batchCountByTrail(app, "trail_like", trailIDs)
+	if err != nil {
+		return nil, err
+	}
+	extRefCounts, err := batchCountByTrail(app, "trail_external_reference", trailIDs)
+	if err != nil {
+		return nil, err
+	}
+	waypointCounts, err := batchCountByTrail(app, "waypoints", trailIDs)
+	if err != nil {
+		return nil, err
+	}
+
 	statsByTrailID := make(map[string]targetSelectionStats, len(trails))
 	for _, trail := range trails {
-		stats, err := buildTargetSelectionStats(app, trail, trails, referenceTrails, coordsByTrailID)
-		if err != nil {
-			return nil, err
-		}
-		statsByTrailID[trail.Id] = stats
+		statsByTrailID[trail.Id] = buildTargetSelectionStatsWithCounts(
+			trail,
+			trails,
+			referenceTrails,
+			coordsByTrailID,
+			summitCounts[trail.Id],
+			commentCounts[trail.Id],
+			likeCounts[trail.Id],
+			extRefCounts[trail.Id],
+			waypointCounts[trail.Id],
+		)
 	}
 
 	bestTrail := trails[0]
@@ -327,43 +359,49 @@ func chooseTargetTrail(app core.App, trails []*core.Record, referenceTrails []*c
 	}
 
 	return &targetSelectionResult{
-		TrailID: bestTrail.Id,
-		Reason:  deriveTargetSelectionReason(bestTrail.Id, statsByTrailID),
-		Stats:   statsByTrailID,
+		TrailID:         bestTrail.Id,
+		Reason:          deriveTargetSelectionReason(bestTrail.Id, statsByTrailID),
+		Stats:           statsByTrailID,
+		CoordsByTrailID: coordsByTrailID,
 	}, nil
 }
 
-// buildTargetSelectionStats collects the data needed for trail target ranking.
-// The score intentionally favors preserving trails that already carry more
-// durable user value such as summit logs, external references and richer content.
-func buildTargetSelectionStats(
-	app core.App,
+func batchCountByTrail(app core.App, collection string, trailIDs []any) (map[string]int64, error) {
+	counts := make(map[string]int64, len(trailIDs))
+	if len(trailIDs) == 0 {
+		return counts, nil
+	}
+	type trailCountRow struct {
+		Trail string `db:"trail"`
+		Cnt   int64  `db:"cnt"`
+	}
+	var rows []trailCountRow
+	if err := app.DB().Select("trail", "COUNT(*) AS cnt").
+		From(collection).
+		Where(dbx.In("trail", trailIDs...)).
+		GroupBy("trail").
+		All(&rows); err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		counts[r.Trail] = r.Cnt
+	}
+	return counts, nil
+}
+
+// buildTargetSelectionStatsWithCounts collects the data needed for trail target ranking
+// using pre-batched SQL counts.
+func buildTargetSelectionStatsWithCounts(
 	trail *core.Record,
 	groupTrails []*core.Record,
 	referenceTrails []*core.Record,
 	coordsByTrailID map[string][][2]float64,
-) (targetSelectionStats, error) {
-	summitLogCount, err := app.CountRecords("summit_logs", dbx.NewExp("trail={:trail}", dbx.Params{"trail": trail.Id}))
-	if err != nil {
-		return targetSelectionStats{}, err
-	}
-	commentCount, err := app.CountRecords("comments", dbx.NewExp("trail={:trail}", dbx.Params{"trail": trail.Id}))
-	if err != nil {
-		return targetSelectionStats{}, err
-	}
-	likeCount, err := app.CountRecords("trail_like", dbx.NewExp("trail={:trail}", dbx.Params{"trail": trail.Id}))
-	if err != nil {
-		return targetSelectionStats{}, err
-	}
-	externalReferenceCount, err := app.CountRecords("trail_external_reference", dbx.NewExp("trail={:trail}", dbx.Params{"trail": trail.Id}))
-	if err != nil {
-		return targetSelectionStats{}, err
-	}
-	waypointCount, err := app.CountRecords("waypoints", dbx.NewExp("trail={:trail}", dbx.Params{"trail": trail.Id}))
-	if err != nil {
-		return targetSelectionStats{}, err
-	}
-
+	summitLogCount int64,
+	commentCount int64,
+	likeCount int64,
+	externalReferenceCount int64,
+	waypointCount int64,
+) targetSelectionStats {
 	geometryCentralityScore := trailGeometryCentralityScore(trail, groupTrails, referenceTrails, coordsByTrailID)
 	hasDescription := strings.TrimSpace(trail.GetString("description")) != ""
 	photoCount := len(trail.GetStringSlice("photos"))
@@ -394,7 +432,7 @@ func buildTargetSelectionStats(
 		PriorityClass:           priorityClass,
 		TotalScore:              totalScore,
 		CreatedAtUnix:           trail.GetDateTime("created").Time().Unix(),
-	}, nil
+	}
 }
 
 // trailGeometryCentralityScore measures how well a trail fits geometrically
@@ -659,11 +697,12 @@ func suggestForManualSelection(app core.App, actorID string, trailIDs []string) 
 	candidates := make([]SuggestCandidate, 0, len(trails))
 	for _, candidate := range trails {
 		warnings := make([]string, 0)
+		targetCoords := selection.CoordsByTrailID[candidate.Id]
 		for _, other := range trails {
 			if candidate.Id == other.Id {
 				continue
 			}
-			warnings = appendUniqueStrings(warnings, geometryWarnings(app, other, candidate)...)
+			warnings = appendUniqueStrings(warnings, geometryWarningsWithCoords(selection.CoordsByTrailID[other.Id], targetCoords)...)
 		}
 
 		stats, ok := selection.Stats[candidate.Id]
@@ -977,6 +1016,8 @@ func findMaintenanceCandidateTrails(app core.App, actorID string) ([]*core.Recor
 		trailMap[trail.Id] = trail
 	}
 
+	missingShareTrailIDs := make([]string, 0, len(sharedTrails))
+	seenMissing := make(map[string]struct{}, len(sharedTrails))
 	for _, share := range sharedTrails {
 		trailID := share.GetString("trail")
 		if trailID == "" {
@@ -985,11 +1026,21 @@ func findMaintenanceCandidateTrails(app core.App, actorID string) ([]*core.Recor
 		if _, exists := trailMap[trailID]; exists {
 			continue
 		}
-		trail, err := app.FindRecordById("trails", trailID)
-		if err != nil || trail.GetString("gpx") == "" {
+		if _, dup := seenMissing[trailID]; dup {
 			continue
 		}
-		trailMap[trailID] = trail
+		seenMissing[trailID] = struct{}{}
+		missingShareTrailIDs = append(missingShareTrailIDs, trailID)
+	}
+	if len(missingShareTrailIDs) > 0 {
+		if sharedRecords, sErr := app.FindRecordsByIds("trails", missingShareTrailIDs); sErr == nil {
+			for _, trail := range sharedRecords {
+				if trail == nil || trail.GetString("gpx") == "" {
+					continue
+				}
+				trailMap[trail.Id] = trail
+			}
+		}
 	}
 
 	trails := make([]*core.Record, 0, len(trailMap))
@@ -1377,16 +1428,35 @@ func mergeTrailComments(ctx mergeContext) ([]string, error) {
 		return nil, err
 	}
 
-	collection, err := ctx.App.FindCollectionByNameOrId("comments")
+	collection, err := ctx.App.FindCachedCollectionByNameOrId("comments")
 	if err != nil {
 		return nil, err
 	}
 	createdIDs := make([]string, 0, len(comments))
 
+	authorIDSet := make(map[string]struct{}, len(comments))
+	authorIDs := make([]string, 0, len(comments))
+	for _, c := range comments {
+		if aid := c.GetString("author"); aid != "" {
+			if _, seen := authorIDSet[aid]; !seen {
+				authorIDSet[aid] = struct{}{}
+				authorIDs = append(authorIDs, aid)
+			}
+		}
+	}
+	authorsByID := make(map[string]*core.Record, len(authorIDs))
+	if len(authorIDs) > 0 {
+		if authorRecs, aErr := ctx.App.FindRecordsByIds("activitypub_actors", authorIDs); aErr == nil {
+			for _, a := range authorRecs {
+				authorsByID[a.Id] = a
+			}
+		}
+	}
+
 	for _, sourceComment := range comments {
 		record := core.NewRecord(collection)
 		record.Load(map[string]any{
-			"text":   buildMergedCommentText(ctx.App, sourceComment),
+			"text":   buildMergedCommentTextWithAuthor(authorsByID[sourceComment.GetString("author")], sourceComment),
 			"author": ctx.ActorID,
 			"trail":  ctx.Target.Id,
 		})
@@ -1456,13 +1526,8 @@ func mergeTrailLikes(ctx mergeContext) error {
 	return nil
 }
 
-func geometryWarnings(app core.App, source *core.Record, target *core.Record) []string {
-	sourceCoords, err := util.TrailCoordinates(app, source)
-	if err != nil {
-		return []string{"missing_geometry"}
-	}
-	targetCoords, err := util.TrailCoordinates(app, target)
-	if err != nil {
+func geometryWarningsWithCoords(sourceCoords, targetCoords [][2]float64) []string {
+	if len(sourceCoords) == 0 || len(targetCoords) == 0 {
 		return []string{"missing_geometry"}
 	}
 
@@ -1545,14 +1610,12 @@ func canDeleteTrail(trail *core.Record, actorID string) bool {
 	return trail.GetString("author") == actorID
 }
 
-func buildMergedCommentText(app core.App, comment *core.Record) string {
+func buildMergedCommentTextWithAuthor(author *core.Record, comment *core.Record) string {
 	authorHandle := "@someone"
-	if authorID := comment.GetString("author"); authorID != "" {
-		if author, err := app.FindRecordById("activitypub_actors", authorID); err == nil {
-			authorHandle = "@" + author.GetString("preferred_username")
-			if !author.GetBool("is_local") && author.GetString("domain") != "" {
-				authorHandle += "@" + author.GetString("domain")
-			}
+	if author != nil {
+		authorHandle = "@" + author.GetString("preferred_username")
+		if !author.GetBool("is_local") && author.GetString("domain") != "" {
+			authorHandle += "@" + author.GetString("domain")
 		}
 	}
 

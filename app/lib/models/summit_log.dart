@@ -1,7 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:wanderer/models/actor.dart';
-import 'package:wanderer/models/record.dart';
-import 'package:wanderer/models/trail.dart';
+import 'package:hiiko/models/actor.dart';
+import 'package:hiiko/models/record.dart';
+import 'package:hiiko/models/trail.dart';
 
 part 'summit_log.freezed.dart';
 part 'summit_log.g.dart';
@@ -24,6 +24,10 @@ abstract class SummitLog with _$SummitLog, RecordFunctions implements IRecord {
     @Default("000000000000000") String author,
     String? trail,
     String? iri,
+    @JsonKey(name: 'ascent_seconds') int? ascentSeconds,
+    @JsonKey(name: 'ascent_verified') @Default(false) bool ascentVerified,
+    @JsonKey(name: 'gps_verified') @Default(false) bool gpsVerified,
+    @JsonKey(name: 'coverage_ratio') double? coverageRatio,
     required DateTime created,
     required DateTime updated,
     SummitLogExpand? expand,

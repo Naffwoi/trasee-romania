@@ -25,7 +25,7 @@ async function saveTrail(mode: string, trail: Trail, request: typeof fetch) {
 }
 
 function expectLookup(input: RequestInfo | URL, options?: RequestInit) {
-    const url = new URL(String(input), "https://wanderer.test");
+    const url = new URL(String(input), "https://hiiko.test");
     expect(url.pathname).toBe("/api/v1/tag/lookup");
     expect(url.search).toBe("");
     expect(options?.method).toBe("POST");
@@ -37,7 +37,7 @@ describe("saving trails with pasted tag names", () => {
         const trail = taggedTrail(mode);
         const tagID = "createdtag00001";
         const request = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
-            const path = new URL(String(input), "https://wanderer.test").pathname;
+            const path = new URL(String(input), "https://hiiko.test").pathname;
             if (path === "/api/v1/tag/lookup") {
                 expectLookup(input, options);
                 return Response.json({ items: [] });
@@ -68,7 +68,7 @@ describe("saving trails with pasted tag names", () => {
         const trail = taggedTrail(mode);
         const canonical = { id: "000000000000001", name: "Grü nezi" };
         const request = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
-            const path = new URL(String(input), "https://wanderer.test").pathname;
+            const path = new URL(String(input), "https://hiiko.test").pathname;
             if (path === "/api/v1/tag/lookup") {
                 expectLookup(input, options);
                 return Response.json({ items: [canonical] });

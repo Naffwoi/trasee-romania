@@ -1,6 +1,9 @@
-"NSBluetoothAlwaysUsageDescription" = "Wanderer folosește Bluetooth pentru a partaja poziția în grup și pentru a transmite alerte SOS fără semnal mobil către drumeții din apropiere.";
-"NSCameraUsageDescription" = "Wanderer are nevoie de acces la cameră pentru a putea face o fotografie nouă de profil.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Wanderer are nevoie de acces permanent la locație pentru a continua navigarea și înregistrarea traseului când ecranul este blocat.";
-"NSLocationWhenInUseUsageDescription" = "Locația ta este afișată pe hartă pentru a te ajuta să navighezi pe trasee.";
-"NSMotionUsageDescription" = "Wanderer folosește senzorii de mișcare și barometrul pentru a arăta direcția în care privești, a menține traseul înregistrat precis între semnalele GPS și a măsura diferența de nivel.";
-"NSPhotoLibraryUsageDescription" = "Wanderer are nevoie de acces la galeria foto pentru a putea alege o imagine de profil.";
+"CFBundleDisplayName" = "hiiko";
+"NSBluetoothAlwaysUsageDescription" = "hiiko folosește Bluetooth ca să arate grupul pe hartă fără semnal și să trimită alerte SOS către drumeții din apropiere.";
+"NSCameraUsageDescription" = "hiiko are nevoie de cameră ca să faci poze de pe traseu sau de profil.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "hiiko are nevoie de locație și când ecranul e blocat, ca să continue navigarea și să te anunțe dacă ieși de pe traseu.";
+"NSLocationWhenInUseUsageDescription" = "Îți arătăm unde ești pe hartă și te anunțăm dacă ieși de pe traseu.";
+"NSMotionUsageDescription" = "Folosim senzorii telefonului ca să știm când stai pe loc și să nu sară poziția, încotro privești (busola) și cât urci (barometrul).";
+"NSPhotoLibraryAddUsageDescription" = "Aplicația poate salva în galerie fotografiile de pe trasee doar când îi ceri tu.";
+"NSPhotoLibraryUsageDescription" = "hiiko are nevoie de acces la galerie ca să alegi poze de pe traseu sau de profil.";
+"NavigationPreciseLocation" = "Navigarea are nevoie de locația ta exactă ca să te ghideze pe potecă și să te anunțe dacă te abați.";

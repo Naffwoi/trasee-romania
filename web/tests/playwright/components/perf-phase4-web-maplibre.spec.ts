@@ -22,7 +22,7 @@ function buildSampleGpx(): string {
 		pts.push(`      <trkpt lat="${lat}" lon="${lon}"><ele>${ele}</ele></trkpt>`);
 	}
 	return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-perf" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-perf" xmlns="http://www.topografix.com/GPX/1/1">
   <trk><name>Bucegi Perf</name><trkseg>\n${pts.join("\n")}\n  </trkseg></trk>
 </gpx>`;
 }
@@ -229,14 +229,14 @@ test.describe("Phase 4 Web & MapLibre Performance Contracts", () => {
 		await page.addScriptTag({ content: cachedBundle });
 
 		await page.waitForFunction(() => {
-			const hook = (window as any).__wandererNavTest;
+			const hook = (window as any).__hiikoNavTest;
 			const m = hook?.getMap?.();
 			return Boolean(m && m.getLayer("nav-trail-walked") && m.getLayer("nav-trail-upcoming"));
 		});
 
 		// Spy on nav-trail-route GeoJSONSource.setData across 5 sequential 1 Hz on-trail fixes
 		await page.evaluate(() => {
-			const m = (window as any).__wandererNavTest.getMap();
+			const m = (window as any).__hiikoNavTest.getMap();
 			const routeSrc = m.getSource("nav-trail-route");
 			(window as any).__routeSetDataCount = 0;
 			const orig = routeSrc.setData.bind(routeSrc);
@@ -250,7 +250,7 @@ test.describe("Phase 4 Web & MapLibre Performance Contracts", () => {
 		for (let step = 1; step <= 5; step++) {
 			await page.evaluate(
 				({ lat, ts }) => {
-					(window as any).__wandererNavTest.pushFix({
+					(window as any).__hiikoNavTest.pushFix({
 						lat,
 						lon: 25.55,
 						accuracy: 6,
@@ -271,7 +271,7 @@ test.describe("Phase 4 Web & MapLibre Performance Contracts", () => {
 		for (let sec = 10; sec <= 130; sec += 20) {
 			await page.evaluate(
 				({ ts }) => {
-					(window as any).__wandererNavTest.pushFix({
+					(window as any).__hiikoNavTest.pushFix({
 						lat: 45.442,
 						lon: 25.55,
 						accuracy: 6,

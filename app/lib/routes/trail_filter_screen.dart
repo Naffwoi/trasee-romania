@@ -1,34 +1,39 @@
-import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:go_router/go_router.dart';
 import 'package:textfield_tags/textfield_tags.dart';
-import 'package:wanderer/components/base/wanderer_actor_search.dart';
-import 'package:wanderer/components/base/wanderer_autocomplete.dart';
-import 'package:wanderer/components/base/wanderer_date_picker.dart';
-import 'package:wanderer/components/base/wanderer_error.dart';
-import 'package:wanderer/components/base/wanderer_filter_chip.dart';
-import 'package:wanderer/components/base/wanderer_radio_group.dart';
-import 'package:wanderer/components/base/wanderer_range_slider.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/models/tag.dart';
-import 'package:wanderer/provider/category_preference_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/subcategory_preference_provider.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/provider/trail/tag_provider.dart';
-import 'package:wanderer/provider/trail/trail_filter_provider.dart';
-import 'package:wanderer/components/category/category_icon.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/image_cache.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_actor_search.dart';
+import 'package:hiiko/components/base/hiiko_autocomplete.dart';
+import 'package:hiiko/components/base/hiiko_date_picker.dart';
+import 'package:hiiko/components/base/hiiko_error.dart';
+import 'package:hiiko/components/base/hiiko_filter_chip.dart';
+import 'package:hiiko/components/base/hiiko_radio_group.dart';
+import 'package:hiiko/components/base/hiiko_range_slider.dart';
+import 'package:hiiko/components/trail/trail_category_subcategory_picker.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/tag.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/trail/map_trail_search_provider.dart';
+import 'package:hiiko/provider/trail/tag_provider.dart';
+import 'package:hiiko/provider/trail/trail_filter_provider.dart';
+import 'package:hiiko/theme/outdoor_tokens.dart';
+import 'package:hiiko/util/format.dart';
+import 'package:hiiko/util/image_cache.dart';
+import 'package:hiiko/util/trail/filter.dart' show matchesTrailSearchFilter;
 
 class TrailFilterScreen extends ConsumerStatefulWidget {
   final String filterId;
-  const TrailFilterScreen({super.key, this.filterId = 'map'});
+  final List<TrailSearchResult>? allTrails;
+
+  const TrailFilterScreen({
+    super.key,
+    this.filterId = 'map',
+    this.allTrails,
+  });
 
   @override
   ConsumerState<TrailFilterScreen> createState() => _TrailFilterScreenState();
@@ -53,62 +58,69 @@ enum CompletionStatus {
 }
 
 class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
-  String? _focusedCategoryId;
+  int _computeMatchingCount(TrailFilter currentFilter) {
+    final trails =
+        widget.allTrails ??
+        ref
+            .watch(
+              mapTrailSearchProvider(
+                authorId: null,
+                filterId: widget.filterId,
+              ),
+            )
+            .value;
+    if (trails == null || trails.isEmpty) {
+      return 0;
+    }
+    return trails
+        .where((t) => matchesTrailSearchFilter(t, currentFilter))
+        .length;
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final outdoor = Theme.of(context).extension<OutdoorTokens>();
 
     final filter = ref.watch(trailFilterProvider(widget.filterId));
-    final categories = ref.watch(categoryProvider);
     final unit = ref.watch(unitProvider);
 
-    // Hide categories the user has marked visible:false in
-    // preferences. A null/absent preference means visible (`!= false`).
-    final catPrefs = ref.watch(categoryPreferenceProvider).value ?? [];
-    final visibleCategories = (categories.value ?? [])
-        .where(
-          (c) =>
-              catPrefs.firstWhereOrNull((p) => p.category == c.id)?.visible !=
-              false,
-        )
-        .toList();
+    final matchingCount =
+        filter.hasValue ? _computeMatchingCount(filter.value!) : 0;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.filter_trails),
+      appBar: HiikoPageHeader(
+        titleText: l10n.filter_trails,
         actions: [
-          IconButton(
+          HiikoHeaderIconButton(
             onPressed: () => ref
                 .read(trailFilterProvider(widget.filterId).notifier)
                 .resetFilter(),
-            icon: FaIcon(FontAwesomeIcons.filterCircleXmark, size: 18),
+            icon: Icons.filter_alt_off_rounded,
           ),
         ],
       ),
       body: filter.when(
         data: (f) {
-          // Subcategory options: scoped to the selected
-          // categories and filtered by visibility preferences (null pref
-          // = visible). `subcategoryProvider` is a synchronous List, NOT an
-          // AsyncValue, so no `.value`.
-          final subcategories = ref.watch(subcategoryProvider);
-          final subPrefs = ref.watch(subcategoryPreferenceProvider).value ?? [];
-          final visibleSubs = subcategories
-              .where((s) => s.category == _focusedCategoryId)
-              .where(
-                (s) =>
-                    subPrefs
-                        .firstWhereOrNull((p) => p.subcategory == s.id)
-                        ?.visible !=
-                    false,
-              )
-              .toList();
-
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24.0),
             child: ListView(
               children: [
+                ListTile(
+                  key: const ValueKey('trail-filter-sort-row'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const FaIcon(
+                    FontAwesomeIcons.arrowDownShortWide,
+                    size: 16,
+                  ),
+                  title: Text(
+                    l10n.sort_by,
+                    style: TextTheme.of(context).labelLarge,
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/trail/sort'),
+                ),
+                const Divider(height: 24),
                 Text(l10n.categories, style: TextTheme.of(context).labelLarge),
                 const SizedBox(height: 8),
                 Text(
@@ -120,124 +132,20 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                 ),
                 const SizedBox(height: 8),
 
-                WandererFilterChip<Category>(
-                  options: visibleCategories,
-                  selectedValues: f.category,
-                  multiple: true,
-                  keepSelectedOnTap: true,
-                  labelBuilder: (c) =>
-                      c.displayName(Localizations.localeOf(context)),
-                  avatarBuilder: (c, selected) => categoryFilterAvatar(
-                    c,
-                    color: Theme.of(context).brightness == Brightness.light
-                        ? (selected
-                              ? Theme.of(context).colorScheme.surface
-                              : Theme.of(context).primaryColor)
-                        : Theme.of(context).colorScheme.onSurface,
-                  ),
-                  badgeCountBuilder: (c) =>
-                      f.subcategory.where((s) => s.category == c.id).length,
-                  onItemTap: (c) => setState(() => _focusedCategoryId = c.id),
-                  onChanged: (categories) {
-                    final removedIds = f.category
-                        .map((c) => c.id)
-                        .toSet()
-                        .difference(categories.map((c) => c.id).toSet());
-                    final newSubs = f.subcategory
-                        .where((s) => !removedIds.contains(s.category))
-                        .toList();
-                    ref
-                        .read(trailFilterProvider(widget.filterId).notifier)
-                        .updateFilter(
-                          (filter) => filter.copyWith(
-                            category: categories,
-                            subcategory: newSubs,
-                          ),
-                        );
-                  },
-                  onLongPress: (c) {
-                    if (_focusedCategoryId == c.id) {
-                      setState(() => _focusedCategoryId = null);
-                    }
-                    final newCats = f.category
-                        .where((cat) => cat.id != c.id)
-                        .toList();
-                    final newSubs = f.subcategory
-                        .where((s) => s.category != c.id)
-                        .toList();
-                    ref
-                        .read(trailFilterProvider(widget.filterId).notifier)
-                        .updateFilter(
-                          (filter) => filter.copyWith(
-                            category: newCats,
-                            subcategory: newSubs,
-                          ),
-                        );
-                  },
+                TrailCategorySubcategoryPicker(
+                  filterId: widget.filterId,
+                  fallbackFilter: f,
+                  subcategoriesTitleStyle: TextTheme.of(context).labelLarge,
+                  requireCategorySelectedForSubcategories: true,
+                  spacingBetweenSections: 16,
+                  trailingSpacing: 16,
                 ),
                 const SizedBox(height: 16),
-
-                // Subcategories section. Animates in only when ≥1
-                // category is selected and at least one scoped, visible
-                // subcategory exists; otherwise it silently collapses to
-                // nothing (UI-SPEC: no placeholder text).
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 200),
-                  alignment: Alignment.topCenter,
-                  child: f.category.isEmpty || visibleSubs.isEmpty
-                      ? const SizedBox.shrink()
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.subcategories,
-                              style: TextTheme.of(context).labelLarge,
-                            ),
-                            const SizedBox(height: 8),
-                            WandererFilterChip<Subcategory>(
-                              options: visibleSubs,
-                              selectedValues: f.subcategory,
-                              multiple: true,
-                              labelBuilder: (s) => s.displayName(
-                                Localizations.localeOf(context),
-                              ),
-                              avatarBuilder: (s, selected) =>
-                                  subcategoryFilterAvatar(
-                                    s,
-                                    f.category.firstWhereOrNull(
-                                      (c) => c.id == s.category,
-                                    ),
-                                    Localizations.localeOf(context),
-                                    color:
-                                        Theme.of(context).brightness ==
-                                            Brightness.light
-                                        ? (selected
-                                              ? Theme.of(context)
-                                                    .colorScheme
-                                                    .surface
-                                              : Theme.of(context).primaryColor)
-                                        : Theme.of(context)
-                                              .colorScheme
-                                              .onSurface,
-                                  ),
-                              onChanged: (sel) => ref
-                                  .read(
-                                    trailFilterProvider(widget.filterId)
-                                        .notifier,
-                                  )
-                                  .updateFilter(
-                                    (flt) => flt.copyWith(subcategory: sel),
-                                  ),
-                            ),
-                            const SizedBox(height: 16),
-                          ],
-                        ),
-                ),
 
                 Text(l10n.tags, style: TextTheme.of(context).labelLarge),
                 const SizedBox(height: 8),
 
-                WandererAutocomplete<Tag>(
+                HiikoAutocomplete<Tag>(
                   hintText:
                       AppLocalizations.of(context)?.filter_tags ??
                       "Filter tags",
@@ -287,7 +195,7 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                     ),
                   )
                 else
-                  WandererActorSearch(
+                  HiikoActorSearch(
                     hintText: l10n.author,
                     onSelected: (actor) => ref
                         .read(trailFilterProvider(widget.filterId).notifier)
@@ -339,7 +247,7 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                 Text(l10n.difficulty, style: TextTheme.of(context).labelLarge),
                 const SizedBox(height: 8),
 
-                WandererFilterChip<int>(
+                HiikoFilterChip<int>(
                   options: [0, 1, 2],
                   multiple: true,
                   selectedValues: f.difficulty,
@@ -368,7 +276,7 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                 const SizedBox(height: 16),
 
                 Text(l10n.distance, style: TextTheme.of(context).labelLarge),
-                WandererRangeSlider(
+                HiikoRangeSlider(
                   values: RangeValues(
                     filter.value?.distanceMin ?? 0,
                     filter.value?.distanceMax ?? 0,
@@ -397,7 +305,7 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                   l10n.elevation_gain,
                   style: TextTheme.of(context).labelLarge,
                 ),
-                WandererRangeSlider(
+                HiikoRangeSlider(
                   values: RangeValues(
                     filter.value?.elevationGainMin ?? 0,
                     filter.value?.elevationGainMax ?? 0,
@@ -426,7 +334,7 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                   l10n.elevation_loss,
                   style: TextTheme.of(context).labelLarge,
                 ),
-                WandererRangeSlider(
+                HiikoRangeSlider(
                   values: RangeValues(
                     filter.value?.elevationLossMin ?? 0,
                     filter.value?.elevationLossMax ?? 0,
@@ -453,7 +361,7 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                 Text(l10n.before, style: TextTheme.of(context).labelLarge),
                 const SizedBox(height: 8),
 
-                WandererDatePicker(
+                HiikoDatePicker(
                   name: "start",
                   initialValue: filter.value?.startDate,
                   onChanged: (value) {
@@ -469,7 +377,7 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                 Text(l10n.after, style: TextTheme.of(context).labelLarge),
                 const SizedBox(height: 8),
 
-                WandererDatePicker(
+                HiikoDatePicker(
                   name: "end",
                   initialValue: filter.value?.endDate,
                   onChanged: (value) {
@@ -494,7 +402,7 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                 CheckboxListTile(
                   dense: true,
                   value: filter.value?.trainAccessible ?? false,
-                  title: const Text('Cu trenul (accesibil din gară CFR)'),
+                  title: Text(l10n.filter_train_accessible),
                   secondary: const FaIcon(FontAwesomeIcons.train, size: 16),
                   onChanged: (value) => ref
                       .read(trailFilterProvider(widget.filterId).notifier)
@@ -510,22 +418,22 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
                 ),
                 const SizedBox(height: 8),
 
-                WandererRadioGroup<CompletionStatus>(
+                HiikoRadioGroup<CompletionStatus>(
                   name: "completion_status",
                   initialValue: CompletionStatus.fromBool(
                     filter.value?.completed,
                   ),
 
                   options: [
-                    WandererRadioOption(
+                    HiikoRadioOption(
                       label: l10n.completed,
                       value: CompletionStatus.completed,
                     ),
-                    WandererRadioOption(
+                    HiikoRadioOption(
                       label: l10n.not_completed,
                       value: CompletionStatus.notCompleted,
                     ),
-                    WandererRadioOption(
+                    HiikoRadioOption(
                       label: l10n.no_preference,
                       value: CompletionStatus.noPreference,
                     ),
@@ -545,7 +453,41 @@ class _TrailFilterScreenState extends ConsumerState<TrailFilterScreen> {
           );
         },
         loading: () => Center(child: CircularProgressIndicator()),
-        error: (err, stack) => WandererError(err: err, stack: stack),
+        error: (err, stack) => HiikoError(err: err, stack: stack),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: FilledButton(
+            key: const ValueKey('trail-filter-apply-btn'),
+            style: matchingCount == 0
+                ? FilledButton.styleFrom(
+                    backgroundColor: outdoor?.surfaceCard ??
+                        Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
+                    foregroundColor: outdoor?.inkSecondary ??
+                        Theme.of(context).colorScheme.onSurfaceVariant,
+                  )
+                : (outdoor != null
+                    ? FilledButton.styleFrom(
+                        backgroundColor: outdoor.actionPrimary,
+                        foregroundColor: outdoor.onActionPrimary,
+                      )
+                    : null),
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                Navigator.of(context).maybePop();
+              }
+            },
+            child: Text(
+              l10n.exploreShowResultsCount(matchingCount),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -566,8 +508,8 @@ class _AuthorChip extends StatelessWidget {
         '@${actor.preferredUsername}${actor.isLocal ? "" : "@${actor.domain}"}';
     final ImageProvider avatarImage =
         actor.icon != null && actor.icon!.isNotEmpty
-        ? wandererImageProvider(actor.icon!)
-        : wandererImageProvider(
+        ? hiikoImageProvider(actor.icon!)
+        : hiikoImageProvider(
             'https://api.dicebear.com/7.x/initials/png?seed=$displayName',
           );
 

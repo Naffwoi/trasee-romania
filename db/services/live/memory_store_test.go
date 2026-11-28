@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"pocketbase/util"
 )
 
 func TestGridCellKeyAndNeighborhoodSearch(t *testing.T) {
@@ -233,4 +235,449 @@ func TestLiveMemoryStoreConcurrentContention(t *testing.T) {
 		}(g)
 	}
 	wg.Wait()
+}
+
+// gridHas reports whether the spatial grid lists dh in cell.
+func (s *LiveMemoryStore) gridHas(cell uint32, dh string) bool {
+	s.gridMu.RLock()
+	defer s.gridMu.RUnlock()
+	_, ok := s.grid[cell][dh]
+	return ok
+}
+
+// gridCellsFor returns every cell that lists dh.
+func (s *LiveMemoryStore) gridCellsFor(dh string) []uint32 {
+	s.gridMu.RLock()
+	defer s.gridMu.RUnlock()
+	var cells []uint32
+	for cell, bucket := range s.grid {
+		if _, ok := bucket[dh]; ok {
+			cells = append(cells, cell)
+		}
+	}
+	return cells
+}
+
+func TestSweepStalePresenceKeepsConcurrentlyReupsertedDevice(t *testing.T) {
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	const dh = "dev-race"
+	// Neighbours in many shards widen the window between the shard and grid steps.
+	const neighbours = 256
+
+	for iter := 0; iter < 300; iter++ {
+		store := NewLiveMemoryStore()
+		for i := 0; i < neighbours; i++ {
+			store.UpsertPresence(PresenceEntry{
+				DeviceHash: fmt.Sprintf("stale-%d", i),
+				Lat:        45.40,
+				Lon:        25.50,
+				LastSeen:   now.Add(-time.Hour),
+			})
+		}
+		store.UpsertPresence(PresenceEntry{DeviceHash: dh, Lat: 45.40, Lon: 25.50, LastSeen: now.Add(-time.Hour)})
+
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			store.SweepStalePresence(now)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			for i := 0; i < 50; i++ {
+				store.UpsertPresence(PresenceEntry{DeviceHash: dh, Lat: 45.40, Lon: 25.50, LastSeen: now})
+			}
+		}()
+		close(start)
+		wg.Wait()
+
+		entry, ok := store.GetPresence(dh, PresenceRetentionWindow, now)
+		if !ok {
+			t.Fatalf("iter %d: re-upserted device lost its presence entry", iter)
+		}
+		if !store.gridHas(entry.CellKey, dh) {
+			t.Fatalf("iter %d: device is present but missing from grid cell %d (cells=%v)", iter, entry.CellKey, store.gridCellsFor(dh))
+		}
+		if cells := store.gridCellsFor(dh); len(cells) != 1 {
+			t.Fatalf("iter %d: device listed in %d grid cells, want 1: %v", iter, len(cells), cells)
+		}
+		if n := store.PresenceCount(); n != 1 {
+			t.Fatalf("iter %d: presence count = %d, want 1", iter, n)
+		}
+	}
+}
+
+func TestUpsertPresenceConcurrentCellMovesKeepGridConsistent(t *testing.T) {
+	store := NewLiveMemoryStore()
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	const dh = "dev-mover"
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			for i := 0; i < 300; i++ {
+				store.UpsertPresence(PresenceEntry{
+					DeviceHash: dh,
+					Lat:        45.30 + float64((worker*7+i)%20)*0.01,
+					Lon:        25.40,
+					LastSeen:   now,
+				})
+				if i%50 == 0 {
+					store.DeletePresence(dh)
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+
+	entry, ok := store.GetPresence(dh, PresenceRetentionWindow, now)
+	cells := store.gridCellsFor(dh)
+	if !ok {
+		if len(cells) != 0 {
+			t.Fatalf("deleted device still listed in grid cells %v", cells)
+		}
+		return
+	}
+	if len(cells) != 1 || cells[0] != entry.CellKey {
+		t.Fatalf("grid cells %v do not match presence cell %d", cells, entry.CellKey)
+	}
+}
+
+func TestPushSubLastSeenTrackedFlushedAndSwept(t *testing.T) {
+	store := NewLiveMemoryStore()
+	t0 := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+
+	store.UpsertPushSub(PushSubEntry{
+		ID: "rec-old", DeviceHash: "dev-old", Endpoint: "https://push.example/old",
+		P256dh: "k", Auth: "a", LastSeen: t0,
+	}, true)
+	store.UpsertPushSub(PushSubEntry{
+		ID: "rec-fresh", DeviceHash: "dev-fresh", Endpoint: "https://push.example/fresh",
+		P256dh: "k", Auth: "a", LastSeen: t0,
+	}, true)
+
+	got, ok := store.GetPushSub("https://push.example/old")
+	if !ok || !got.LastSeen.Equal(t0) {
+		t.Fatalf("hydrated LastSeen = %v (ok=%v), want %v", got.LastSeen, ok, t0)
+	}
+
+	// A re-subscribe without an explicit LastSeen refreshes it.
+	before := time.Now().UTC()
+	store.UpsertPushSub(PushSubEntry{
+		ID: "rec-fresh", DeviceHash: "dev-fresh", Endpoint: "https://push.example/fresh",
+		P256dh: "k", Auth: "a",
+	}, true)
+	got, _ = store.GetPushSub("https://push.example/fresh")
+	if got.LastSeen.Before(before) {
+		t.Fatalf("UpsertPushSub did not refresh LastSeen: %v", got.LastSeen)
+	}
+
+	// A heartbeat touch refreshes LastSeen and, being > 1 day newer than the
+	// stored stamp, queues a DB flush even without a coarse location drift.
+	store.UpsertPushSub(PushSubEntry{
+		ID: "rec-touch", DeviceHash: "dev-touch", Endpoint: "https://push.example/touch",
+		P256dh: "k", Auth: "a", Lat: 45.4, Lon: 25.5, TrailID: "t", LastSeen: t0,
+	}, true)
+	store.TouchPushLocation("dev-touch", 45.4001, 25.5, "t")
+	got, _ = store.GetPushSub("https://push.example/touch")
+	if got.LastSeen.Before(before) {
+		t.Fatalf("TouchPushLocation did not refresh LastSeen: %v", got.LastSeen)
+	}
+	dirty := store.DrainDirtyPushSubs()
+	if len(dirty) != 1 || dirty[0].ID != "rec-touch" || dirty[0].SavedLastSeen.Before(before) {
+		t.Fatalf("expected rec-touch flushed with fresh last_seen, got %+v", dirty)
+	}
+	// A second touch within a day does not queue another write.
+	store.TouchPushLocation("dev-touch", 45.4002, 25.5, "t")
+	if again := store.DrainDirtyPushSubs(); len(again) != 0 {
+		t.Fatalf("touch within a day re-queued a flush: %+v", again)
+	}
+
+	// Sweeping at a 60-day cutoff removes only the stale subscription.
+	cutoff := time.Now().UTC().Add(-60 * 24 * time.Hour)
+	removed := store.SweepStalePushSubs(cutoff)
+	if len(removed) != 1 || removed[0].Endpoint != "https://push.example/old" {
+		t.Fatalf("SweepStalePushSubs removed %+v, want only the old endpoint", removed)
+	}
+	if _, ok := store.GetPushSub("https://push.example/old"); ok {
+		t.Fatal("stale subscription still in RAM")
+	}
+	for _, ep := range []string{"https://push.example/fresh", "https://push.example/touch"} {
+		if _, ok := store.GetPushSub(ep); !ok {
+			t.Fatalf("fresh subscription %s was swept", ep)
+		}
+	}
+	if targets := store.SelectSosPushTargets("", "", 45.4, 25.5, time.Now()); len(targets) != 1 {
+		t.Fatalf("expected only the touch subscription near the SOS, got %+v", targets)
+	}
+}
+
+func TestSweepDisallowedPushSubsRemovesDisallowedAndPreservesAllowed(t *testing.T) {
+	store := NewLiveMemoryStore()
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+
+	const (
+		fcmOK     = "https://fcm.googleapis.com/fcm/send/ok-1"
+		appleOK   = "https://web.push.apple.com/QK1x-ok"
+		mozillaOK = "https://updates.push.services.mozilla.com/wpush/v2/ok"
+		evilBad   = "https://evil.example/push"
+		localBad  = "http://127.0.0.1/push"
+		spoofBad  = "https://fcm.googleapis.com.evil.com/fcm/send/spoof"
+	)
+
+	store.UpsertPushSub(PushSubEntry{ID: "1", DeviceHash: "dev-shared", Endpoint: fcmOK, P256dh: "k", Auth: "a", LastSeen: now}, true)
+	store.UpsertPushSub(PushSubEntry{ID: "2", DeviceHash: "dev-shared", Endpoint: localBad, P256dh: "k", Auth: "a", LastSeen: now}, true)
+	store.UpsertPushSub(PushSubEntry{ID: "3", DeviceHash: "dev-apple", Endpoint: appleOK, P256dh: "k", Auth: "a", LastSeen: now}, true)
+	store.UpsertPushSub(PushSubEntry{ID: "4", DeviceHash: "dev-mozilla", Endpoint: mozillaOK, P256dh: "k", Auth: "a", LastSeen: now}, true)
+	store.UpsertPushSub(PushSubEntry{ID: "5", DeviceHash: "dev-evil", Endpoint: evilBad, P256dh: "k", Auth: "a", LastSeen: now}, true)
+	store.UpsertPushSub(PushSubEntry{ID: "6", DeviceHash: "dev-spoof", Endpoint: spoofBad, P256dh: "k", Auth: "a", LastSeen: now}, true)
+
+	// Nil predicate is a safe no-op.
+	if got := store.SweepDisallowedPushSubs(nil); len(got) != 0 {
+		t.Fatalf("SweepDisallowedPushSubs(nil) removed %+v, want none", got)
+	}
+
+	removed := store.SweepDisallowedPushSubs(util.IsAllowedWebPushEndpoint)
+	if len(removed) != 3 {
+		t.Fatalf("SweepDisallowedPushSubs removed %d entries (%+v), want 3", len(removed), removed)
+	}
+	removedSet := make(map[string]bool, len(removed))
+	for _, r := range removed {
+		removedSet[r.Endpoint] = true
+	}
+	for _, ep := range []string{evilBad, localBad, spoofBad} {
+		if !removedSet[ep] {
+			t.Fatalf("expected %q in removed slice, got %+v", ep, removed)
+		}
+		if _, ok := store.GetPushSub(ep); ok {
+			t.Fatalf("disallowed endpoint %q still in pushByEndpt", ep)
+		}
+	}
+
+	// Devices that only held disallowed endpoints must be removed from pushByDevice;
+	// dev-shared must retain only its allowlisted endpoint.
+	store.pushMu.RLock()
+	if _, ok := store.pushByDevice["dev-evil"]; ok {
+		store.pushMu.RUnlock()
+		t.Fatal("dev-evil still present in pushByDevice")
+	}
+	if _, ok := store.pushByDevice["dev-spoof"]; ok {
+		store.pushMu.RUnlock()
+		t.Fatal("dev-spoof still present in pushByDevice")
+	}
+	sharedMap := store.pushByDevice["dev-shared"]
+	if len(sharedMap) != 1 || sharedMap[fcmOK] == nil {
+		store.pushMu.RUnlock()
+		t.Fatalf("dev-shared pushByDevice = %+v, want only %q", sharedMap, fcmOK)
+	}
+	store.pushMu.RUnlock()
+
+	for _, ep := range []string{fcmOK, appleOK, mozillaOK} {
+		if _, ok := store.GetPushSub(ep); !ok {
+			t.Fatalf("allowlisted endpoint %q was wrongly swept", ep)
+		}
+	}
+}
+
+func TestLiveMemoryStoreWatchEtaCleanupOnRevokeRotateAndSweep(t *testing.T) {
+	store := NewLiveMemoryStore()
+	now := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
+
+	store.UpsertGroup(CachedGroup{
+		Code:            "ABC123",
+		TrailID:         "trail-1",
+		OwnerDeviceHash: "owner-1",
+		WatchTokenHash:  "hash-1",
+		WatchCreatedAt:  now,
+		ExpiresAt:       now.Add(1 * time.Hour),
+	})
+
+	eta1 := WatchEtaState{
+		BaseEtaAt:       now.Add(2 * time.Hour),
+		CurrentEtaAt:    now.Add(2*time.Hour + 30*time.Minute),
+		ExtendedMinutes: 30,
+	}
+	if !store.SetGroupWatchEta("ABC123", "hash-1", eta1) {
+		t.Fatal("SetGroupWatchEta returned false for active hash")
+	}
+	got, ok := store.GetGroupWatchEta("ABC123", "hash-1")
+	if !ok || got.ExtendedMinutes != 30 || !got.CurrentEtaAt.Equal(eta1.CurrentEtaAt) {
+		t.Fatalf("GetGroupWatchEta = (%+v, %v), want %+v", got, ok, eta1)
+	}
+	// Wrong hash returns false.
+	if _, ok := store.GetGroupWatchEta("ABC123", "other-hash"); ok {
+		t.Fatal("expected GetGroupWatchEta to return false for non-matching hash")
+	}
+
+	// Token rotation clears previous ETA state.
+	store.SetGroupWatchToken("ABC123", "hash-2", now.Add(time.Minute))
+	if _, ok := store.GetGroupWatchEta("ABC123", "hash-1"); ok {
+		t.Fatal("expected old hash ETA to be cleared on token rotation")
+	}
+	if _, ok := store.GetGroupWatchEta("ABC123", "hash-2"); ok {
+		t.Fatal("expected new hash to have empty ETA until explicitly set")
+	}
+
+	// Set ETA on hash-2, then revoke token (empty hash, as in LeaveGroup / DeleteGroupWatch).
+	if !store.SetGroupWatchEta("ABC123", "hash-2", eta1) {
+		t.Fatal("SetGroupWatchEta returned false for rotated hash")
+	}
+	store.SetGroupWatchToken("ABC123", "", time.Time{})
+	if _, ok := store.GetGroupWatchEta("ABC123", "hash-2"); ok {
+		t.Fatal("expected ETA to be cleared when watch token is revoked")
+	}
+
+	// Set new token + ETA, then expire group via SweepGroupsGC.
+	store.SetGroupWatchToken("ABC123", "hash-3", now.Add(2*time.Minute))
+	store.SetGroupWatchEta("ABC123", "hash-3", eta1)
+	store.SweepGroupsGC(2*time.Hour, now.Add(2*time.Hour))
+	if _, ok := store.GetGroupWatchEta("ABC123", "hash-3"); ok {
+		t.Fatal("expected ETA to be cleared when group expires in SweepGroupsGC")
+	}
+
+	// Concurrent read/write/sweep race check.
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			code := fmt.Sprintf("GRP%03d", id)
+			h := fmt.Sprintf("hash-%d", id)
+			for j := 0; j < 25; j++ {
+				store.UpsertGroup(CachedGroup{
+					Code:           code,
+					WatchTokenHash: h,
+					ExpiresAt:      now.Add(time.Duration(j) * time.Minute),
+				})
+				store.SetGroupWatchEta(code, h, eta1)
+				_, _ = store.GetGroupWatchEta(code, h)
+				store.SweepGroupsGC(time.Hour, now.Add(10*time.Minute))
+			}
+		}(i)
+	}
+	wg.Wait()
+}
+
+func TestGridCellsForCorridorTighterThanBBoxAndComplete(t *testing.T) {
+	// ~30km diagonal trail across Bucegi -> Fagaras direction.
+	corridor := [][2]float64{
+		{45.3000, 25.3000},
+		{45.4000, 25.4300},
+		{45.5000, 25.5600},
+	}
+	pad := PresenceCorridorRadiusMeters + 250.0
+	bboxCells := GridCellsForBBox(45.3000, 45.5000, 25.3000, 25.5600, pad)
+	corridorCells := GridCellsForCorridor(corridor, pad)
+
+	if len(corridorCells) >= len(bboxCells) {
+		t.Fatalf("expected corridor cells (%d) to be strictly fewer than full bbox cells (%d)", len(corridorCells), len(bboxCells))
+	}
+	cellSet := make(map[uint32]struct{}, len(corridorCells))
+	for _, ck := range corridorCells {
+		if _, dup := cellSet[ck]; dup {
+			t.Fatalf("duplicate cell key %d in GridCellsForCorridor", ck)
+		}
+		cellSet[ck] = struct{}{}
+	}
+
+	// Every sample point along the trail +/- 1.5km perpendicular MUST be in corridorCells.
+	for i := 0; i <= 20; i++ {
+		frac := float64(i) / 20.0
+		lat := 45.3000 + frac*(45.5000-45.3000)
+		lon := 25.3000 + frac*(25.5600-25.3000)
+		for _, dLat := range []float64{-0.012, 0, 0.012} {
+			ck := GridCellKey(lat+dLat, lon)
+			if _, ok := cellSet[ck]; !ok {
+				t.Fatalf("missing cell key %d for point (%.4f, %.4f) near corridor", ck, lat+dLat, lon)
+			}
+		}
+	}
+}
+
+func TestTrailCorridorPrecomputedCellsAndNegativeCacheBoundedAndInvalidated(t *testing.T) {
+	store := NewLiveMemoryStore()
+	now := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
+
+	coords := [][2]float64{{45.4080, 25.5420}, {45.4300, 25.4900}}
+	store.PutTrailCorridor("trail-ok", coords)
+
+	gotCoords, gotCells, found, missing := store.GetTrailCorridorWithCells("trail-ok", now)
+	if !found || missing || len(gotCoords) != 2 || len(gotCells) == 0 {
+		t.Fatalf("GetTrailCorridorWithCells(trail-ok) = (len=%d, cells=%d, found=%v, missing=%v)", len(gotCoords), len(gotCells), found, missing)
+	}
+
+	// Negative cache entry with TTL + invalidation.
+	store.PutMissingTrailCorridor("trail-missing", now)
+	_, _, found, missing = store.GetTrailCorridorWithCells("trail-missing", now.Add(10*time.Second))
+	if found || !missing {
+		t.Fatalf("expected negative cache hit within TTL, got found=%v missing=%v", found, missing)
+	}
+	// Expired after TTL.
+	_, _, found, missing = store.GetTrailCorridorWithCells("trail-missing", now.Add(2*time.Minute))
+	if found || missing {
+		t.Fatalf("expected negative cache miss after TTL, got found=%v missing=%v", found, missing)
+	}
+
+	// Re-insert negative cache entry, then explicitly invalidate it.
+	store.PutMissingTrailCorridor("trail-missing", now)
+	store.InvalidateTrailCorridor("trail-missing")
+	_, _, found, missing = store.GetTrailCorridorWithCells("trail-missing", now.Add(5*time.Second))
+	if found || missing {
+		t.Fatalf("expected InvalidateTrailCorridor to evict negative cache entry, got found=%v missing=%v", found, missing)
+	}
+
+	// Negative cache must be bounded and must NOT evict valid positive trail entries.
+	for i := 0; i < DefaultCorridorLRUCapacity+100; i++ {
+		store.PutMissingTrailCorridor(fmt.Sprintf("unknown-%d", i), now)
+	}
+	if _, _, found, missing := store.GetTrailCorridorWithCells("trail-ok", now); !found || missing {
+		t.Fatalf("unknown trail spam evicted valid trail-ok (found=%v, missing=%v)", found, missing)
+	}
+	// Oldest negative entry must have been evicted by LRU bound.
+	if _, _, _, missing := store.GetTrailCorridorWithCells("unknown-0", now.Add(time.Second)); missing {
+		t.Fatal("expected oldest negative cache entry unknown-0 to be evicted by LRU bound")
+	}
+
+	// CountActiveNearbyUsersWithCells matches CountActiveNearbyUsers.
+	store.UpsertPresence(PresenceEntry{
+		DeviceHash: "hiker-1",
+		Lat:        45.4150,
+		Lon:        25.5250,
+		LastSeen:   now,
+	})
+	if c1, c2 := store.CountActiveNearbyUsers(coords, "caller", now), store.CountActiveNearbyUsersWithCells(gotCoords, gotCells, "caller", now); c1 != 1 || c2 != 1 {
+		t.Fatalf("CountActiveNearbyUsers=%d, CountActiveNearbyUsersWithCells=%d, want 1", c1, c2)
+	}
+}
+
+func TestTrailSummitCacheBoundedAndInvalidated(t *testing.T) {
+	store := NewLiveMemoryStore()
+	want := CachedTrailSummit{HasSummit: true, Lat: 45.4458, Lon: 25.4563, Ele: 2505}
+	store.PutTrailSummit("trail-omu", want)
+
+	got, ok := store.GetTrailSummit("trail-omu")
+	if !ok || got != want {
+		t.Fatalf("GetTrailSummit = (%+v, %v), want (%+v, true)", got, ok, want)
+	}
+
+	// InvalidateTrailCorridor must invalidate summit cache too.
+	store.InvalidateTrailCorridor("trail-omu")
+	if _, ok := store.GetTrailSummit("trail-omu"); ok {
+		t.Fatal("expected InvalidateTrailCorridor to evict cached summit")
+	}
+
+	// Bound check: inserting > DefaultSummitLRUCapacity evicts oldest.
+	for i := 0; i < DefaultSummitLRUCapacity+50; i++ {
+		store.PutTrailSummit(fmt.Sprintf("trail-%d", i), want)
+	}
+	if _, ok := store.GetTrailSummit("trail-0"); ok {
+		t.Fatal("expected oldest summit entry trail-0 to be evicted by LRU bound")
+	}
+	if _, ok := store.GetTrailSummit(fmt.Sprintf("trail-%d", DefaultSummitLRUCapacity+49)); !ok {
+		t.Fatal("expected newest summit entry to remain in cache")
+	}
 }

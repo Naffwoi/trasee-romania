@@ -57,7 +57,7 @@ final class DownloadingTrailIdsProvider
 }
 
 String _$downloadingTrailIdsHash() =>
-    r'5c5e179ab666d76b3345beb68bf727c8787a04e8';
+    r'23bae16a3bdf4c3b6999407825953b77471a5709';
 
 /// Trail ids currently being downloaded, shared across every download entry
 /// point (detail screen button, dropdown menu item) so starting a download

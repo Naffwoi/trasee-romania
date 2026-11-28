@@ -26,8 +26,10 @@ var SearchWriteOptions = &meilisearch.DocumentOptions{PrimaryKey: meilisearch.St
 var SearchDocumentVersions = map[string]int{
 	// feature/app (moving_duration) and main (trails rewritten by migrations)
 	// each moved trails to 2; 3 rebuilds instances coming from either;
-	// 4 adds train_accessible, rail_station_*, and is_water_gorge.
-	"trails": 4,
+	// 4 adds train_accessible, rail_station_*, and is_water_gorge;
+	// 5 adds rating_avg and rating_count;
+	// 6 adds is_loop.
+	"trails": 6,
 	"lists":  2,
 	"actors": 2,
 }
@@ -128,6 +130,9 @@ func documentFromTrailRecord(r *core.Record, author *core.Record, includeShares 
 		"rail_station_lat":           r.GetFloat("rail_station_lat"),
 		"rail_station_lon":           r.GetFloat("rail_station_lon"),
 		"is_water_gorge":             r.GetBool("is_water_gorge"),
+		"is_loop":                    r.GetBool("is_loop"),
+		"rating_avg":                 r.GetFloat("rating_avg"),
+		"rating_count":               r.GetInt("rating_count"),
 		"_geo": map[string]float64{
 			"lat": r.GetFloat("lat"),
 			"lng": r.GetFloat("lon"),
@@ -427,6 +432,24 @@ func UpdateTrailLikes(trailId string, likes []string, client meilisearch.Service
 			"id":         trailId,
 			"like_count": len(likes),
 			"likes":      likes,
+		},
+	}
+	if _, err := client.Index("trails").UpdateDocuments(documents, SearchWriteOptions); err != nil {
+		return err
+	}
+	return nil
+}
+
+// UpdateTrailRating writes a trail's rating_avg and rating_count as a partial update.
+func UpdateTrailRating(trailId string, ratingAvg float64, ratingCount int, client meilisearch.ServiceManager) error {
+	if client == nil {
+		return nil
+	}
+	documents := []map[string]interface{}{
+		{
+			"id":           trailId,
+			"rating_avg":   ratingAvg,
+			"rating_count": ratingCount,
 		},
 	}
 	if _, err := client.Index("trails").UpdateDocuments(documents, SearchWriteOptions); err != nil {

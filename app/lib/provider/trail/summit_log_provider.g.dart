@@ -51,7 +51,7 @@ final class SummitLogListNotifierProvider
 }
 
 String _$summitLogListNotifierHash() =>
-    r'761ee458ca435b688265711c2115eccda8c3c24b';
+    r'735a226ab0513b5e9315851e135c08aac76b1b29';
 
 final class SummitLogListNotifierFamily extends $Family
     with

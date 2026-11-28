@@ -128,7 +128,7 @@ func PostActivity(app core.App, actor *core.Record, activity *pub.Activity, reci
 			app.Logger().Error("POCKETBASE_ENCRYPTION_KEY not set")
 			return
 		}
-		origin := os.Getenv("ORIGIN")
+		origin := util.Origin()
 		if origin == "" {
 			app.Logger().Error("ORIGIN not set")
 			return

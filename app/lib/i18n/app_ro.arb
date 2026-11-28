@@ -4,10 +4,6 @@
   "@about": {
     "description": "Standalone heading used in three places: the 'About' tab on the trail detail panel (about the trail), prefixed to a username as 'About <username>' on the account screen, and the settings entry and title of the screen about the app itself. Needs to read as a section heading in all of them."
   },
-  "about_changelog": "Noutăți",
-  "@about_changelog": {
-    "description": "About screen: link to the wanderer changelog website."
-  },
   "about_discord_subtitle": "Discută cu comunitatea",
   "@about_discord_subtitle": {
     "description": "About screen: subtitle under the 'Discord' link."
@@ -18,7 +14,7 @@
   },
   "about_license": "Licență",
   "@about_license": {
-    "description": "About screen: link to wanderer's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
+    "description": "About screen: link to hiiko's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
   },
   "about_licenses": "Licențe open source",
   "@about_licenses": {
@@ -43,7 +39,7 @@
   },
   "appearance": "Aspect",
   "account": "Cont",
-  "account_delete_confirm": "Ești pe cale să îți ștergi contul. Toate traseele tale vor fi de asemenea șterse. Dorești să continui?",
+  "account_delete_confirm": "Contul, turele și pozele tale se șterg definitiv. Scrie parola ca să confirmi.",
   "account_privacy": "Confidențialitatea contului",
   "add_bio": "Adaugă descriere",
   "add_waypoint": "Adaugă punct de reper",
@@ -60,8 +56,7 @@
   "@author": {
     "description": "Noun. Heading and input placeholder for the filter that narrows trails to a specific author's username."
   },
-  "average_speed": "Viteză medie",
-  "background_location_body": "wanderer colectează date despre locație în fundal astfel încât traseul tău să continue să fie înregistrat când ecranul este oprit sau aplicația este închisă. Traseul înregistrat rămâne pe dispozitivul tău până alegi să îl salvezi.\n\nAndroid oferă această opțiune doar în setările de sistem: deschide Permisiuni → Locație și alege „Permite întotdeauna”.",
+  "background_location_body": "hiiko colectează date despre locație în fundal astfel încât traseul tău să continue să fie înregistrat când ecranul este oprit sau aplicația este închisă. Traseul înregistrat rămâne pe dispozitivul tău până alegi să îl salvezi.\n\nAndroid oferă această opțiune doar în setările de sistem: deschide Permisiuni → Locație și alege „Permite întotdeauna”.",
   "background_location_confirm": "Deschide setările",
   "background_location_title": "Continuă înregistrarea în fundal",
   "basic_info": "Informații de bază",
@@ -102,7 +97,6 @@
   },
   "completed": "Finalizat",
   "completion_status": "Stare finalizare",
-  "confirm_deletion": "Confirmă ștergerea",
   "couldnt_start_navigation": "Nu s-a putut porni navigarea. Verifică conexiunea și încearcă din nou.",
   "location_services_disabled": "Serviciile de localizare sunt dezactivate. Activează GPS-ul pentru a folosi navigarea.",
   "location_permission_denied": "Permisiunea pentru locație este necesară pentru navigare.",
@@ -123,13 +117,12 @@
   "@open": {
     "description": "Verb. Menu action that opens a downloaded trail from the library. Not the adjective 'open' and not the opposite of 'closed'."
   },
-  "delete_account": "Șterge contul",
   "delete_trail_confirm": "Sigur dorești să ștergi acest traseu? Această acțiune nu poate fi anulată.",
   "delete_blocked_while_uploading": "Acest traseu se încarcă chiar acum. Așteaptă finalizarea încărcării și încearcă din nou.",
   "delete_unsynced_trail_confirm": "Ștergi acest traseu? Încă nu a fost încărcat pe server, deci acțiunea nu poate fi anulată.",
   "delete_needs_connection": "Acest traseu este deja pe server. Conectează-te la internet pentru a-l șterge.",
   "description": "Descriere",
-  "difficult": "Dificil",
+  "difficult": "Greu",
   "difficulty": "Dificultate",
   "directions": "Indicații",
   "distance": "Distanță",
@@ -143,7 +136,7 @@
   "@edited": {
     "description": "Adjective appended in parentheses after a comment's timestamp to mark that the comment was changed after posting: '2 hours ago (edited)'. Rendered lowercase."
   },
-  "elevation_gain": "Diferență de nivel (+)",
+  "elevation_gain": "Urcare",
   "elevation_loss": "Coborâre (-)",
   "elevation_profile": "Profil de altitudine",
   "email": "E-mail",
@@ -156,10 +149,7 @@
   "error_updating_password": "Eroare la actualizarea parolei",
   "explore": "Explorează",
   "exit_navigation": "Ieșire",
-  "stop_navigation_confirm": "Oprești navigarea și revii la traseu?",
   "stop_recording": "Oprește înregistrarea",
-  "stop_recording_confirm": "Oprești înregistrarea?",
-  "search_this_area": "Caută în această zonă",
   "filter_category_deselect_hint": "Apasă lung pentru a deselecta o categorie",
   "@filter_category_deselect_hint": {
     "description": "Hint above the category chips on the trail filter screen. A long press removes a category from the selection."
@@ -204,7 +194,7 @@
   "location": "Locație",
   "locations": "Locații",
   "center_on_my_location": "Centrează pe locația mea",
-  "location_tracking_notification_title": "wanderer",
+  "location_tracking_notification_title": "hiiko",
   "location_tracking_notification_text": "Se înregistrează traseul",
   "location_tracking_notification_text_navigating": "Navigare: {trail}",
   "@location_tracking_notification_text_navigating": {
@@ -237,12 +227,7 @@
   "new_password": "Parolă nouă",
   "new_password_success": "Noua parolă a fost setată",
   "new_trail": "Traseu nou",
-  "trail_source_planner": "Deschide planificatorul de trasee",
-  "trail_source_planner_description": "Desenează o rută nouă pe hartă, punct cu punct.",
-  "trail_source_record": "Înregistrează traseu",
-  "trail_source_record_description": "Urmărește coordonatele live și înregistrează parcursul în timp real.",
-  "trail_source_import": "Importă fișier",
-  "trail_source_import_description": "Încarcă fișiere GPX, KML, KMZ, TCX sau FIT direct din memoria dispozitivului.",
+  "trail_source_planner": "Desenează un traseu",
   "trail_source_import_error": "Fișierul nu a putut fi importat",
   "trail_source_offline_import_error": "Offline pot fi importate doar fișiere GPX",
   "@trail_source_offline_import_error": {
@@ -327,7 +312,6 @@
   "recalculate_heights_description": "Înlocuiește altitudinea GPS înregistrată cu valori mai precise de pe hartă.",
   "track_transform_failed": "Traseul nu a putut fi ajustat. Verifică conexiunea și încearcă din nou.",
   "save": "Salvează",
-  "save_track": "Salvează parcursul",
   "search": "Caută",
   "search_for_trails_places": "Caută trasee, liste, locuri",
   "select_date": "Selectează data",
@@ -384,7 +368,7 @@
   "@subcategories": {
     "description": "Label for the subcategories filter section"
   },
-  "summit_book": "Jurnal de vârf",
+  "summit_book": "Jurnal",
   "sync_discard_draft_confirm": "Ștergi această înregistrare? Nu a fost încărcată nicăieri.",
   "sync_draft": "Ciornă",
   "sync_failed": "Încărcare eșuată · Atinge pentru a reîncerca",
@@ -404,7 +388,7 @@
   "theme_dark": "Întunecat",
   "theme_light": "Luminos",
   "theme_system": "Urmează sistemul",
-  "time_in_motion": "Timp în mișcare",
+  "time_in_motion": "Timp",
   "trail": "{n, plural, =1 {Traseu} few {Trasee} other {Trasee}}",
   "@trail": {
     "placeholders": {
@@ -436,10 +420,6 @@
       }
     }
   },
-  "welcome_to": "Bun venit pe",
-  "@welcome_to": {
-    "description": "Sentence fragment on the welcome screen, followed by the untranslated product name: 'Welcome to wanderer'. Keep it as a fragment; the brand name is appended in code and must not be included in the translation."
-  },
   "wrong_username_or_password": "Nume de utilizator sau parolă incorectă",
   "oauth_provider_unavailable": "Acest server nu mai oferă această opțiune de autentificare.",
   "oauth_login_rate_limited": "Prea multe încercări de autentificare din rețeaua ta. Încearcă din nou într-un minut.",
@@ -454,7 +434,7 @@
   "oauth_login_server_unavailable": "Serverul este temporar indisponibil. Încearcă să te autentifici mai târziu.",
   "oauth_login_rejected": "Serverul nu a putut iniția această autentificare. Încearcă din nou și actualizează aplicația dacă eroarea persistă.",
   "server_incompatible_title": "Server incompatibil",
-  "server_incompatible": "Acest server rulează o versiune de wanderer pe care aplicația nu o suportă. Autentificarea va fi posibilă după actualizarea serverului.",
+  "server_incompatible": "Acest server rulează o versiune de hiiko pe care aplicația nu o suportă. Autentificarea va fi posibilă după actualizarea serverului.",
   "server_incompatible_version": "Versiune server: {version}",
   "@server_incompatible_version": {
     "placeholders": {
@@ -463,7 +443,6 @@
       }
     }
   },
-  "server_incompatible_docs": "Cum să actualizezi serverul",
   "you_have_arrived": "Ai ajuns la destinație",
   "settings_categories_confirm_disable_title": "Ascunzi această categorie?",
   "settings_categories_confirm_disable_subcategory_title": "Ascunzi această subcategorie?",
@@ -502,8 +481,6 @@
     "description": "Shown in place of the elevation chart when a trail has too few points with elevation. The track itself may still exist."
   },
   "available_offline": "Disponibil offline",
-  "no_lists_found": "Nicio listă găsită",
-  "search_lists": "Caută liste…",
   "search_for_a_location": "Caută o locație",
   "no_results_for_query": "Niciun rezultat pentru „{query}”",
   "@no_results_for_query": {
@@ -587,20 +564,6 @@
   "library_empty_body": "Traseele pe care le descarci sunt păstrate aici pentru a le putea deschide offline.",
   "library_empty_search_body": "Încearcă un alt termen de căutare sau șterge filtrele.",
   "search_location": "Caută locația",
-  "no_servers_match_query": "Niciun server nu corespunde pentru „{query}”",
-  "@no_servers_match_query": {
-    "placeholders": {
-      "query": {
-        "type": "String",
-        "description": "The search query the user entered, echoed back when no server instances match"
-      }
-    }
-  },
-  "use_custom_url_instead": "Folosește un URL personalizat",
-  "select_instance": "Selectează instanța",
-  "enter_server_url_hint": "Introdu URL-ul serverului (ex. maps.skillfy.ro)",
-  "last_used": "Ultima utilizare",
-  "community_instances": "Instanțe ale comunității",
   "search_library": "Caută în bibliotecă…",
   "language_and_units": "{language} și {units}",
   "@language_and_units": {
@@ -624,11 +587,9 @@
   "bullet_list": "Listă cu marcatori",
   "ordered_list": "Listă numerotată",
   "blockquote": "Citat",
-  "library": "Bibliotecă",
-  "settings_offline_regions_title": "Hărți / Regiuni offline",
+  "library": "Salvate",
+  "settings_offline_regions_title": "Hărți fără net",
   "regions_search_hint": "Caută regiuni",
-  "regions_dem_toggle_label": "Descarcă date de altitudine (DEM)",
-  "regions_dem_toggle_caption": "Adaugă umbrire a reliefului; mărește dimensiunea descărcării",
   "regions_update_available": "Actualizare disponibilă",
   "regions_update_action": "Actualizează",
   "regions_retry": "Reîncearcă",
@@ -658,7 +619,7 @@
   "regions_empty_search_title": "Nicio regiune potrivită",
   "regions_empty_search_body": "Încearcă un alt termen de căutare.",
   "regions_empty_catalog_title": "Nicio regiune offline disponibilă",
-  "regions_empty_catalog_body": "Solicită administratorului instanței Wanderer să configureze regiuni descărcabile.",
+  "regions_empty_catalog_body": "Solicită administratorului instanței hiiko să configureze regiuni descărcabile.",
   "regions_vector_tile_title": "Vector",
   "regions_dem_tile_title": "Date de altitudine",
   "regions_download_failed": "Descărcare eșuată",
@@ -745,26 +706,3192 @@
   "nav_remaining": "Rămas",
   "nav_arrival": "Sosire",
   "nav_climb_left": "Urcare rămasă",
-  "nav_off_trail_title": "În afara traseului",
-  "nav_rejoin_in": "Revenire în {distance}",
-  "@nav_rejoin_in": {
+  "group_tab_plan": "Programează o tură",
+  "group_code_share": "Codul grupului: {code}",
+  "@group_code_share": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "trail_source_group_title": "Mergi cu prietenii",
+  "report_take_photo": "Fă o poză",
+  "nav_battery_saver": "Economisire baterie",
+  "nav_group_short": "Grup",
+  "trail_weather_title": "Vremea pe traseu",
+  "trail_access_title": "Cum ajungi la start",
+  "salvamont_more_numbers": "Alte numere Salvamont ({count})",
+  "@salvamont_more_numbers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nav_exit_title": "Ai terminat tura?",
+  "nav_exit_discard": "Ieși fără să salvezi",
+  "nav_exit_leave": "Ieși din navigare",
+  "nav_exit_continue": "Continuă tura",
+  "off_trail_title": "Ai ieșit de pe traseu",
+  "off_trail_body": "Traseul e la {meters} m de tine",
+  "@off_trail_body": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "off_trail_back": "Ești din nou pe traseu",
+  "off_trail_snooze": "Știu, merg pe aici",
+  "nav_map_layers": "Straturi hartă",
+  "nav_peak_finder": "Ce vârf e acela?",
+  "sos_locating": "Se caută locația…",
+  "sos_location_approximate": "Ultima locație cunoscută (aproximativ)",
+  "welcome_continue_guest": "Continuă fără cont",
+  "welcome_sign_in": "Intră în cont",
+  "welcome_create_account": "Creează cont",
+  "welcome_tagline": "Trasee, navigare și SOS pentru munții din România",
+  "account_needed_title": "Ai nevoie de un cont",
+  "account_needed_publish": "Creează un cont ca să-ți publici tura.",
+  "account_needed_like": "Creează un cont ca să-ți păstrezi favoritele peste tot.",
+  "account_needed_follow": "Creează un cont ca să urmărești alți drumeți.",
+  "account_needed_group": "Creează un cont ca să pornești un grup.",
+  "account_needed_profile": "Creează un cont ca să-ți vezi turele și statisticile.",
+  "account_not_now": "Nu acum",
+  "register_title": "Creează cont",
+  "register_display_name": "Nume",
+  "register_email": "Email",
+  "register_password": "Parolă",
+  "register_password_hint": "Minimum 8 caractere",
+  "register_accept_terms": "Sunt de acord cu Termenii",
+  "register_accept_privacy": "Am citit Politica de confidențialitate",
+  "register_submit": "Creează cont",
+  "register_check_email": "Verifică emailul ca să confirmi contul.",
+  "consent_updated_title": "Politicile noastre s-au schimbat",
+  "consent_accept": "Sunt de acord",
+  "legal_privacy": "Politica de confidențialitate",
+  "legal_terms": "Termeni",
+  "legal_draft_notice": "Textul politicii este în lucru.",
+  "profile_title": "Profilul tău",
+  "profile_phone": "Telefon",
+  "profile_city": "Oraș",
+  "profile_language": "Limbă",
+  "profile_experience": "Experiență pe munte",
+  "experience_beginner": "Începător",
+  "experience_intermediate": "Mediu",
+  "experience_advanced": "Avansat",
+  "emergency_title": "Contact de urgență",
+  "emergency_name": "Numele persoanei",
+  "emergency_phone": "Telefonul persoanei",
+  "emergency_relation": "Relație",
+  "emergency_medical": "Informații medicale (opțional)",
+  "emergency_medical_consent": "Sunt de acord ca aceste informații să fie păstrate — le vezi tu și le poți arăta salvatorilor.",
+  "account_export": "Descarcă datele mele",
+  "account_delete": "Șterge contul",
+  "guest_upload_title": "Salvezi turele în cont?",
+  "guest_upload_body": "{count, plural, =1 {Ai înregistrat o tură fără cont.} few {Ai înregistrat {count} ture fără cont.} other {Ai înregistrat {count} de ture fără cont.}}",
+  "@guest_upload_body": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "guest_upload_yes": "Salvează-le",
+  "guest_upload_later": "Mai târziu",
+  "guest_trails_section_title": "Ture fără cont",
+  "session_expired_message": "Sesiunea a expirat, intră din nou în cont.",
+  "delete_account_reauth": "Pentru siguranță, intră din nou în cont și apoi șterge contul.",
+  "nav_sunset_safe": "apus {time} · ai timp",
+  "@nav_sunset_safe": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_sunset_hurry": "apus {time} · grăbește-te",
+  "@nav_sunset_hurry": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "active_hikers_none": "Nimeni acum",
+  "active_hikers_count": "{count, plural, =1{1 drumeț pe traseu acum} few{{count} drumeți pe traseu acum} other{{count} de drumeți pe traseu acum}}",
+  "@active_hikers_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trail_conditions_today": "Starea traseului azi",
+  "sos_sending": "Se trimite SOS…",
+  "sos_expired_title": "SOS expirat pe server",
+  "sos_resend": "Retrimite SOS",
+  "sos_resend_pending": "Se retrimite SOS... se așteaptă conexiunea",
+  "sos_last_seen_minutes": "Ultimul semn acum {n} min",
+  "sos_no_sign_hours": "Fără semn de {n} h",
+  "sos_send_failed_title": "SOS nu a plecat",
+  "sos_send_failed_body": "Nu am putut trimite alerta. Sună direct:",
+  "sos_call_112": "Sună 112",
+  "sos_alert_nearby": "Anunță pe cei din apropiere",
+  "sos_details_hint": "Detalii scurte (opțional)...",
+  "offline_edit_saved": "Salvat pe telefon. Se trimite când ai semnal.",
+  "offline_edit_needs_network": "Punctele și traseul se pot modifica doar cu internet. Restul modificărilor le poți salva acum.",
+  "edit_conflict_title": "Traseul s-a schimbat pe server",
+  "edit_conflict_body": "A fost modificat de pe alt dispozitiv cât timp erai fără semnal.",
+  "edit_conflict_body_online": "A fost modificat între timp, de pe alt dispozitiv.",
+  "edit_conflict_keep_mine": "Păstrează varianta mea",
+  "edit_conflict_take_server": "Ia varianta de pe server",
+  "live_report_queued": "Raport salvat. Se trimite când ai semnal.",
+  "connected_devices_title": "Dispozitive conectate",
+  "connected_devices_this": "Acest dispozitiv",
+  "connected_devices_last_used": "Folosit ultima dată {when}",
+  "@connected_devices_last_used": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "connected_devices_revoke": "Deconectează",
+  "connected_devices_revoke_others": "Deconectează celelalte dispozitive",
+  "connected_devices_revoke_others_confirm": "Deconectezi contul de pe toate celelalte dispozitive?",
+  "connected_devices_empty": "Niciun dispozitiv conectat.",
+  "session_revoked_message": "Ai fost deconectat de pe acest dispozitiv.",
+  "update_required_title": "Actualizează aplicația",
+  "update_required_body": "Există o versiune nouă. Unele funcții merg doar după actualizare.",
+  "update_required_action": "Actualizează",
+  "update_required_later": "Mai târziu",
+  "tab_community": "Comunitate",
+  "tab_saved": "Salvate",
+  "tab_me": "Eu",
+  "plus_open_a11y": "Adaugă: înregistrează, desenează sau importă o tură",
+  "plus_title": "Ce vrei să faci?",
+  "plus_record_title": "Înregistrează o tură",
+  "plus_record_body": "Pornește acum, fără traseu ales",
+  "plus_draw_title": "Desenează un traseu",
+  "plus_draw_body": "Alegi punctele pe hartă",
+  "plus_group_body": "Creezi un grup sau intri cu un cod",
+  "plus_import_title": "Adaugă un fișier",
+  "plus_import_body": "GPX, KML sau FIT de pe telefon",
+  "explore_search_hint": "Unde mergi azi?",
+  "explore_search_a11y": "Caută trasee sau locuri",
+  "explore_filters_a11y": "Filtre",
+  "map_layers_a11y": "Straturi hartă",
+  "map_3d_a11y": "Mod 3D",
+  "map_3d": "3D",
+  "my_location_a11y": "Locația mea",
+  "map_3d_hint": "Două degete în sus înclină harta.",
+  "explore_sheet_title": "Trasee în jur",
+  "explore_count_nearest": "{count} · cele mai apropiate",
+  "explore_count": "{count, plural, =1{1 traseu} few{{count} trasee} other{{count} de trasee}}",
+  "chip_near_me": "Lângă mine",
+  "chip_by_train": "Cu trenul",
+  "chip_under_4h": "Sub 4 ore",
+  "trail_where_from_you": "{place} · {distance} de tine",
+  "group_active_pill": "Grupul tău · {code}",
+  "save_a11y": "Salvează",
+  "train_chip": "Cu trenul · {distance}",
+  "train_sheet_title": "Cu trenul până la start",
+  "train_sheet_body": "Gara {station} · {distance} pe jos · linia albastră",
+  "train_go_station": "Du-mă la gară",
+  "train_see_trains": "Vezi trenurile",
+  "rail_station_label": "Gara {name}",
+  "saved_downloaded": "Descărcate",
+  "saved_favorites": "Favorite",
+  "saved_collections": "Colecții",
+  "saved_mine": "Ale mele",
+  "saved_empty_downloaded": "Traseele descărcate apar aici și merg fără semnal.",
+  "saved_empty_favorites": "Apasă inima de pe un traseu ca să-l păstrezi aici.",
+  "saved_empty_collections": "Grupează trasee, de exemplu „Weekend în Bucegi”.",
+  "saved_empty_mine": "Turele înregistrate, desenate sau importate apar aici.",
+  "collection_new": "Colecție nouă",
+  "collection_name_hint": "Nume",
+  "collection_rename": "Redenumește",
+  "collection_delete": "Șterge colecția",
+  "collection_delete_confirm": "Ștergi „{name}”? Traseele rămân.",
+  "collection_public": "Oricine o poate vedea",
+  "collection_remove_trail": "Scoate din colecție",
+  "save_sheet_title": "Salvează în…",
+  "save_sheet_download": "Descarcă pentru offline",
+  "account_needed_collections": "Intră în cont ca să-ți păstrezi favoritele și colecțiile pe orice telefon.",
+  "auto_trail_name_route": "{from} → {to}",
+  "auto_trail_name_date": "Tura din {date}",
+  "duration_explainer": "Timp de mers, fără pauze",
+  "salvamont_dispatch_label": "Salvamont 0725 826 668",
+  "sos_tooltip": "SOS",
+  "layers_title": "Straturi",
+  "layers_base_vector": "Hartă",
+  "layers_base_satellite": "Satelit",
+  "layers_base_sentinel": "Satelit fără nori",
+  "layers_base_topo": "Topografică",
+  "layers_section_safety": "Siguranță",
+  "layers_salvamont": "Baze Salvamont",
+  "layers_slope": "Pante peste 30°",
+  "layers_sun_shadow": "Soare și umbră",
+  "layers_section_live": "Din satelit",
+  "layers_snow": "Zăpadă",
+  "layers_daily_sat": "Poză din satelit",
+  "layers_sat_date": "Ieri",
+  "layers_sat_date_label": "Data pasajului satelitar",
+  "layers_radar": "Radar ploaie",
+  "layers_forest_loss": "Tăieri recente de pădure",
+  "layers_waymarks": "Marcaje turistice",
+  "slope_legend_title": "Pante peste 30°",
+  "slope_legend_note": "DEM ~30 m (Mapterhorn/Copernicus). Micro-relieful abrupt (<30 m) poate fi mai înclinat în teren.",
+  "solar_shadows_time": "Umbre solare · {time}",
+  "solar_alt_az": "Alt {alt}° · Az {az}°",
+  "trail_photos_count": "{n, plural, =1{1 poză de la drumeți} few{{n} poze de la drumeți} other{{n} de poze de la drumeți}}",
+  "trail_train_chip": "Cu trenul",
+  "trail_reviews_count": "{n, plural, =1{1 recenzie} few{{n} recenzii} other{{n} de recenzii}}",
+  "trail_stat_length": "lungime",
+  "trail_stat_climb": "urcare",
+  "trail_stat_estimated": "estimat",
+  "trail_stat_type": "tip",
+  "trail_type_linear": "Liniar",
+  "trail_type_loop": "Circuit",
+  "trail_read_more": "Mai mult",
+  "trail_time_title": "Mai am timp?",
+  "trail_time_arrive_top": "Dacă pleci acum, ajungi sus la {time}.",
+  "trail_time_late": "Nu ajungi înapoi pe lumină. Pleacă până la {time}.",
+  "trail_train_row": "Gara {name} · {distance} pe jos",
+  "trail_train_timetable": "Vezi mersul trenurilor",
+  "trail_parking_title": "Parcare la start",
+  "trail_parking_free": "Gratuită",
+  "trail_parking_paid": "Cu plată",
+  "trail_parking_spaces": "{n} locuri",
+  "trail_parking_distance": "la {distance} de start",
+  "trail_cabins_title": "Cabane pe drum",
+  "trail_cabin_eta": "la {duration} de la start",
+  "trail_cabin_open": "Deschisă",
+  "trail_cabin_closed": "Închisă",
+  "trail_cabin_call": "Sună cabana",
+  "trail_weather_at_top": "Sus la {time}: {temp}° · ploaie {rain}%",
+  "trail_weather_ridge_wind": "Vânt pe creastă {n} km/h",
+  "trail_weather_sunset": "Apus {time}",
+  "trail_weather_mud": "Noroi probabil: {mm} mm ploaie în 3 zile",
+  "trail_weather_snow_3d": "Zăpadă recentă: {mm} mm precipitații în 3 zile",
+  "trail_weather_feels_like": "Se simte ca {t}°",
+  "trail_weather_storm": "Risc de furtună",
+  "trail_weather_gorge": "Apă mare în chei ({ratio}×)",
+  "trail_conditions_from": "de la {n} drumeți",
+  "trail_condition_marcaj_bun": "Marcaj bun",
+  "trail_condition_marcaj_sters": "Marcaj șters",
+  "trail_condition_noroi": "Noroi",
+  "trail_condition_gheata": "Gheață",
+  "trail_condition_zapada": "Zăpadă",
+  "trail_condition_copac_cazut": "Copac căzut",
+  "trail_condition_izvorul_curge": "Izvorul curge",
+  "trail_condition_aglomerat": "Aglomerat",
+  "trail_condition_liniste": "Liniște",
+  "trail_condition_at_km": "{label} la km {km}",
+  "ascents_title": "Jurnalul urcărilor",
+  "ascents_count": "{n, plural, =1{1 urcare} few{{n} urcări} other{{n} de urcări}}",
+  "ascents_my_best": "Cel mai bun timp al tău până la {peak}",
+  "ascents_faster": "cu {min} min mai repede decât data trecută",
+  "ascents_rank": "#{rank} din {total}",
+  "ascents_month": "Luna asta",
+  "ascents_all": "Tot timpul",
+  "ascents_friends": "Prieteni",
+  "ascents_you": "Tu",
+  "ascents_rules": "Contează doar turele înregistrate cu GPS, de la start până pe {peak}. Pauzele nu se scad.",
+  "ascents_see_all": "Vezi tot jurnalul",
+  "ascents_peak_fallback": "vârf",
+  "salvamont_base_title": "Salvamont {name}",
+  "salvamont_distance_only": "la {distance} de traseu",
+  "salvamont_signal_good": "semnal bun pe tot traseul",
+  "salvamont_signal_unknown": "Semnal: nu știm (lipsesc datele de teren)",
+  "salvamont_call_short": "Sună · 0725 826 668",
+  "trail_photos_title": "Poze de pe traseu",
+  "trail_photos_all": "Toate {n}",
+  "reviews_title": "Recenzii",
+  "reviews_summary": "{reviews} · {tours, plural, =1{1 tură făcută} few{{tours} ture făcute} other{{tours} de ture făcute}}",
+  "reviews_stars_semantics": "{x} din 5 stele",
+  "reviews_write": "Scrie o recenzie",
+  "reviews_see_all": "Vezi toate",
+  "review_thanks": "Mulțumim!",
+  "review_queued": "Recenzie salvată. Se trimite când ai semnal.",
+  "review_rating_q": "Ce notă îi dai traseului?",
+  "review_today_q": "Cum a fost azi?",
+  "review_tip_hint": "Un sfat pentru cei care vin după tine",
+  "trail_action_offline": "Descarcă pentru offline",
+  "trail_action_start": "Pornește",
+  "trail_action_group": "Mergi cu prietenii",
+  "trail_action_share": "Trimite",
+  "trail_action_save": "Salvează",
+  "trail_action_back": "Înapoi",
+  "share_private_confirm": "Oricine are linkul poate vedea traseul.",
+  "offline_map_missing": "Harta din jur nu e pe telefon. Descarc-o din Salvate.",
+  "nav_exit_so_far": "Până acum ai mers {distance} în {time} și ai urcat {gain}.",
+  "stat_distance": "distanță",
+  "stat_time": "timp",
+  "stat_climb": "urcare",
+  "stat_meters_climbed": "metri urcați",
+  "tour_done_congrats": "Felicitări!",
+  "tour_done_finished": "Ai terminat tura",
+  "tour_done_peak": "Ai urcat pe {peak} · {ele} m",
+  "tour_done_photos_title": "Pozele tale de pe traseu",
+  "tour_done_photos_found": "am găsit {n}",
+  "tour_done_add_photos": "Adaugă poze",
+  "tour_done_photos_note": "Le alegem după ora și locul turei. Locația exactă din poze nu se publică.",
+  "tour_done_publish": "Publică în comunitate",
+  "tour_done_keep_private": "Doar salvează pentru mine",
+  "tour_done_queued": "Salvat. Se trimite când ai semnal.",
+  "marking_label": "{shape, select, band{{color, select, red{Bandă roșie} yellow{Bandă galbenă} blue{Bandă albastră} green{Bandă verde} black{Bandă neagră} orange{Bandă portocalie} white{Bandă albă} other{Bandă}}}cross{{color, select, red{Cruce roșie} yellow{Cruce galbenă} blue{Cruce albastră} green{Cruce verde} black{Cruce neagră} orange{Cruce portocalie} white{Cruce albă} other{Cruce}}}triangle{{color, select, red{Triunghi roșu} yellow{Triunghi galben} blue{Triunghi albastru} green{Triunghi verde} black{Triunghi negru} orange{Triunghi portocaliu} white{Triunghi alb} other{Triunghi}}}dot{{color, select, red{Punct roșu} yellow{Punct galben} blue{Punct albastru} green{Punct verde} black{Punct negru} orange{Punct portocaliu} white{Punct alb} other{Punct}}}other{Marcaj}}",
+  "marking_follow": "{shape, select, band{{color, select, red{Ține banda roșie} yellow{Ține banda galbenă} blue{Ține banda albastră} green{Ține banda verde} black{Ține banda neagră} orange{Ține banda portocalie} white{Ține banda albă} other{Ține banda}}}cross{{color, select, red{Ține crucea roșie} yellow{Ține crucea galbenă} blue{Ține crucea albastră} green{Ține crucea verde} black{Ține crucea neagră} orange{Ține crucea portocalie} white{Ține crucea albă} other{Ține crucea}}}triangle{{color, select, red{Ține triunghiul roșu} yellow{Ține triunghiul galben} blue{Ține triunghiul albastru} green{Ține triunghiul verde} black{Ține triunghiul negru} orange{Ține triunghiul portocaliu} white{Ține triunghiul alb} other{Ține triunghiul}}}dot{{color, select, red{Ține punctul roșu} yellow{Ține punctul galben} blue{Ține punctul albastru} green{Ține punctul verde} black{Ține punctul negru} orange{Ține punctul portocaliu} white{Ține punctul alb} other{Ține punctul}}}other{Ține marcajul}}",
+  "sos_screen_title": "Ai nevoie de ajutor?",
+  "sos_no_signal": "Fără semnal",
+  "sos_no_signal_for": "Fără semnal de {minutes} min",
+  "sos_you_are_here": "Ești aici",
+  "sos_near_place_alt": "lângă {place} · {ele} m altitudine",
+  "sos_copy_coords": "Copiază coordonatele",
+  "sos_copied": "Copiat",
+  "sos_more_formats": "Alte formate",
+  "sos_reason_title": "Ce s-a întâmplat?",
+  "sos_reason_lost": "M-am rătăcit",
+  "sos_reason_injury": "M-am accidentat",
+  "sos_reason_exhaustion": "Nu mai pot sau n-am apă",
+  "sos_reason_other": "Altceva",
+  "sos_add_details": "Adaugă câteva cuvinte",
+  "sos_alert_nearby_body": "Mesajul sare din telefon în telefon prin Bluetooth, până ajunge la cineva cu semnal.",
+  "sos_nearby_phones": "{count, plural, =1{Un telefon cu aplicația în apropiere.} few{{count} telefoane cu aplicația în apropiere.} other{{count} de telefoane cu aplicația în apropiere.}}",
+  "sos_signal_title": "Unde prinzi semnal",
+  "sos_signal_climb": "Urcă {meters} m spre {direction}",
+  "sos_signal_walk": "Mergi {meters} m spre {direction}",
+  "sos_signal_detail": "{distance} · cam {minutes} min",
+  "sos_signal_on_trail": "pe traseu",
+  "sos_signal_towers": "{count, plural, =1{1 releu GSM vizibil de acolo} few{{count} relee GSM vizibile de acolo} other{{count} de relee GSM vizibile de acolo}}",
+  "sos_signal_here": "Aici ar trebui să ai semnal pentru 112.",
+  "sos_signal_go": "Du-mă acolo",
+  "compass_n": "nord",
+  "compass_ne": "nord-est",
+  "compass_e": "est",
+  "compass_se": "sud-est",
+  "compass_s": "sud",
+  "compass_sw": "sud-vest",
+  "compass_w": "vest",
+  "compass_nw": "nord-vest",
+  "sos_footer": "112 funcționează și prin rețeaua altui operator. Dacă nu poți vorbi: SMS la 113 (numai dacă numărul tău e înregistrat la 113).",
+  "sos_responder_coming": "Vin să ajut",
+  "sos_responder_cancel": "Anulează",
+  "sos_sms_coords_btn": "SMS Coordonate",
+  "sos_sms_113_btn": "SMS 113",
+  "sos_salvamont_label": "Salvamont",
+  "nav_hikers_on_trail": "{count, plural, =1{Încă un drumeț pe traseu acum} few{Încă {count} drumeți pe traseu acum} other{Încă {count} de drumeți pe traseu acum}}",
+  "nav_report_semantics": "Raportează ceva pe traseu",
+  "nav_group_semantics": "Grupul tău, {count} persoane",
+  "off_trail_body_side": "Traseul e la {meters} m, în {side, select, left{stânga ta} right{dreapta ta} other{apropierea ta}}",
+  "off_trail_how_back": "Cum te întorci?",
+  "off_trail_opt_back": "Pe unde ai venit",
+  "off_trail_opt_short": "Cel mai scurt",
+  "off_trail_opt_flat": "Fără urcare",
+  "off_trail_safest": "cel mai sigur",
+  "off_trail_back_desc": "{distance} · {minutes} min · pe urma ta, teren deja călcat",
+  "off_trail_terrain_desc": "{distance} · {minutes} min · +{ascent} m · pantă până la {slope}°",
+  "off_trail_show_route": "Arată-mi drumul",
+  "off_trail_snooze_sub": "fără alerte 15 min",
+  "off_trail_snooze_cta": "Știu, merg pe aici",
+  "off_trail_checkin_title": "E totul bine?",
+  "off_trail_checkin_ok": "Da, sunt bine",
+  "off_trail_checkin_help": "Am nevoie de ajutor",
+  "group_intro": "Vă vedeți unii pe alții pe hartă și primiți alertă dacă cineva rămâne în urmă.",
+  "group_your_code": "Codul grupului tău",
+  "group_send_code": "Trimite codul",
+  "group_show_qr": "Arată cod QR",
+  "group_members_title": "În grup ({count})",
+  "group_member_with_you": "cu tine · {distance}",
+  "group_member_ahead": "în față · {distance}",
+  "group_member_behind": "rămas în urmă · {distance}",
+  "group_member_off_trail": "a ieșit de pe traseu",
+  "group_join_label": "Ai primit un cod?",
+  "group_join_hint": "ex. K7P4 2X9M",
+  "group_join": "Intră",
+  "group_ble_note": "Funcționează și fără semnal, prin Bluetooth, cât timp sunteți la câteva sute de metri unii de alții.",
+  "group_create": "Creează grup",
+  "group_leave": "Ieși din grup",
+  "group_display_name": "Numele tău în grup",
+  "group_family_link": "Link pentru familie",
+  "group_family_link_body": "Cei de acasă văd unde ești, fără cont și fără aplicație.",
+  "group_family_link_active": "Linkul e activ",
+  "group_family_link_stop": "Oprește linkul",
+  "group_family_link_share": "Vezi unde sunt pe munte: {url}",
+  "group_family_link_offline": "Linkul pentru familie merge doar cu semnal.",
+  "group_family_watching": "Familia vede grupul",
+  "group_alert_behind": "{name} a rămas în urmă · {distance}",
+  "group_alert_off_trail": "{name} a ieșit de pe traseu",
+  "group_plan_trail_label": "Traseu / destinație",
+  "group_plan_trail_hint": "ex. Masivul Piatra Mare",
+  "group_plan_tomorrow": "Mâine 08:30",
+  "group_plan_saturday": "Sâmbătă 08:00",
+  "group_plan_sunday": "Duminică 08:30",
+  "group_plan_meeting_label": "Loc de întâlnire",
+  "group_plan_meeting_hint": "ex. Gara Predeal · intrare traseu",
+  "group_plan_attached_code": "Cod grup atașat:",
+  "group_plan_copy": "Copiază",
+  "group_plan_copied": "Copiat",
+  "group_plan_send_invite": "Trimite invitația",
+  "group_plan_invite_title": "Invitație drumeție",
+  "group_plan_when": "Când: {when}",
+  "group_plan_meeting_prefix": "Întâlnire: {place}",
+  "group_code_invalid": "Introdu un cod valid de 6 sau 8 caractere.",
+  "group_copy_code_tooltip": "Copiază codul",
+  "group_share_code_tooltip": "Trimite colegilor",
+  "group_qr_hint": "Scanează codul QR de pe telefonul colegilor pentru intrare instant în grup (funcționează și offline prin Bluetooth).",
+  "group_you_label": "Tu",
+  "group_hiker_default": "Drumeț",
+  "approx_location_title": "Locație aproximativă",
+  "approx_location_body": "Locația e aproximativă. Pentru navigare ai nevoie de locația exactă.",
+  "approx_location_enable": "Pornește locația exactă",
+  "approx_location_continue": "Continuă oricum",
+  "group_away": "la {distance}",
+  "group_mode_ble": "Grup prin Bluetooth · fără semnal",
+  "group_mode_online": "Grup activ · Server + Bluetooth",
+  "report_title": "Ce ai observat?",
+  "report_subtitle": "Ceilalți îl văd pe hartă și primesc o alertă când se apropie.",
+  "report_kind_bear": "Urs",
+  "report_kind_deer": "Animale",
+  "report_kind_dogs": "Câini de stână",
+  "report_kind_ice_mud": "Gheață / noroi",
+  "report_kind_fallen_tree": "Copac căzut",
+  "report_kind_snow": "Zăpadă",
+  "report_kind_spring": "Izvor",
+  "report_kind_viewpoint": "Priveliște",
+  "report_kind_shelter": "Adăpost",
+  "report_note_label": "Câteva cuvinte (opțional)",
+  "report_note_hint": "ex. urma proaspătă lângă izvor",
+  "report_pick_first": "Alege ce ai văzut",
+  "report_send": "Trimite: {kind}",
+  "report_gallery": "Alege din galerie",
+  "report_hold_hint": "Locația din poze se șterge automat. Ține apăsat o iconiță ca să trimiți imediat.",
+  "report_ahead_title": "{kind} în față",
+  "report_ahead_meta": "la {distance} · {ago} · {count, plural, =1{confirmat de 1 drumeț} few{confirmat de {count} drumeți} other{confirmat de {count} de drumeți}}",
+  "report_still_there": "Încă e acolo",
+  "report_gone": "Nu mai e",
+  "report_spring_flowing": "Curge apă",
+  "report_spring_dry": "Secat",
+  "conditions_title": "Starea traseului azi",
+  "conditions_from": "de la {count} drumeți",
+  "conditions_mud": "Noroi",
+  "conditions_tree": "Copac căzut",
+  "conditions_snow": "Zăpadă",
+  "conditions_water": "Apă",
+  "lock_nav_title": "{instruction} · {distance}",
+  "lock_nav_text": "{remaining} rămași · ajungi {eta} · apus {sunset}",
+  "lock_hazard_title": "{kind} la {distance} în față",
+  "lock_finished_title": "Felicitări, ai terminat tura!",
+  "lock_finished_body": "{distance} · {duration} · atinge ca să adaugi poze și o notă.",
+  "sos_banner_resolve": "Am rezolvat / Anulează SOS",
+  "sos_banner_pending_retry": "SOS în așteptare · se reîncearcă automat",
+  "sos_banner_offline_ble": "📡 SOS fără semnal · trimis prin Bluetooth",
+  "sos_banner_active_zero": "SOS Activ · Alertă trimisă drumeților pe 5 km (0 persoane confirmate încă)",
+  "sos_banner_active_responders": "SOS Activ · {count, plural, =1{1 persoană vine spre tine} few{{count} persoane vin spre tine} other{{count} persoane vin spre tine}}",
+  "sos_banner_nearest_suffix": "{base} · cel mai aproape la {dist} (~{min} min)",
+  "sos_banner_ble_acks": "✓ Preluat prin Bluetooth de {count, plural, =1{1 drumeț} few{{count} drumeți} other{{count} de drumeți}}{etaSuffix}",
+  "sos_banner_relayed_online": "✓ Alertă ajunsă la server prin drumeț din apropiere",
+  "sos_banner_offline_info": "Alerta se transmite automat către drumeții din apropiere și va fi trimisă online imediat ce apare semnal.",
+  "sos_banner_battery_tip": "🔋 Economisire baterie fără semnal: pornește Modul Avion, păstrează Bluetooth și GPS active și blochează ecranul.",
+  "sos_responder_ble_header": "🆘 Alertă SOS în apropiere · prin Bluetooth",
+  "sos_responder_online_header": "🆘 Ajutor solicitat în apropiere!",
+  "sos_responder_hops": "{hops, plural, =1{releu 1 salt} few{releu {hops} salturi} other{releu {hops} de salturi}}",
+  "sos_responder_ble_ack_sent": "Rută de salvare offline activă pe hartă · confirmare trimisă prin Bluetooth",
+  "sos_responder_dem_route": "Rută DEM A* activă pe hartă ({count} salvatori)",
+  "sos_salvamont_ridge": "Creastă {counties}",
+  "sos_terrain_route_to": "Rută pe teren spre {name}",
+  "community_title": "Comunitate",
+  "community_tab_friends": "Prieteni",
+  "community_tab_nearby": "Lângă mine",
+  "community_tab_country": "Recente",
+  "community_post_summit": "{name} a urcat pe {peak}",
+  "community_post_hiked": "{name} a făcut tura {trail}",
+  "community_post_added": "{name} a adăugat traseul {trail}",
+  "community_post_list": "{name} a făcut lista {list}",
+  "community_bravo": "Bravo! · {count}",
+  "community_comments": "Comentarii · {count}",
+  "community_want_too": "Vreau și eu",
+  "community_saved_toast": "Salvat. Îl găsești în Salvate.",
+  "community_friends_guest": "Intră în cont ca să vezi turele prietenilor.",
+  "community_friends_empty": "Încă nu urmărești pe nimeni.",
+  "community_friends_empty_action": "Vezi turele de lângă tine",
+  "community_nearby_map_fallback": "Arătăm ce e în jurul hărții.",
+  "community_empty": "Nimic aici deocamdată.",
+  "community_stat_distance": "Distanță",
+  "community_stat_ascent": "Urcare",
+  "community_stat_time": "Timp",
+  "account_needed_community": "Creează un cont ca să vezi ce fac prietenii tăi și cine ți-a dat Bravo.",
+  "notifications_title": "Notificări",
+  "notifications_empty": "Nimic nou deocamdată.",
+  "notif_trail_like": "{user} ți-a dat Bravo la {trail}",
+  "notif_trail_comment": "{user} a scris la {trail}",
+  "notif_new_follower": "{user} te urmărește acum",
+  "notif_trail_share": "{user} ți-a trimis un traseu",
+  "notif_list_share": "{user} ți-a trimis o listă",
+  "notif_summit_log_create": "{user} a făcut tura {trail}",
+  "notif_mention": "{user} te-a pomenit la {trail}",
+  "me_guest_name": "Fără cont",
+  "me_friends": "{count, plural, one{1 prieten} few{{count} prieteni} other{{count} de prieteni}}",
+  "me_public_hikes": "{count, plural, one{1 tură publică} few{{count} ture publice} other{{count} de ture publice}}",
+  "me_year_title": "{year} pe munte",
+  "me_year_hikes": "ture",
+  "me_year_walked": "pe jos",
+  "me_year_climbed": "urcați",
+  "me_year_none": "Încă nicio tură anul ăsta.",
+  "me_everest_pct": "Ai urcat {pct}% dintr-un Everest.",
+  "me_everest": "Ai urcat cât {whole, plural, one{un Everest} few{{whole} Everesturi} other{{whole} de Everesturi}}{frac, select, none{} third{ și o treime} half{ și jumătate} twothirds{ și două treimi} other{}}.",
+  "me_massifs_title": "Masivele mele",
+  "me_massifs_count": "{done} din {total}",
+  "me_month_title": "O tură pe lună",
+  "me_month_streak": "{count, plural, =0{Începe luna asta} one{O lună la rând} few{{count} luni la rând} other{{count} de luni la rând}}",
+  "me_journal_row": "Jurnalul meu",
+  "me_journal_sub": "Vârfuri, kilometri, harta turelor",
+  "me_packing_row": "Ce iau cu mine",
+  "me_packing_sub": "Listă scurtă după anotimp și durată",
+  "me_emergency_row": "Contact de urgență",
+  "me_emergency_none": "Nesetat",
+  "journal_map": "Harta turelor mele",
+  "journal_km_year": "Kilometri pe an",
+  "journal_peaks": "Vârfuri urcate",
+  "journal_massifs": "Masive",
+  "journal_empty": "Încă n-ai nicio tură. Pornește una din Explorează.",
+  "journal_partial": "Arătăm doar turele de pe telefon.",
+  "packing_title": "Ce iau cu mine",
+  "packing_season": "Anotimp",
+  "packing_summer": "Vară",
+  "packing_shoulder": "Primăvară sau toamnă",
+  "packing_winter": "Iarnă",
+  "packing_duration": "Cât stai",
+  "packing_hours": "Câteva ore",
+  "packing_day": "O zi întreagă",
+  "packing_days": "Mai multe zile",
+  "packing_altitude": "Cât de sus",
+  "packing_low": "Sub 1 500 m",
+  "packing_mid": "1 500 – 2 000 m",
+  "packing_high": "Peste 2 000 m",
+  "pack_water": "Apă (cel puțin 1,5 l)",
+  "pack_food": "Mâncare și ceva dulce",
+  "pack_phone": "Telefon încărcat + baterie externă",
+  "pack_map": "Harta descărcată offline",
+  "pack_firstaid": "Trusă de prim ajutor",
+  "pack_whistle": "Fluier",
+  "pack_headlamp": "Frontală",
+  "pack_rain": "Geacă de ploaie",
+  "pack_warm": "Strat cald (polar)",
+  "pack_hat_gloves": "Căciulă și mănuși",
+  "pack_sun": "Ochelari de soare și cremă",
+  "pack_boots": "Bocanci cu talpă bună",
+  "pack_poles": "Bețe de drumeție",
+  "pack_crampons": "Colțari sau grămpeți",
+  "pack_gaiters": "Parazăpezi",
+  "pack_sleeping": "Sac de dormit",
+  "pack_shelter": "Cort sau rezervare la cabană",
+  "pack_purify": "Pastile de purificat apa",
+  "pack_id_cash": "Buletin + bani cash",
+  "pack_trash": "Pungă pentru gunoi",
+  "packing_footer": "Salvamont 0725 826 668",
+  "settings_section_account": "Cont",
+  "settings_section_app": "Hartă și aplicație",
+  "settings_section_about": "Despre",
+  "salvamont_kind_refuge": "Refugiu Salvamont (fără personal)",
+  "salvamont_kind_seasonal": "Post Salvamont sezonier",
+  "salvamont_kind_base": "Bază Salvamont 24/7",
+  "salvamont_from_trail": "de traseu",
+  "salvamont_from_you": "de tine",
+  "salvamont_route_to_base": "Rută spre baza Salvamont",
+  "waze_photo_verified": "Poză verificată la fața locului",
+  "waze_photo_exif_stripped": "Poză fără locația ascunsă",
+  "waze_ago_now": "chiar acum",
+  "waze_ago_minutes": "acum {minutes} min",
+  "waze_ago_hours": "acum {hours} h",
+  "waze_ago_days": "{days, plural, =1{acum o zi} few{acum {days} zile} other{acum {days} de zile}}",
+  "filter_train_accessible": "Cu trenul (accesibil din gară)",
+  "sort_by": "Ordonează",
+  "duration_hours_minutes": "{hours} h {minutes} min",
+  "duration_hours_only": "{hours} h",
+  "duration_minutes_only": "{minutes} min",
+  "map_zoom_in_a11y": "Mărește harta",
+  "map_zoom_out_a11y": "Micșorează harta",
+  "chip_loop": "Circuit",
+  "nav_finish_tour": "Termină tura",
+  "trail_connections_title": "Poți continua",
+  "trail_connection_plain": "Poți continua cu {name}",
+  "trail_connection_station": "Leagă-l cu {name} ca să ajungi la gara {station}",
+  "trail_connection_gap": "începe la {distance} de capăt",
+  "photo_credit": "Foto: {author} · {license}",
+  "layers_zoom_hint": "Straturile din satelit se văd bine doar de departe",
+  "layers_zoom_hint_action": "Micșorează",
+  "sos_active_here": "Ești aici",
+  "sos_active_salvamont_national": "Salvamont {phone}",
+  "sos_active_nearest_base": "Cea mai apropiată bază: {name} · {phone}",
+  "trail_weather_ridge_now": "Vânt pe creastă la {time}: {wind} km/h, rafale {gust}",
+  "trail_weather_ridge_later": "Mai tare la {time}: {wind} km/h",
+  "steps_permission_reason": "Ca să știm când stai pe loc și să nu sară poziția",
+  "steps_permission_allow": "Permite",
+  "group_rejoin_last": "Intră iar în grupul {code}",
+  "group_expired": "Grupul ăsta s-a terminat. Fă unul nou.",
+  "group_offline_fallback": "Nu e internet. Grupul merge doar prin Bluetooth, cu telefoanele aproape.",
+  "group_member_last_seen": "văzut acum {minutes} min",
+  "group_waiting_network": "Aștept semnal ca să reconectez grupul",
+  "route_switch_title": "Altă potecă spre {destination}",
+  "route_switch_body": "Cu {extraKm} km și {extraMin} min mai mult decât traseul ales",
+  "route_switch_body_shorter": "Cu {savedKm} km mai scurt decât traseul ales",
+  "route_switch_accept": "Da, schimb",
+  "route_switch_keep": "Rămân pe al meu",
+  "route_switch_offline": "Pari pe altă potecă spre {destination}. Oprim alertele?",
+  "route_switch_offline_yes": "Da",
+  "route_switch_offline_no": "Nu",
+  "route_switch_destination_fallback": "destinație",
+  "incoming_sos_title": "{name} are nevoie de ajutor",
+  "incoming_sos_someone": "Cineva",
+  "incoming_sos_distance": "La {distance} de tine",
+  "incoming_sos_navigate": "Du-mă la el",
+  "incoming_sos_coming": "Vin",
+  "incoming_sos_seen": "Am văzut",
+  "incoming_sos_resolved": "{name} nu mai are nevoie de ajutor",
+  "incoming_sos_coming_sent": "I-am spus că vii",
+  "incoming_sos_coming_failed": "Nu am putut trimite. Încearcă iar când ai semnal.",
+  "incoming_sos_channel_name": "SOS de la alți drumeți",
+  "incoming_sos_channel_description": "Sună când cineva de lângă tine cere ajutor",
+  "incoming_sos_fullscreen_reason": "Ca alertele SOS să apară peste tot ecranul, chiar și cu telefonul blocat",
+  "incoming_sos_fullscreen_allow": "Permite",
+  "crash_log_share": "Trimite jurnalul de erori",
+  "compass_calibrate_hint": "Calibrează busola: mișcă telefonul în formă de 8",
+  "nav_continue_session_title": "Continui tura?",
+  "nav_continue_session_body": "Aplicația s-a închis de două ori.",
+  "nav_continue_session_yes": "Da, continui",
+  "nav_continue_session_no": "Nu, închei tura",
+  "nav_safe_start_banner": "Aplicația s-a închis de două ori. Am pornit-o fără urmărirea hărții. Apasă săgeata ca s-o pornești.",
+  "nav_minimize_map": "Hartă",
+  "nav_mini_bar": "În tură · {trail} · {km} km",
+  "nav_mini_bar_recording": "Înregistrezi · {km} km",
+  "nav_mini_bar_return": "Înapoi la tură",
+  "trail_switch_to_this": "Schimbă pe traseul ăsta",
+  "trail_switch_confirm_title": "Schimbi traseul?",
+  "trail_switch_confirm_body": "Ce ai mers până acum rămâne salvat. Te ducem pe cel mai scurt drum până la noul traseu.",
+  "trail_switch_confirm_yes": "Schimbă",
+  "trail_switch_confirm_no": "Rămân pe al meu",
+  "trail_switch_too_far": "Traseul ăsta e la {km} km de tine. Pornește-l când ești mai aproape.",
+  "trail_switch_no_position": "Încă așteptăm poziția GPS. Încearcă din nou imediat.",
+  "trail_switch_straight_line": "N-am găsit drum: îți arătăm linia dreaptă până la traseu. Ai grijă pe unde calci.",
+  "trail_switch_failed": "N-am putut schimba traseul.",
+  "trail_switch_approach": "Mergi până la traseu",
+  "peak_finder_title": "Ce vârf văd în față?",
+  "peak_finder_on_peak": "Ești pe {name} ({ele} m)",
+  "peak_finder_show_on_map": "Pe hartă",
+  "peak_unverified": "neverificat",
+  "gpsWarmupBanner": "Calibrăm semnalul GPS ({count}/{total})…",
+  "gpsHealthBatteryWarningTitle": "Mod economisire activ — GPS poate fi întrerupt",
+  "gpsHealthBatteryWarningBody": "Exclude hiiko din optimizarea bateriei ca să nu pierzi track-ul în buzunar.",
+  "gpsHealthFixBatteryButton": "Permite rulare fără limite",
+  "gpsHealthOldLocationBanner": "Semnal GPS înghețat de {seconds}s — încercăm repornirea…",
+  "gpsHealthExcursionBanner": "Precizie GPS slabă ({accuracy} m) — ține telefonul mai sus în rucsac",
+  "gpsHealthRestartedToast": "Am repornit receptoarele GPS pentru a recupera semnalul.",
+  "gpsHealthManualRecoveryHint": "Semnalul nu răspunde automat. Verifică GPS-ul și bateria telefonului.",
+  "cropTrackTitle": "Taie capetele traseului",
+  "cropTrackVehicleBanner": "Pare că ai plecat cu mașina ultimele {minutes} min. Tăiem porțiunea?",
+  "cropTrackTrimAction": "Taie automat",
+  "cropTrackStartLabel": "Start",
+  "cropTrackEndLabel": "Final",
+  "cropTrackApplyButton": "Aplică tăierea",
+  "sunModeToggleLabel": "Mod Soare (contrast maxim)",
+  "trailStickyStartNav": "Pornește navigarea",
+  "trailStickyDownload": "Descarcă offline",
+  "trailStickyDownloaded": "Salvat offline",
+  "trailTodayConditionsTitle": "Astăzi pe traseu",
+  "trailTodayNoReports": "Nicio raportare recentă. Fii primul care anunță starea potecii.",
+  "hudHoldToFinishHint": "Ține apăsat 1.5s pentru a opri",
+  "hudHoldToFinishAccessibilityHint": "Activare confirmare clasică",
+  "gpsDiagnosticsTitle": "Stare senzor GPS & Barometru",
+  "gpsDiagnosticsAccuracy": "Acuratețe orizontală / verticală",
+  "gpsDiagnosticsBatteryOpt": "Optimizare baterie",
+  "gpsDiagnosticsRecoveryCount": "Reporniri automate",
+  "mapLayersMaxOverlaysToast": "Poți activa maxim {max} straturi suplimentare simultan.",
+  "mapLayersLegendTitle": "Legendă rapidă",
+  "surfaceBreakdownTitle": "Suprafață estimată",
+  "surfaceTrail": "Potecă",
+  "surfaceForestRoad": "Drum forestier",
+  "surfaceAsphalt": "Asfalt",
+  "surfaceRock": "Stâncă / grohotiș",
+  "exploreClearAllFilters": "Șterge filtrele",
+  "exploreShowResultsCount": "{count, plural, =1{Arată 1 traseu} few{Arată {count} trasee} other{Arată {count} de trasee}}",
+  "@exploreShowResultsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceCoachToggleLabel": "Ghidaj vocal offline",
+  "voiceCoachTestButton": "Testează vocea",
+  "voiceCoachMarkingsToggle": "Anunță marcajul turistic",
+  "verifiedCompletionBadge": "Parcurs verificat GPS",
+  "verifiedReviewBadge": "Recenzie verificată ({pct}%)",
+  "matchedTrailBanner": "Traseu potrivit automat: {trailName} ({pct}%)",
+  "airplaneTipBannerTitle": "Sfat montan: economisește 40% baterie",
+  "airplaneTipBannerBody": "Fără semnal, Modul Avion oprește căutarea inutilă de rețea. GPS-ul și harta offline merg mai departe.",
+  "liveCheckInExtend30m": "+30 min ETA",
+  "liveCheckInExtendedToast": "Am anunțat contactele că mai durează ~30 min.",
+  "massifPackDownloadButton": "Descarcă masivul ({sizeMb} MB)",
+  "massifPackReadyBadge": "Masiv complet offline",
+  "wifiAutoDownloadSavedToggle": "Descarcă automat Favorite pe Wi-Fi",
+  "peakFinderCalibrationSaved": "Calibrare busolă salvată ({deg}°)",
+  "peakFinderExportPanorama": "Salvează panoramă etichetată",
+  "tripAssistantEntryTitle": "Găsește-mi traseul",
+  "tripAssistantTitle": "Asistent de tură",
+  "tripAssistantRunButton": "Recomandă trasee",
+  "tripAssistantSafetyBadge": "Întoarcere pe lumină: {status}",
+  "routeIntelligenceGradeWarning": "Pantă medie abruptă ({pct}%) pe {segmentKm} km",
+  "routeIntelligenceExposureNote": "Expunere ridicată pe creastă fără copaci",
+  "flyoverStartButton": "Tur 3D (15s)",
+  "flyoverStopButton": "Oprește turul",
+  "activityHeatmapTitle": "Harta mea de drumeții",
+  "carpathianPassportTitle": "Pașaport Carpați ({done}/32)",
+  "hikeRecapShareButton": "Exportă card recap",
+  "caloriesEstimatedLabel": "Consum estimat",
+  "exportWatchGpxButton": "Trimite GPX pe ceas",
+  "healthSyncConnectTitle": "Health Connect / Apple Health",
+  "plannerTabAnchors": "Puncte",
+  "plannerTabElevation": "Altitudine",
+  "plannerTabSettings": "Profil și ritm",
+  "plannerFitnessLabel": "Ritmul tău",
+  "plannerFitnessRelaxed": "Relaxat",
+  "plannerFitnessSteady": "Constant",
+  "plannerFitnessModerate": "Moderat",
+  "plannerFitnessFast": "Alert",
+  "plannerFitnessVeryFast": "Sportiv",
+  "plannerMaxSacLabel": "Limită dificultate montană (SAC)",
+  "plannerAvoidSteepLabel": "Evită pantele foarte abrupte",
+  "plannerWaytypeBreakdownTitle": "Tipuri de drum",
+  "plannerDifficultyDualBadge": "Efort {fitness} · Tehnic {tech}",
+  "plannerOffGridTitle": "Punctul nu este pe o potecă marcată",
+  "plannerOffGridBody": "Cum vrei să legăm acest segment?",
+  "plannerOffGridRouteNearest": "Pe poteca cea mai apropiată",
+  "plannerOffGridContinueDirect": "Continuă direct (off-grid)",
+  "plannerOffGridMoveAnchor": "Mută punctul",
+  "plannerOffGridRetry": "Încearcă din nou",
+  "plannerOffGridRetryingToast": "Recalculăm segmentul…",
+  "navWrongDirectionTitle": "Mergi în sens invers față de traseu",
+  "navWrongDirectionBody": "Ai mers {meters} m înapoi. Vrei să inversăm navigația?",
+  "navWrongDirectionReverseAction": "Inversează",
+  "navWrongDirectionKeepAction": "Păstrează",
+  "navWrongDirectionReversedToast": "Am inversat sensul traseului.",
+  "plannerCloseLoopAction": "Închide bucla",
+  "plannerOutAndBackAction": "Dus-întors",
+  "plannerAlertBannerTitle": "Atenționări pe traseu ({count})",
+  "plannerAlertNoWater": "Fără sursă de apă cunoscută pe {km} km",
+  "plannerPoiFilterAll": "Toate",
+  "plannerPoiHutRefuge": "Cabane & refugii",
+  "plannerPoiWater": "Izvoare",
+  "plannerPoiTrainBus": "Tren & autobuz",
+  "plannerPoiParking": "Parcări",
+  "plannerPoiSalvamont": "Salvamont",
+  "plannerPoiIncludeOnRoute": "Include în traseu",
+  "plannerPoiAddedToast": "Am adăugat „{name}” în traseu.",
+  "multiDayOpenPlannerButton": "Împarte pe zile",
+  "multiDayTitle": "Itinerariu pe zile",
+  "multiDayDaysLabel": "Număr de zile: {days}",
+  "multiDayHoursPerDayLabel": "Ore pe zi: {hours} h",
+  "multiDaySnapToHutsLabel": "Oprește la cabane sau refugii",
+  "multiDayDayTab": "Ziua {day}",
+  "multiDaySummaryTab": "Sumar",
+  "multiDayClimbWarning": "Zi solicitantă: peste {gainM} m D+",
+  "multiDaySunsetWarning": "Risc de întuneric după apusul local ({time})",
+  "multiDayExportBundleButton": "Salvează etapele (GPX)",
+  "routeWeatherTitle": "Vremea pe traseu",
+  "routeWeatherOfflineFallback": "Fără semnal: afișăm altitudinea și orele estimate până la apus.",
+  "routeWeatherCheckpointStart": "Start",
+  "routeWeatherCheckpointMid": "Mijloc",
+  "routeWeatherCheckpointPeak": "Altitudine max.",
+  "routeWeatherCheckpointFinish": "Final",
+  "trailHighlightsTitle": "Repere din teren",
+  "trailHighlightsEmpty": "Niciun reper încă. Adaugă un sfat util la finalul turei.",
+  "trailHighlightsAddTipButton": "Adaugă sfat",
+  "trailHighlightTipHint": "Sfaturi despre potecă, apă, pasaje expuse…",
+  "trailHighlightTipTooShort": "Scrie cel puțin 4 cuvinte ca sfatul să fie util.",
+  "trailHighlightHelpfulCount": "Util ({count})",
+  "trailHighlightGpsVerifiedLabel": "Verificat GPS din teren",
+  "trailHighlightPrivateLandWarning": "Atenție: zonă cu acces restricționat sau teren privat.",
+  "trailViewTitle": "Poze din teren (Trail View)",
+  "trailViewFilterSeasonAll": "Toate sezoanele",
+  "trailViewFilterSpring": "Primăvară",
+  "trailViewFilterSummer": "Vară",
+  "trailViewFilterAutumn": "Toamnă",
+  "trailViewFilterWinter": "Iarnă",
+  "trailViewReportTitle": "Raportează fotografia",
+  "trailViewReportOutdated": "Nu mai reflectă terenul actual",
+  "trailViewReportWrongPosition": "Poziție greșită pe hartă",
+  "trailViewReportAccessBlocked": "Acces interzis sau proprietate privată",
+  "postTourHighlightsTitle": "Propune repere din fotografiile tale",
+  "postTourHighlightsSubtitle": "Am găsit {count} poze realizate chiar pe potecă.",
+  "postTourHighlightsPublishButton": "Publică reperele selectate",
+  "postTourPinHighlightButton": "Marchează reper",
+  "seasonalityTitle": "Sezonalitate recomandată",
+  "seasonalityBestMonthsLabel": "Luni optime: {months}",
+  "seasonalityWinterAdvisory": "Peste 1.800 m: iarna necesită colțari, piolet și verificare avalanșă.",
+  "navScreenTimeoutTitle": "Comportament ecran în navigare",
+  "navScreenTimeoutKeepOn": "Mereu aprins",
+  "navScreenTimeoutSystem": "Setarea telefonului",
+  "navScreenTimeoutWakeForTurns": "Aprinde doar înainte de viraje",
+  "navScreenTimeoutWakeShort": "Wake viraje",
+  "navClimbsTitle": "Urcări pe traseu",
+  "navClimbsAutoSwitchLabel": "Deschide automat la urcări",
+  "navClimbsAutoSwitchOff": "Oprit",
+  "navClimbsAutoSwitchClimbs": "Doar urcări",
+  "navClimbsAutoSwitchBoth": "Urcări și coborâri",
+  "navClimbsPositionLabel": "Urcarea {current} din {total}",
+  "navClimbsRemainingAscent": "Rămas de urcat: +{meters} m",
+  "navClimbsUpcomingWaypoints": "Puncte următoare",
+  "returnToStartReminderTitle": "Ai ajuns înapoi la punctul de start",
+  "returnToStartReminderBody": "Ești oprit de câteva minute lângă start. Încheiem înregistrarea?",
+  "returnToStartStopNowAction": "Finalizează tura",
+  "returnToStartKeepGoingAction": "Continuă",
+  "offlineProfileTitle": "Ce includem în descărcările offline",
+  "offlineProfileIncludeDem": "Relief DEM & pante (~18 MB/regiune)",
+  "offlineProfileIncludePhotos": "Poze Trail View & repere",
+  "offlineProfileIncludeHighlights": "Sfaturi & repere text din teren",
+  "offlineDeltaUpdateAllButton": "Actualizează {count} regiuni ({sizeMb} MB)",
+  "offlineDeltaUpToDateBadge": "Hărțile offline sunt la zi",
+  "mapDropPinTrailsNearbyAction": "Trasee care pornesc de aici",
+  "mapDropPinNearbySheetTitle": "Trasee pe o rază de {km} km",
+  "mapDropPinTrainBadge": "Gară CFR aproape",
+  "mapDropPinEmpty": "Niciun traseu salvat în rază. Încearcă la 15 km sau planifică unul nou.",
+  "postTourHighlightTitleLabel": "Titlu",
+  "winterSportModeLabel": "Tip activitate",
+  "winterSportHiking": "Drumeție",
+  "winterSportSkiTouring": "Schi de tură",
+  "winterSportAlpineSki": "Schi alpin",
+  "winterSportSnowboard": "Snowboard",
+  "winterSportSnowshoe": "Rachete de zăpadă",
+  "winterStatsRunsCount": "{count} coborâri",
+  "winterStatsDescentM": "-{meters} m D-",
+  "winterStatsTopSpeed": "Viteză max. {kmh} km/h",
+  "winterLiftAutoDetectTip": "Nu pune pauză pe telescaun — detectăm instalația automat.",
+  "timelineEditorTitle": "Editor segmente tură",
+  "timelineEditorSplitAction": "Împarte segmentul",
+  "timelineEditorRemoveSegment": "Elimină porțiunea",
+  "timelineEditorReclassifyAction": "Schimbă tipul",
+  "timelineEditorVehicleBanner": "Am detectat {minutes} min cu mașina — le poți elimina din statistici.",
+  "timelineEditorSegHike": "Urcare / mers",
+  "timelineEditorSegSkiRun": "Coborâre schi",
+  "timelineEditorSegLift": "Telescaun / telegondolă",
+  "timelineEditorSegPause": "Pauză",
+  "timelineEditorSegVehicle": "Drum auto",
+  "driveAwayReminderTitle": "Ai plecat cu mașina?",
+  "driveAwayReminderBody": "Pare că ești pe șosea. Oprește înregistrarea ca să nu strici statisticile.",
+  "rideVerdictTitle": "Cum se parcurge azi",
+  "rideVerdictVoteAction": "Spune cum e zăpada",
+  "rideVerdictVotesCount": "{count} raportări recente",
+  "rideVerdictNotEnoughData": "Prea puține date încă — afișăm estimarea meteo.",
+  "rideVerdictFirmnessPowder": "Pulver / afânată",
+  "rideVerdictFirmnessPacked": "Bătătorită",
+  "rideVerdictFirmnessGranular": "Granulară / transformată",
+  "rideVerdictFirmnessIcy": "Înghețată / sticlă",
+  "rideVerdictFirmnessWet": "Umedă / grea",
+  "rideVerdictCramponsAdvisory": "Recomandat: colțari sau gheare pe porțiunile înclinate.",
+  "rideVerdictOvernightFreezeAlert": "Îngheț la noapte: dimineața devreme risc ridicat de gheață.",
+  "rideVerdictWindHoldRisk": "Vânt puternic pe creastă — posibile opriri la instalații.",
+  "dayPeriodTitle": "Ferestre meteo pe ore",
+  "dayPeriodOvernight": "Noapte (16–06)",
+  "dayPeriodMorning": "Dimineață (06–10)",
+  "dayPeriodMidday": "Prânz (10–13)",
+  "dayPeriodAfternoon": "După-amiază (13–16)",
+  "dayPeriodSnowPrecip": "{prob}% · {precip} zăpadă",
+  "avalancheExposureTitle": "Pante peste 30°",
+  "avalancheExposureSteepSummary": "{meters} m pe pante >= 30° (max {deg}°)",
+  "avalancheExposureAspectLabel": "Orientare dominantă: {aspect}",
+  "avalancheExposureSafeLowAngle": "Fără sectoare >= 30° pe traseu (pantă max {deg}°)",
+  "avalancheExposureOfflineHint": "Descarcă relieful DEM pentru analiza pantelor pe această zonă.",
+  "replayTitle": "Replay 3D traseu",
+  "replayPlayAction": "Pornește replay",
+  "replayPauseAction": "Pauză replay",
+  "replaySkipLiftsAndPauses": "Sari peste pauze și instalații",
+  "replaySpeedMultiplier": "Viteză {rate}×",
+  "replayColorBySpeed": "După viteză",
+  "replayColorBySlope": "După pantă",
+  "replayTopSpeedLabel": "Max: {kmh} km/h",
+  "compareTitle": "Compară două ture",
+  "comparePickActivityA": "Alege tura A",
+  "comparePickActivityB": "Alege tura B",
+  "compareDistanceMetric": "Distanță",
+  "compareVerticalGainMetric": "Urcare (D+)",
+  "compareVerticalLossMetric": "Coborâre (D-)",
+  "compareTopSpeedMetric": "Viteză maximă",
+  "compareActiveTimeMetric": "Timp activ",
+  "compareRunsMetric": "Coborâri",
+  "compareDeltaFaster": "Avantaj: {delta}",
+  "compareOpenButton": "Compară ture",
+  "winterRecapRunsBadge": "{runs} coborâri",
+  "winterRecapVerticalDropBadge": "-{meters} m D-",
+  "winterRecapSpeedBadge": "{kmh} km/h",
+  "plannedTripTitle": "Ieșiri planificate",
+  "plannedTripCreateButton": "Planifică o ieșire",
+  "plannedTripUpcomingSection": "Urmează",
+  "plannedTripPastSection": "Trecute",
+  "plannedTripDatesLabel": "Perioada: {dates}",
+  "plannedTripInviteShareAction": "Trimite invitație",
+  "plannedTripActivateLiveGroup": "Activează grup live",
+  "plannedTripGroupActiveToast": "Grup live activ ({code})",
+  "plannedTripCompanionsLabel": "{count} participanți",
+  "plannedTripEmptyState": "Nicio ieșire planificată încă. Invită prietenii pe o tură viitoare.",
+  "seasonCompareTitle": "Comparație de sezon",
+  "seasonCompareYtdLabel": "Până la {date}",
+  "seasonCompareFullSeasonLabel": "Tot sezonul",
+  "seasonCompareStreakDays": "Cel mai lung șir: {days} zile",
+  "seasonCompareWinterDays": "Zile de iarnă: {days}",
+  "seasonCompareRodeWithTitle": "Parteneri de tură",
+  "offlineAutoUpdateTitle": "Actualizare automată hărți offline",
+  "offlineAutoUpdateWifiOnly": "Doar pe Wi-Fi",
+  "offlineAutoUpdateWifiAndCellular": "Wi-Fi și date mobile",
+  "offlineAutoUpdateManual": "Doar manual",
+  "offlineAutoUpdateFooter": "Actualizează automat delta pachetele de masive și regiunile vectoriale când ești online.",
+  "offlineAutoUpdateLastChecked": "Ultima verificare: {when}",
+  "offlineAutoUpdateNever": "Niciodată",
+  "nav_waiting_for_position": "Așteptăm poziția…",
+  "nav_env_hazard_wildfire": "Incendiu în zonă",
+  "nav_env_hazard_forest_disturbance": "Doborâturi / perturbare forestieră",
+  "nav_env_hazard_generic": "Pericol de mediu pe traseu",
+  "slope_avalanche_disclaimer": "Nu e prognoză de avalanșă.",
+  "anm_nivology_bulletin_link": "Buletinul nivologic ANM",
+  "moderation_more_actions": "Mai multe acțiuni",
+  "moderation_report": "Raportează",
+  "moderation_report_title": "Raportează conținutul",
+  "moderation_report_subtitle": "Spune-ne de ce nu ar trebui să apară aici.",
+  "moderation_reason_inappropriate": "Conținut nepotrivit sau ofensator",
+  "moderation_reason_dangerous_info": "Informații periculoase despre traseu",
+  "moderation_reason_privacy": "Încalcă viața privată (fețe, case, numere auto)",
+  "moderation_reason_spam": "Spam sau reclamă",
+  "moderation_reason_harassment": "Hărțuire sau abuz",
+  "moderation_report_note_hint": "Detalii opționale",
+  "moderation_report_submit": "Trimite raportul",
+  "moderation_report_sent": "Mulțumim! Am ascuns conținutul pentru tine și îl verificăm.",
+  "moderation_report_rate_limited": "Ai atins limita zilnică de raportări. Încearcă mâine.",
+  "moderation_report_error": "Nu am putut trimite raportul. Încearcă din nou.",
+  "moderation_block_user": "Blochează pe {name}",
+  "moderation_block_generic": "Blochează utilizatorul",
+  "moderation_block_confirm_title": "Blochezi pe {name}?",
+  "moderation_block_confirm_body": "Nu vei mai vedea postările și comentariile de la {name}.",
+  "moderation_block_confirm_action": "Blochează",
+  "moderation_blocked_toast": "Ai blocat pe {name}.",
+  "moderation_block_error": "Nu am putut bloca utilizatorul. Încearcă din nou.",
+  "moderation_unblock": "Deblochează",
+  "moderation_unblocked_toast": "Ai deblocat pe {name}.",
+  "sos_location_stale_minutes": "Poziție veche, de acum {minutes} min",
+  "sos_location_stale_unknown": "Poziție veche (moment necunoscut)",
+  "incoming_sos_coming_ble_sent": "Confirmare trimisă prin Bluetooth",
+  "liveCheckInExtendFailed": "Nu am putut anunța contactele. Verifică semnalul și încearcă iar.",
+  "offlineMapBannerUsingPhone": "Fără semnal · harta din telefon",
+  "offlineMapBannerNoSignal": "Fără semnal · doar poziția ta pe hartă",
+  "offlineMapDownloadedTrailsHeader": "Trasee descărcate ({count})",
+  "massifDownloadBannerDownloading": "Se descarcă {massif} · {percent}%",
+  "massifDownloadBannerBackgroundHint": "Continuă în fundal chiar dacă schimbi ecranul.",
+  "massifDownloadBannerFailed": "Descărcarea pentru {massif} a eșuat",
+  "searchOfflineBanner": "Ești offline · rezultate doar din traseele descărcate",
+  "searchOfflineEmptyBody": "Ești offline. Niciun traseu descărcat nu se potrivește cu «{query}».",
+  "searchOfflineCategoryUnavailable": "Ești offline. Căutarea online pentru această categorie necesită conexiune la internet.",
+  "reviews_load_more": "Încarcă mai multe",
+  "trail_download_partial_coverage": "O parte din traseu nu este acoperită de nicio regiune disponibilă.",
+  "trail_download_starting": "Se descarcă {name}…",
+  "trail_download_aggregate_title": "Se descarcă conținutul offline",
+  "trail_download_aggregate_body": "Se descarcă… {percent}% · {count} pachete",
+  "trail_download_saved": "Traseu salvat pentru utilizare offline",
+  "trail_download_error": "Eroare la salvarea traseului",
+  "review_publish": "Publică recenzia",
+  "emergency_local_info": "Datele sunt salvate pe telefon (și în cont când ești conectat) ca să le vezi tu și să le poți arăta salvatorilor.",
+  "tab_map": "Hartă",
+  "me_saved_row": "Salvate",
+  "me_saved_sub": "Trasee favorite și liste",
+  "me_create_row": "Creează",
+  "me_create_sub": "Desenează traseu, importă GPX sau grup",
+  "map_action_record": "Înregistrează",
+  "layers_tab_map": "Hartă",
+  "layers_tab_details": "Detalii",
+  "layers_tab_extra": "Extra",
+  "selected_trail_pager": "{current} din {total}",
+  "map_trails_in_area": "Trasee în zonă",
+  "map_search_hint": "Caută trasee, masive...",
+  "map_tooltip_layers": "Straturi hartă",
+  "map_tooltip_3d": "Hartă 3D",
+  "map_tooltip_my_location": "Locația mea",
+  "map_tooltip_record": "Înregistrează tură",
+  "map_tooltip_profile": "Profilul meu",
+  "selected_trail_prev": "Traseul anterior",
+  "selected_trail_next": "Traseul următor",
+  "trail_weather_light_title": "Vremea și lumina",
+  "@trail_weather_light_title": {
+    "description": "Section title on trail detail screen for combined weather and daylight/sunset card."
+  },
+  "trail_sticky_offline_maps": "Hărți fără net",
+  "@trail_sticky_offline_maps": {
+    "description": "Label in trail sticky action bar for offline maps / download action."
+  },
+  "trail_tag_train": "Cu trenul",
+  "@trail_tag_train": {
+    "description": "Trail tag chip indicating trailhead is accessible by train."
+  },
+  "trail_tag_loop": "Circuit",
+  "@trail_tag_loop": {
+    "description": "Trail tag chip indicating a loop route."
+  },
+  "trail_tag_water": "Apă pe traseu",
+  "@trail_tag_water": {
+    "description": "Trail tag chip indicating water is available on route."
+  },
+  "trail_tag_views": "Priveliști",
+  "@trail_tag_views": {
+    "description": "Trail tag chip indicating scenic viewpoints."
+  },
+  "trail_tag_cabin": "Cabană",
+  "@trail_tag_cabin": {
+    "description": "Trail tag chip indicating a mountain cabin along or near the trail."
+  },
+  "trail_tag_dogs_ok": "Câini OK",
+  "@trail_tag_dogs_ok": {
+    "description": "Trail tag chip indicating dogs are allowed on the trail."
+  },
+  "trail_tag_family": "Familie",
+  "@trail_tag_family": {
+    "description": "Trail tag chip indicating family-friendly trail."
+  },
+  "reviews_hikers_say_title": "Ce zic drumeții",
+  "@reviews_hikers_say_title": {
+    "description": "Heading for the community reviews summary section on the trail detail screen."
+  },
+  "review_view_author_hike": "Vezi tura lui {name}",
+  "@review_view_author_hike": {
+    "description": "Button or link label on a review card to view the reviewer's recorded hike.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "review_verified_hike_title": "Tură verificată GPS",
+  "@review_verified_hike_title": {
+    "description": "Badge title indicating the review is backed by a GPS-verified hike."
+  },
+  "review_verified_hike_coverage": "Acoperire traseu: {percent}%",
+  "@review_verified_hike_coverage": {
+    "description": "Subtitle showing how much of the trail the reviewer's GPS track covered.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "before_you_go_title": "Înainte să pleci",
+  "@before_you_go_title": {
+    "description": "Title of the pre-hike safety checklist sheet."
+  },
+  "before_you_go_offline_ready": "Hartă salvată fără net",
+  "@before_you_go_offline_ready": {
+    "description": "Checklist row status when the trail's offline map is downloaded."
+  },
+  "before_you_go_offline_missing": "Harta nu e descărcată fără net",
+  "@before_you_go_offline_missing": {
+    "description": "Checklist row status when the trail's offline map is missing."
+  },
+  "before_you_go_download_now": "Descarcă",
+  "@before_you_go_download_now": {
+    "description": "Action button to download the offline map from the pre-hike checklist."
+  },
+  "before_you_go_battery_ok": "Baterie {percent}% — suficientă",
+  "@before_you_go_battery_ok": {
+    "description": "Checklist row status when phone battery is sufficient.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "before_you_go_battery_low": "Baterie {percent}% — ia o baterie externă",
+  "@before_you_go_battery_low": {
+    "description": "Checklist row status when phone battery is low.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "before_you_go_emergency_set": "Contact de urgență: {name}",
+  "@before_you_go_emergency_set": {
+    "description": "Checklist row status showing the configured emergency contact.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "before_you_go_emergency_missing": "Niciun contact de urgență setat",
+  "@before_you_go_emergency_missing": {
+    "description": "Checklist row status when no emergency contact is configured."
+  },
+  "before_you_go_set_contact": "Setează",
+  "@before_you_go_set_contact": {
+    "description": "Action button to configure an emergency contact from the pre-hike checklist."
+  },
+  "before_you_go_sunset_ok": "Termini în jur de {finish}, înainte de apus ({sunset})",
+  "@before_you_go_sunset_ok": {
+    "description": "Checklist row status when estimated finish is comfortably before sunset.",
+    "placeholders": {
+      "finish": {
+        "type": "String"
+      },
+      "sunset": {
+        "type": "String"
+      }
+    }
+  },
+  "before_you_go_sunset_tight": "Termini aproape de apus ({sunset}) — ia frontală",
+  "@before_you_go_sunset_tight": {
+    "description": "Checklist row status when estimated finish is close to sunset.",
+    "placeholders": {
+      "sunset": {
+        "type": "String"
+      }
+    }
+  },
+  "before_you_go_sunset_late": "După apus ({sunset}) — pleacă mai devreme sau ia frontală",
+  "@before_you_go_sunset_late": {
+    "description": "Checklist row status when estimated finish is after sunset.",
+    "placeholders": {
+      "sunset": {
+        "type": "String"
+      }
+    }
+  },
+  "before_you_go_water_reported": "Apă raportată pe traseu — ia totuși minim 1,5 L",
+  "@before_you_go_water_reported": {
+    "description": "Checklist row status when water is reported on the trail."
+  },
+  "before_you_go_water_unknown": "Fără sursă de apă confirmată — ia apă suficientă",
+  "@before_you_go_water_unknown": {
+    "description": "Checklist row status when no confirmed water source is known on the trail."
+  },
+  "before_you_go_share_plan_label": "Trimite cuiva traseul și ora la care crezi că termini",
+  "@before_you_go_share_plan_label": {
+    "description": "Prompt label in pre-hike checklist to share the hike plan with someone."
+  },
+  "before_you_go_share_btn": "Trimite",
+  "@before_you_go_share_btn": {
+    "description": "Share button label in the pre-hike checklist."
+  },
+  "before_you_go_start_anyway": "Pornește oricum",
+  "@before_you_go_start_anyway": {
+    "description": "Primary CTA button label in the pre-hike checklist to start the hike."
+  },
+  "before_you_go_share_message": "Plec pe {trail} ({distance}, ↑ {elevation}). Estimez că termin în jur de {finish}.",
+  "@before_you_go_share_message": {
+    "description": "Share sheet message text with trail details and estimated finish time.",
+    "placeholders": {
+      "trail": {
+        "type": "String"
+      },
+      "distance": {
+        "type": "String"
+      },
+      "elevation": {
+        "type": "String"
+      },
+      "finish": {
+        "type": "String"
+      }
+    }
+  },
+  "before_you_go_share_message_no_eta": "Plec pe {trail} ({distance}, ↑ {elevation}).",
+  "@before_you_go_share_message_no_eta": {
+    "description": "Share sheet message text with trail details when no ETA is available.",
+    "placeholders": {
+      "trail": {
+        "type": "String"
+      },
+      "distance": {
+        "type": "String"
+      },
+      "elevation": {
+        "type": "String"
+      }
+    }
+  },
+  "path_change_title": "Schimbi traseul?",
+  "@path_change_title": {
+    "description": "Title of the prompt asking whether to switch to an alternate trail."
+  },
+  "path_change_body": "Ești pe {trail}. Ajungi la {destination} în {duration} ({delta}).",
+  "@path_change_body": {
+    "description": "Body of the trail switch prompt showing current trail, destination, duration, and time delta.",
+    "placeholders": {
+      "trail": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      },
+      "delta": {
+        "type": "String"
+      }
+    }
+  },
+  "path_change_delta_plus": "+{minutes} min",
+  "@path_change_delta_plus": {
+    "description": "Positive time difference in minutes when switching trails.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "path_change_delta_minus": "-{minutes} min",
+  "@path_change_delta_minus": {
+    "description": "Negative time difference in minutes when switching trails.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "path_change_delta_same": "același timp",
+  "@path_change_delta_same": {
+    "description": "Label when the alternate trail takes the same time."
+  },
+  "nav_alt_preview_switch": "Schimbă",
+  "@nav_alt_preview_switch": {
+    "description": "Action button to switch to the previewed alternate route."
+  },
+  "nav_alt_preview_close": "Închide",
+  "@nav_alt_preview_close": {
+    "description": "Action button to close the alternate route preview."
+  },
+  "nav_ready_title": "Gata de plecare",
+  "@nav_ready_title": {
+    "description": "Title of the pre-start navigation ready sheet."
+  },
+  "nav_ready_start": "Start",
+  "@nav_ready_start": {
+    "description": "Primary button to start navigation."
+  },
+  "nav_ready_gps_waiting": "Se caută semnal GPS…",
+  "@nav_ready_gps_waiting": {
+    "description": "Status text while waiting for a GPS fix before starting."
+  },
+  "nav_ready_gps_ok": "GPS activ (±{meters} m)",
+  "@nav_ready_gps_ok": {
+    "description": "Status text when GPS fix is ready with accuracy in meters.",
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "nav_ready_battery": "Baterie {percent}%",
+  "@nav_ready_battery": {
+    "description": "Battery percentage chip shown on the navigation ready sheet.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "nav_menu_title": "Meniul turei",
+  "@nav_menu_title": {
+    "description": "Title of the active navigation hike menu sheet."
+  },
+  "nav_menu_activity": "Activitate",
+  "@nav_menu_activity": {
+    "description": "Hike menu option for activity details."
+  },
+  "nav_menu_conditions": "Condiții",
+  "@nav_menu_conditions": {
+    "description": "Hike menu option for trail conditions."
+  },
+  "nav_menu_live_location": "Locație live",
+  "@nav_menu_live_location": {
+    "description": "Hike menu option for live location sharing."
+  },
+  "nav_menu_alerts": "Alerte",
+  "@nav_menu_alerts": {
+    "description": "Hike menu option for navigation alerts."
+  },
+  "nav_menu_switch_trail": "Schimbă traseul",
+  "@nav_menu_switch_trail": {
+    "description": "Hike menu option to switch to another trail."
+  },
+  "nav_menu_add_point": "Adaugă punct",
+  "@nav_menu_add_point": {
+    "description": "Hike menu option to add a waypoint."
+  },
+  "nav_menu_gps_details": "Detalii GPS",
+  "@nav_menu_gps_details": {
+    "description": "Hike menu option to view GPS diagnostics."
+  },
+  "nav_pause_title": "Pauză · {duration}",
+  "@nav_pause_title": {
+    "description": "Title shown when navigation recording is paused with elapsed duration.",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_pause_subtitle": "Timpul în mișcare e oprit",
+  "@nav_pause_subtitle": {
+    "description": "Subtitle shown when navigation recording is paused."
+  },
+  "nav_pause_resume": "Continuă",
+  "@nav_pause_resume": {
+    "description": "Button to resume a paused navigation session."
+  },
+  "nav_pause_finish": "Termină",
+  "@nav_pause_finish": {
+    "description": "Button to finish a paused navigation session."
+  },
+  "nav_sunset_alert_30_title": "Se lasă întunericul curând",
+  "@nav_sunset_alert_30_title": {
+    "description": "Title of the 30-minute pre-sunset warning."
+  },
+  "nav_sunset_alert_30_body": "Apusul e la {sunset}. Pregătește frontala sau grăbește pasul.",
+  "@nav_sunset_alert_30_body": {
+    "description": "Body of the 30-minute pre-sunset warning.",
+    "placeholders": {
+      "sunset": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_sunset_alert_after_title": "Tura trece de apus",
+  "@nav_sunset_alert_after_title": {
+    "description": "Title of the warning when estimated finish is after sunset."
+  },
+  "nav_sunset_alert_after_body": "Apusul e la {sunset}. Aprinde frontala și fii atent la marcaje.",
+  "@nav_sunset_alert_after_body": {
+    "description": "Body of the warning when estimated finish is after sunset.",
+    "placeholders": {
+      "sunset": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_sunset_pill_ridge": "Apus creastă {sunset} · frontala pregătită",
+  "@nav_sunset_pill_ridge": {
+    "description": "Compact pill showing ridge sunset time and headlamp reminder.",
+    "placeholders": {
+      "sunset": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_sunset_snooze": "Amână 30 min",
+  "@nav_sunset_snooze": {
+    "description": "Button to snooze the sunset alert for 30 minutes."
+  },
+  "nav_sunset_dismiss": "Am înțeles",
+  "@nav_sunset_dismiss": {
+    "description": "Button to dismiss the sunset alert."
+  },
+  "nav_summit_title": "Ai ajuns pe vârf!",
+  "@nav_summit_title": {
+    "description": "Celebration title when arriving at a summit."
+  },
+  "nav_summit_subtitle": "{name} · {altitude}",
+  "@nav_summit_subtitle": {
+    "description": "Subtitle showing summit name and altitude.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "altitude": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_summit_take_photo": "Fă o poză",
+  "@nav_summit_take_photo": {
+    "description": "Action button to take a photo at the summit."
+  },
+  "nav_offtrail_hero": "Ești la {meters} m · Poteca e spre {direction}",
+  "@nav_offtrail_hero": {
+    "description": "Off-trail banner hero text showing distance off trail and direction back.",
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      },
+      "direction": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_offtrail_take_back": "Du-mă înapoi",
+  "@nav_offtrail_take_back": {
+    "description": "Primary action button to route back to the trail when off-trail."
+  },
+  "nav_offtrail_know_way": "Știu, merg așa",
+  "@nav_offtrail_know_way": {
+    "description": "Secondary action button to dismiss off-trail warning."
+  },
+  "nav_recording_speed": "Viteză",
+  "@nav_recording_speed": {
+    "description": "Label for current speed in the recording HUD."
+  },
+  "nav_recording_title": "Se înregistrează · {duration}",
+  "@nav_recording_title": {
+    "description": "Title showing active recording state and elapsed duration.",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "tour_done_max_altitude": "Altitudine max.",
+  "@tour_done_max_altitude": {
+    "description": "Stat label for maximum altitude on the tour completion summary."
+  },
+  "sos_countdown_title": "Trimitem alerta SOS",
+  "@sos_countdown_title": {
+    "description": "Title displayed on the SOS countdown screen before the alert is sent."
+  },
+  "sos_countdown_seconds": "Se trimite în {seconds} s",
+  "@sos_countdown_seconds": {
+    "description": "Countdown text showing remaining seconds before sending the SOS alert.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "sos_countdown_cancel": "Anulează",
+  "@sos_countdown_cancel": {
+    "description": "Button label to cancel the SOS alert during countdown."
+  },
+  "sos_countdown_send_now": "Trimite acum",
+  "@sos_countdown_send_now": {
+    "description": "Button label to skip the SOS countdown and send immediately."
+  },
+  "sos_steps_header": "Ce se întâmplă acum",
+  "@sos_steps_header": {
+    "description": "Section header for the live SOS dispatch progress steps."
+  },
+  "sos_step_server_sent": "Alertă trimisă grupului și drumeților activi din zonă",
+  "@sos_step_server_sent": {
+    "description": "SOS step status when the server alert has been delivered."
+  },
+  "sos_step_server_waiting": "Fără semnal — se trimite automat când revine",
+  "@sos_step_server_waiting": {
+    "description": "SOS step status when offline and queued to send once signal returns."
+  },
+  "sos_step_ble_active": "Drumeții din jur anunțați prin Bluetooth ({count} detectați)",
+  "@sos_step_ble_active": {
+    "description": "SOS step status when nearby hikers are alerted via Bluetooth.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sos_step_ble_active_zero": "Căutăm telefoane hiiko prin Bluetooth în jur",
+  "@sos_step_ble_active_zero": {
+    "description": "SOS step status when broadcasting over Bluetooth with no nearby devices detected yet."
+  },
+  "sos_step_ble_salvamont_note": "Ajunge la Salvamont doar dacă un telefon din apropiere are semnal.",
+  "@sos_step_ble_salvamont_note": {
+    "description": "Explanatory note that BLE relay reaches Salvamont only if a nearby phone has cellular signal."
+  },
+  "sos_step_sms_cta": "Trimite SMS lui {name}",
+  "@sos_step_sms_cta": {
+    "description": "Action button label to send an emergency SMS to a named contact.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sos_step_sms_cta_generic": "Trimite SMS contactului de urgență",
+  "@sos_step_sms_cta_generic": {
+    "description": "Action button label to send an emergency SMS when no contact name is available."
+  },
+  "sos_step_sms_body_coords": "SOS de pe munte! Locația mea: {coords} ({trail}). Am nevoie de ajutor.",
+  "@sos_step_sms_body_coords": {
+    "description": "Pre-filled emergency SMS body including GPS coordinates and trail name.",
+    "placeholders": {
+      "coords": {
+        "type": "String"
+      },
+      "trail": {
+        "type": "String"
+      }
+    }
+  },
+  "sos_step_sms_body_no_coords": "SOS de pe munte! Fără locație GPS. Am nevoie de ajutor.",
+  "@sos_step_sms_body_no_coords": {
+    "description": "Pre-filled emergency SMS body when no exact GPS fix is available."
+  },
+  "sos_no_location": "Fără locație",
+  "@sos_no_location": {
+    "description": "Explicit label shown when an SOS alert has no valid GPS fix."
+  },
+  "sos_location_age_seconds": "acum {seconds} s",
+  "@sos_location_age_seconds": {
+    "description": "Relative age label in seconds for an SOS GPS fix.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "sos_location_age_minutes": "acum {minutes} min",
+  "@sos_location_age_minutes": {
+    "description": "Relative age label in minutes for an SOS GPS fix.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sos_location_age_hours": "acum {hours} h",
+  "@sos_location_age_hours": {
+    "description": "Relative age label in hours for an SOS GPS fix.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "sos_medical_notes_prefix": "Note medicale",
+  "@sos_medical_notes_prefix": {
+    "description": "Prefix label before user medical notes on an SOS card."
+  },
+  "sos_help_coming_title": "Ajutorul vine",
+  "@sos_help_coming_title": {
+    "description": "Banner title shown when at least one responder has accepted an SOS alert."
+  },
+  "sos_responder_eta_approx": "~{minutes} min",
+  "@sos_responder_eta_approx": {
+    "description": "Approximate ETA label for an incoming SOS responder.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sos_incoming_popup_title": "Alertă SOS în apropiere",
+  "@sos_incoming_popup_title": {
+    "description": "Title of the incoming nearby SOS alert dialog."
+  },
+  "sos_incoming_popup_view_map": "Vezi pe hartă",
+  "@sos_incoming_popup_view_map": {
+    "description": "Button label to view a nearby SOS alert location on the map."
+  },
+  "sos_incoming_popup_can_help": "Pot ajuta",
+  "@sos_incoming_popup_can_help": {
+    "description": "Primary action button confirming the user can respond to an SOS alert."
+  },
+  "sos_incoming_popup_cannot_help": "Nu pot ajuta acum",
+  "@sos_incoming_popup_cannot_help": {
+    "description": "Secondary action button declining to respond to an SOS alert."
+  },
+  "group_member_eta_to_me": "ajunge la tine în ~{minutes} min",
+  "@group_member_eta_to_me": {
+    "description": "ETA string indicating when a group member will reach the current user.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "group_live_share_title": "Locație live",
+  "@group_live_share_title": {
+    "description": "Title for the live location sharing sheet or section."
+  },
+  "group_live_share_item_where": "Unde ești pe hartă în timp real",
+  "@group_live_share_item_where": {
+    "description": "Bullet explaining that live location sharing shows real-time map position."
+  },
+  "group_live_share_item_eta": "Ora estimată la care termini tura",
+  "@group_live_share_item_eta": {
+    "description": "Bullet explaining that live location sharing includes estimated hike finish time."
+  },
+  "group_live_share_item_stop": "Linkul se oprește când închizi tura sau îl revoci",
+  "@group_live_share_item_stop": {
+    "description": "Bullet explaining when the live location share link expires."
+  },
+  "low_battery_title": "Baterie mică",
+  "@low_battery_title": {
+    "description": "Title of the low battery advisory sheet."
+  },
+  "low_battery_subtitle": "Sugestii ca să-ți ajungă bateria până jos:",
+  "@low_battery_subtitle": {
+    "description": "Subtitle introducing battery-saving tips during a hike."
+  },
+  "low_battery_tip_brightness_title": "Scade luminozitatea ecranului",
+  "@low_battery_tip_brightness_title": {
+    "description": "Title for the screen brightness battery-saving tip."
+  },
+  "low_battery_tip_brightness_body": "Ecranul consumă cel mai mult pe munte. Reduce luminozitatea din setările telefonului.",
+  "@low_battery_tip_brightness_body": {
+    "description": "Body text for the screen brightness battery-saving tip."
+  },
+  "low_battery_tip_map_title": "Verifică harta fără net",
+  "@low_battery_tip_map_title": {
+    "description": "Title for the offline maps battery-saving tip."
+  },
+  "low_battery_tip_map_body": "Cu harta salvată poți opri datele mobile sau trece pe modul avion.",
+  "@low_battery_tip_map_body": {
+    "description": "Body text for the offline maps battery-saving tip."
+  },
+  "low_battery_tip_share_title": "Trimite locația acum",
+  "@low_battery_tip_share_title": {
+    "description": "Title for the share location battery-saving tip."
+  },
+  "low_battery_tip_share_body": "Anunță pe cineva unde ești cât mai ai semnal și baterie.",
+  "@low_battery_tip_share_body": {
+    "description": "Body text for the share location battery-saving tip."
+  },
+  "low_battery_action_offline_maps": "Hărți fără net",
+  "@low_battery_action_offline_maps": {
+    "description": "Action button on the low battery sheet to open offline maps."
+  },
+  "low_battery_action_share_now": "Trimite locația",
+  "@low_battery_action_share_now": {
+    "description": "Action button on the low battery sheet to share current location."
+  },
+  "report_advice_bear": "Nu fugi. Retrage-te încet, cu fața spre el, și vorbește calm.",
+  "@report_advice_bear": {
+    "description": "Short actionable safety advice shown on bear report card."
+  },
+  "report_advice_dogs": "Ocolește stâna larg, nu fugi.",
+  "@report_advice_dogs": {
+    "description": "Short actionable safety advice shown on sheepfold dogs report card."
+  },
+  "report_advice_ice_mud": "Ia colțari, mergi încet.",
+  "@report_advice_ice_mud": {
+    "description": "Short actionable safety advice shown on ice/mud report card."
+  },
+  "report_advice_fallen_tree": "Atenție la trecere, verifică terenul înainte.",
+  "@report_advice_fallen_tree": {
+    "description": "Short actionable safety advice shown on fallen tree report card."
+  },
+  "report_advice_snow": "Zăpadă pe traseu, verifică echipamentul de iarnă.",
+  "@report_advice_snow": {
+    "description": "Short actionable safety advice shown on snow report card."
+  },
+  "report_bear_guide_link": "Ce faci dacă vezi un urs",
+  "@report_bear_guide_link": {
+    "description": "Link label opening the bear encounter safety guide."
+  },
+  "report_bear_guide_title": "Dacă întâlnești un urs",
+  "@report_bear_guide_title": {
+    "description": "Title of the bear encounter safety guide sheet."
+  },
+  "report_bear_guide_source": "Recomandări Salvamont / Romsilva",
+  "@report_bear_guide_source": {
+    "description": "Source attribution subtitle for the bear encounter safety guide."
+  },
+  "report_bear_guide_b1": "Nu fugi și nu întoarce spatele — retrage-te încet, cu fața spre el.",
+  "@report_bear_guide_b1": {
+    "description": "First safety bullet in the bear encounter guide."
+  },
+  "report_bear_guide_b2": "Vorbește calm, fără mișcări bruște și fără contact vizual direct.",
+  "@report_bear_guide_b2": {
+    "description": "Second safety bullet in the bear encounter guide."
+  },
+  "report_bear_guide_b3": "Nu arunca cu pietre, nu te apropia și nu te opri să faci poze.",
+  "@report_bear_guide_b3": {
+    "description": "Third safety bullet in the bear encounter guide."
+  },
+  "report_bear_guide_b4": "Dacă ai mâncare la tine, las-o jos și îndepărtează-te ușor.",
+  "@report_bear_guide_b4": {
+    "description": "Fourth safety bullet in the bear encounter guide."
+  },
+  "report_bear_guide_b5": "Dacă ai spray de urs la îndemână, pregătește-l; anunță 112 când ești în siguranță.",
+  "@report_bear_guide_b5": {
+    "description": "Fifth safety bullet in the bear encounter guide."
+  },
+  "report_vote_thanks": "Mulțumim, confirmarea ta ajută comunitatea.",
+  "@report_vote_thanks": {
+    "description": "Feedback snackbar or banner after voting on a trail report."
+  },
+  "report_ttl_permanent": "Rămâne",
+  "@report_ttl_permanent": {
+    "description": "Label indicating a permanent trail landmark does not expire."
+  },
+  "report_offline_queue_hint": "Se trimite și fără semnal, când prinzi net.",
+  "@report_offline_queue_hint": {
+    "description": "Hint explaining a report queued offline will sync once signal returns."
+  },
+  "now_on_trail_title": "Acum pe traseu",
+  "@now_on_trail_title": {
+    "description": "Title of the live trail activity and reports sheet."
+  },
+  "now_on_trail_anonymous_note": "Număr anonim — nu arătăm cine e pe traseu.",
+  "@now_on_trail_anonymous_note": {
+    "description": "Privacy note explaining hiker counts on trail are anonymous."
+  },
+  "now_on_trail_busy_hours_title": "Când e aglomerat",
+  "@now_on_trail_busy_hours_title": {
+    "description": "Section title for typical busy hours chart on a trail."
+  },
+  "now_on_trail_busy_hours_caption": "Media ultimelor 14 zile · orele cu puțini drumeți nu se afișează.",
+  "@now_on_trail_busy_hours_caption": {
+    "description": "Caption below busy hours chart explaining 14-day aggregation and k-anonymity hiding."
+  },
+  "now_on_trail_active_reports": "Alerte active",
+  "@now_on_trail_active_reports": {
+    "description": "Section heading for active temporary reports on the trail."
+  },
+  "now_on_trail_permanent_points": "Puncte pe traseu",
+  "@now_on_trail_permanent_points": {
+    "description": "Section heading for permanent trail landmarks."
+  },
+  "now_on_trail_no_reports": "Nicio alertă activă acum.",
+  "@now_on_trail_no_reports": {
+    "description": "Empty state message when there are no active trail reports."
+  },
+  "now_on_trail_expires_in": "expiră în {time}",
+  "@now_on_trail_expires_in": {
+    "description": "Relative expiry label for an active trail report.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "now_on_trail_votes_summary": "{confirm} confirmări · {dismiss} nu mai e",
+  "@now_on_trail_votes_summary": {
+    "description": "Summary of community confirmation and dismissal votes for a report.",
+    "placeholders": {
+      "confirm": {
+        "type": "int"
+      },
+      "dismiss": {
+        "type": "int"
+      }
+    }
+  },
+  "selected_trail_alerts_count": "{count, plural, =1{1 alertă} few{{count} alerte} other{{count} de alerte}}",
+  "@selected_trail_alerts_count": {
+    "description": "Badge count of active alerts on a selected trail.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nav_ridge_wind_title": "Vânt puternic pe creastă",
+  "@nav_ridge_wind_title": {
+    "description": "Title of the ridge wind warning banner during navigation."
+  },
+  "nav_ridge_wind_body": "Rafale de {kmh} km/h pe creastă în ~{minutes} min.",
+  "@nav_ridge_wind_body": {
+    "description": "Body of the ridge wind warning banner showing gust speed and ETA.",
+    "placeholders": {
+      "kmh": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "nav_ridge_wind_bypass": "Ocolește creasta",
+  "@nav_ridge_wind_bypass": {
+    "description": "Action button to switch to a ridge-bypassing route."
+  },
+  "nav_ridge_wind_ack": "Am înțeles",
+  "@nav_ridge_wind_ack": {
+    "description": "Dismissal button acknowledging the ridge wind warning."
+  },
+  "nav_freezing_chip": "Îngheț pe traseu · ia colțari",
+  "@nav_freezing_chip": {
+    "description": "Compact warning chip shown during navigation when freezing conditions are expected."
+  },
+  "community_reel_see_trail": "Vezi traseul",
+  "@community_reel_see_trail": {
+    "description": "Primary action label on a community reel post to view the linked trail."
+  },
+  "community_reel_start_trail": "Pornește pe traseul ăsta",
+  "@community_reel_start_trail": {
+    "description": "Action sheet option to start navigation on the trail from a community reel."
+  },
+  "community_reel_open_trail_page": "Deschide pagina traseului",
+  "@community_reel_open_trail_page": {
+    "description": "Action sheet option to open the trail detail page from a community reel."
+  },
+  "community_reel_comments": "Comentarii",
+  "@community_reel_comments": {
+    "description": "Tooltip and label for comments action on a community reel post."
+  },
+  "community_reel_share": "Distribuie",
+  "@community_reel_share": {
+    "description": "Tooltip and label for share action on a community reel post."
+  },
+  "community_reel_more": "Mai multe opțiuni",
+  "@community_reel_more": {
+    "description": "Tooltip for more options menu on a community reel post."
+  },
+  "community_reel_like_tooltip": "Apreciază",
+  "@community_reel_like_tooltip": {
+    "description": "Tooltip for the like button on a community reel post."
+  },
+  "community_reel_no_route": "Traseu fără rută înregistrată — poți vedea pagina traseului.",
+  "@community_reel_no_route": {
+    "description": "Snackbar or notice shown when a community reel post has no recorded GPX route."
+  },
+  "community_reel_view_list_tooltip": "Mod listă",
+  "@community_reel_view_list_tooltip": {
+    "description": "Tooltip for switching community feed to list view."
+  },
+  "community_reel_view_reels_tooltip": "Mod Reels",
+  "@community_reel_view_reels_tooltip": {
+    "description": "Tooltip for switching community feed to full-screen reels view."
+  },
+  "community_reel_empty": "Încă nu sunt fotografii din ture aici.",
+  "@community_reel_empty": {
+    "description": "Empty state message when there are no hike photos in the community reels feed."
+  },
+  "tour_publish_show_start_label": "Arată și startul",
+  "@tour_publish_show_start_label": {
+    "description": "Toggle label on tour publish sheet to show or hide start and finish segments."
+  },
+  "tour_publish_show_start_hint": "Când e oprit, ascundem primii și ultimii 200 m din traseul public.",
+  "@tour_publish_show_start_hint": {
+    "description": "Helper text explaining the 200m start and finish privacy trim toggle."
+  },
+  "profile_tab_hikes": "Ture",
+  "@profile_tab_hikes": {
+    "description": "Profile tab label for the user's hikes."
+  },
+  "profile_tab_photos": "Poze",
+  "@profile_tab_photos": {
+    "description": "Profile tab label for the user's photos."
+  },
+  "profile_tab_reviews": "Recenzii",
+  "@profile_tab_reviews": {
+    "description": "Profile tab label for the user's reviews."
+  },
+  "profile_photos_empty": "Încă nu sunt fotografii publice.",
+  "@profile_photos_empty": {
+    "description": "Empty state message in the profile photos tab."
+  },
+  "profile_reviews_empty": "Încă nu sunt recenzii.",
+  "@profile_reviews_empty": {
+    "description": "Empty state message in the profile reviews tab."
+  },
+  "notifications_group_today": "Astăzi",
+  "@notifications_group_today": {
+    "description": "Section header for notifications received today."
+  },
+  "notifications_group_week": "Săptămâna aceasta",
+  "@notifications_group_week": {
+    "description": "Section header for notifications received this week."
+  },
+  "notifications_group_earlier": "Mai devreme",
+  "@notifications_group_earlier": {
+    "description": "Section header for older notifications."
+  },
+  "bluetooth_power_title": "Pornești Bluetooth?",
+  "@bluetooth_power_title": {
+    "description": "Dialog title asking the user to enable Bluetooth."
+  },
+  "bluetooth_power_reason": "Cu Bluetooth pornit, poți trimite și primi SOS chiar dacă nu ai semnal, iar cei din grup te văd pe hartă.",
+  "@bluetooth_power_reason": {
+    "description": "Explanation of why Bluetooth is needed for offline SOS and group visibility."
+  },
+  "bluetooth_power_turn_on": "Pornește",
+  "@bluetooth_power_turn_on": {
+    "description": "Primary button label to turn on Bluetooth."
+  },
+  "bluetooth_power_ios_hint": "Pe iPhone îl pornești din Setări sau din Centrul de control.",
+  "@bluetooth_power_ios_hint": {
+    "description": "Hint explaining how to turn on Bluetooth on iOS."
+  },
+  "bluetooth_power_never": "Nu mai întreba",
+  "@bluetooth_power_never": {
+    "description": "Secondary button label to never ask to turn on Bluetooth again."
+  },
+  "onboarding_step_progress": "Pasul {current} din {total}",
+  "@onboarding_step_progress": {
+    "description": "Onboarding step progress indicator.",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onboarding_skip": "Mai târziu",
+  "@onboarding_skip": {
+    "description": "Button label to skip an onboarding step for later."
+  },
+  "onboarding_continue": "Continuă",
+  "@onboarding_continue": {
+    "description": "Button label to continue to the next onboarding step."
+  },
+  "onboarding_start_exploring": "Pornește pe hartă",
+  "@onboarding_start_exploring": {
+    "description": "Button label to finish onboarding and open the map."
+  },
+  "@onboarding_account_title": {
+    "description": "Title for the onboarding account step."
+  },
+  "@onboarding_account_subtitle": {
+    "description": "Subtitle for the onboarding account step."
+  },
+  "onboarding_email_code_title": "Confirmă adresa de email",
+  "@onboarding_email_code_title": {
+    "description": "Title for the onboarding email confirmation step."
+  },
+  "onboarding_email_code_body": "Introdu emailul tău sau continuă cu autentificarea clasică.",
+  "@onboarding_email_code_body": {
+    "description": "Body text for the onboarding email confirmation step."
+  },
+  "onboarding_pace_title": "Cum urci de obicei?",
+  "@onboarding_pace_title": {
+    "description": "Title for the onboarding hiking pace step."
+  },
+  "onboarding_pace_subtitle": "Folosim ritmul tău ca să calculăm corect timpul rămas pe traseu.",
+  "@onboarding_pace_subtitle": {
+    "description": "Subtitle for the onboarding hiking pace step."
+  },
+  "onboarding_pace_relaxed": "Liniștit",
+  "@onboarding_pace_relaxed": {
+    "description": "Label for the relaxed hiking pace option."
+  },
+  "onboarding_pace_relaxed_desc": "Pauze dese, ritm relaxat",
+  "@onboarding_pace_relaxed_desc": {
+    "description": "Description for the relaxed hiking pace option."
+  },
+  "onboarding_pace_moderate": "Mediu",
+  "@onboarding_pace_moderate": {
+    "description": "Label for the moderate hiking pace option."
+  },
+  "onboarding_pace_moderate_desc": "Ritm obișnuit de drumeție",
+  "@onboarding_pace_moderate_desc": {
+    "description": "Description for the moderate hiking pace option."
+  },
+  "onboarding_pace_fast": "Rapid",
+  "@onboarding_pace_fast": {
+    "description": "Label for the fast hiking pace option."
+  },
+  "onboarding_pace_fast_desc": "Urcare susținută, opriri scurte",
+  "@onboarding_pace_fast_desc": {
+    "description": "Description for the fast hiking pace option."
+  },
+  "onboarding_permissions_title": "Permisiuni pentru traseu și SOS",
+  "@onboarding_permissions_title": {
+    "description": "Title for the onboarding permissions step."
+  },
+  "onboarding_permissions_location_reason": "Locația arată unde ești pe hartă și te avertizează dacă ieși de pe traseu.",
+  "@onboarding_permissions_location_reason": {
+    "description": "Reason for requesting location permission during onboarding."
+  },
+  "onboarding_permissions_notif_reason": "Notificările te anunță la apus, pericole în față și alerte SOS.",
+  "@onboarding_permissions_notif_reason": {
+    "description": "Reason for requesting notifications permission during onboarding."
+  },
+  "onboarding_permissions_bt_reason": "Bluetooth trimite și primește SOS chiar fără semnal și arată grupul pe hartă.",
+  "@onboarding_permissions_bt_reason": {
+    "description": "Reason for requesting Bluetooth permission during onboarding."
+  },
+  "onboarding_permissions_allow": "Acordă permisiunile",
+  "@onboarding_permissions_allow": {
+    "description": "Primary button label to grant permissions during onboarding."
+  },
+  "@onboarding_emergency_title": {
+    "description": "Title for the onboarding emergency contact step."
+  },
+  "onboarding_emergency_subtitle": "Salvat local pe telefon. Îl poți suna sau trimite SMS rapid din ecranul SOS.",
+  "@onboarding_emergency_subtitle": {
+    "description": "Subtitle for the onboarding emergency contact step."
+  },
+  "onboarding_emergency_setup": "Configurează contactul",
+  "@onboarding_emergency_setup": {
+    "description": "Button label to set up the emergency contact during onboarding."
+  },
+  "@onboarding_offline_title": {
+    "description": "Title for the onboarding offline map download step."
+  },
+  "onboarding_offline_subtitle": "Pe munte semnalul dispare des. Îți sugerăm cel mai apropiat masiv:",
+  "@onboarding_offline_subtitle": {
+    "description": "Subtitle for the onboarding offline map download step."
+  },
+  "onboarding_offline_open_manager": "Deschide hărțile fără net",
+  "@onboarding_offline_open_manager": {
+    "description": "Button label to open the offline maps manager from onboarding."
+  },
+  "@onboarding_done_title": {
+    "description": "Title for the final onboarding completion step."
+  },
+  "@onboarding_done_subtitle": {
+    "description": "Subtitle for the final onboarding completion step."
+  },
+  "me_offline_maps_row": "Hărți fără net",
+  "@me_offline_maps_row": {
+    "description": "Me tab row title for offline maps."
+  },
+  "me_offline_maps_sub": "Masive descărcate și spațiu ocupat",
+  "@me_offline_maps_sub": {
+    "description": "Me tab row subtitle for offline maps."
+  },
+  "me_my_tours_row": "Turele mele",
+  "@me_my_tours_row": {
+    "description": "Me tab row title for user tours."
+  },
+  "me_my_tours_sub": "Trasee înregistrate și ture salvate",
+  "@me_my_tours_sub": {
+    "description": "Me tab row subtitle for user tours."
+  },
+  "me_settings_row": "Setări",
+  "@me_settings_row": {
+    "description": "Me tab row title for settings."
+  },
+  "me_settings_sub": "Cont, notificări, aspect și date",
+  "@me_settings_sub": {
+    "description": "Me tab row subtitle for settings."
+  },
+  "offline_storage_summary": "Spațiu ocupat: {used}",
+  "@offline_storage_summary": {
+    "description": "Summary label showing total offline map storage used.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
+  },
+  "offline_storage_empty": "Nicio hartă descărcată încă",
+  "@offline_storage_empty": {
+    "description": "Empty state message when no offline maps are downloaded."
+  },
+  "offline_last_updated": "Actualizat: {date}",
+  "@offline_last_updated": {
+    "description": "Label showing when an offline map was last updated.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "sun_scrubber_title": "Soarele pe hartă",
+  "@sun_scrubber_title": {
+    "description": "Title for the sun position scrubber sheet on the map."
+  },
+  "sun_scrubber_tilted_note": "Relief înclinat (60°) cu direcția umbrelor după soare.",
+  "@sun_scrubber_tilted_note": {
+    "description": "Note explaining tilted 60-degree terrain with sun-aligned hillshade."
+  },
+  "sun_scrubber_sunrise": "Răsărit {time}",
+  "@sun_scrubber_sunrise": {
+    "description": "Sunrise time label in the sun scrubber sheet.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sun_scrubber_sunset": "Apus {time}",
+  "@sun_scrubber_sunset": {
+    "description": "Sunset time label in the sun scrubber sheet.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sun_scrubber_azimuth": "Azimut {deg}°",
+  "@sun_scrubber_azimuth": {
+    "description": "Sun azimuth angle in degrees.",
+    "placeholders": {
+      "deg": {
+        "type": "int"
+      }
+    }
+  },
+  "sun_scrubber_altitude": "Altitudine {deg}°",
+  "@sun_scrubber_altitude": {
+    "description": "Sun altitude angle in degrees.",
+    "placeholders": {
+      "deg": {
+        "type": "int"
+      }
+    }
+  },
+  "sun_scrubber_now": "Acum",
+  "@sun_scrubber_now": {
+    "description": "Button label to reset the sun scrubber to the current time."
+  },
+  "compass_sheet_title": "Busolă",
+  "@compass_sheet_title": {
+    "description": "Title for the compass bottom sheet."
+  },
+  "compass_heading_label": "{deg}° {cardinal}",
+  "@compass_heading_label": {
+    "description": "Compass heading formatted with degrees and cardinal direction.",
+    "placeholders": {
+      "deg": {
+        "type": "int"
+      },
+      "cardinal": {
+        "type": "String"
+      }
+    }
+  },
+  "compass_bearing_to_peak": "Direcție spre {name}: {deg}° {cardinal}",
+  "@compass_bearing_to_peak": {
+    "description": "Bearing toward a selected peak with name, degrees, and cardinal direction.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "deg": {
+        "type": "int"
+      },
+      "cardinal": {
+        "type": "String"
+      }
+    }
+  },
+  "compass_turn_left": "Întoarce {deg}° spre stânga",
+  "@compass_turn_left": {
+    "description": "Guidance to turn left by a number of degrees to face the target.",
+    "placeholders": {
+      "deg": {
+        "type": "int"
+      }
+    }
+  },
+  "compass_turn_right": "Întoarce {deg}° spre dreapta",
+  "@compass_turn_right": {
+    "description": "Guidance to turn right by a number of degrees to face the target.",
+    "placeholders": {
+      "deg": {
+        "type": "int"
+      }
+    }
+  },
+  "compass_aligned": "Ești aliniat cu vârful",
+  "@compass_aligned": {
+    "description": "Status shown when the compass heading is aligned with the peak."
+  },
+  "compass_no_sensor": "Busola nu este disponibilă pe acest dispozitiv.",
+  "@compass_no_sensor": {
+    "description": "Message shown when the device lacks a compass sensor."
+  },
+  "massif_trails_count": "{count, plural, =1{1 traseu} few{{count} trasee} other{{count} de trasee}}",
+  "@massif_trails_count": {
+    "description": "Pluralized count of trails in a massif.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "massif_offline_ready": "Harta masivului e descărcată",
+  "@massif_offline_ready": {
+    "description": "Status label when the massif offline map is downloaded."
+  },
+  "massif_offline_download": "Descarcă harta fără net",
+  "@massif_offline_download": {
+    "description": "Action label to download the massif map for offline use."
+  },
+  "massif_no_signal_downloaded": "Fără semnal · harta descărcată funcționează normal",
+  "@massif_no_signal_downloaded": {
+    "description": "Banner message when offline but the massif map is downloaded."
+  },
+  "massif_no_signal_missing": "Fără semnal · descarcă masivul când prinzi net",
+  "@massif_no_signal_missing": {
+    "description": "Banner message when offline and the massif map is not downloaded."
+  },
+  "cabin_sheet_elevation": "Altitudine {ele} m",
+  "@cabin_sheet_elevation": {
+    "description": "Elevation of a mountain cabin in meters.",
+    "placeholders": {
+      "ele": {
+        "type": "int"
+      }
+    }
+  },
+  "cabin_sheet_distance": "la {dist}",
+  "@cabin_sheet_distance": {
+    "description": "Distance from the user to the cabin.",
+    "placeholders": {
+      "dist": {
+        "type": "String"
+      }
+    }
+  },
+  "cabin_sheet_phone": "Sună cabana",
+  "@cabin_sheet_phone": {
+    "description": "Action button to call the mountain cabin."
+  },
+  "cabin_sheet_navigate": "Navighează până aici",
+  "@cabin_sheet_navigate": {
+    "description": "Action button to navigate to the mountain cabin."
+  },
+  "cabin_sheet_copy_coords": "Copiază coordonatele",
+  "@cabin_sheet_copy_coords": {
+    "description": "Action button to copy the cabin coordinates."
+  },
+  "journal_today_title": "Statistici azi",
+  "@journal_today_title": {
+    "description": "Section title for today's hiking statistics in the journal."
+  },
+  "journal_today_empty": "Nicio tură înregistrată azi.",
+  "@journal_today_empty": {
+    "description": "Empty state when no hike has been recorded today."
+  },
+  "crowd_conditions_title": "Ce zic drumeții",
+  "@crowd_conditions_title": {
+    "description": "Title for crowdsourced trail conditions section."
+  },
+  "crowd_conditions_subtitle": "Ultimele 7 zile · {count} raportări",
+  "@crowd_conditions_subtitle": {
+    "description": "Subtitle showing the 7-day window and count of hiker condition reports.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "condition_label_dry": "Uscat",
+  "@condition_label_dry": {
+    "description": "Trail condition label for dry terrain."
+  },
+  "condition_label_wind": "Vânt",
+  "@condition_label_wind": {
+    "description": "Trail condition label for windy conditions."
+  },
+  "condition_label_fog": "Ceață",
+  "@condition_label_fog": {
+    "description": "Trail condition label for foggy conditions."
+  },
+  "segment_sheet_title": "Porțiune de traseu",
+  "@segment_sheet_title": {
+    "description": "Title for the trail segment detail sheet."
+  },
+  "segment_sheet_range": "km {startKm} – {endKm}",
+  "@segment_sheet_range": {
+    "description": "Kilometer range of a trail segment.",
+    "placeholders": {
+      "startKm": {
+        "type": "String"
+      },
+      "endKm": {
+        "type": "String"
+      }
+    }
+  },
+  "segment_sheet_grade": "Pantă medie {pct}%",
+  "@segment_sheet_grade": {
+    "description": "Average slope grade percentage of a trail segment.",
+    "placeholders": {
+      "pct": {
+        "type": "String"
+      }
+    }
+  },
+  "activity_picker_title": "Ce faci azi?",
+  "@activity_picker_title": {
+    "description": "Title of the activity picker sheet shown before starting a recording."
+  },
+  "activity_picker_subtitle": "Alege activitatea ca să adaptăm statisticile și profilul turei.",
+  "@activity_picker_subtitle": {
+    "description": "Subtitle explaining why the user picks an activity type."
+  },
+  "activity_type_hike": "Drumeție",
+  "@activity_type_hike": {
+    "description": "Activity type label for hiking."
+  },
+  "activity_type_ski_touring": "Schi de tură",
+  "@activity_type_ski_touring": {
+    "description": "Activity type label for ski touring."
+  },
+  "activity_type_resort_ski": "Pârtie",
+  "@activity_type_resort_ski": {
+    "description": "Activity type label for resort skiing or snowboarding."
+  },
+  "activity_type_snowshoe": "Rachete de zăpadă",
+  "@activity_type_snowshoe": {
+    "description": "Activity type label for snowshoeing."
+  },
+  "activity_type_hike_desc": "Traseu pe jos, statistici clasice de drumeție",
+  "@activity_type_hike_desc": {
+    "description": "Short description for the hiking activity type."
+  },
+  "activity_type_ski_touring_desc": "Urcare + coborâri, pante peste 30° marcate",
+  "@activity_type_ski_touring_desc": {
+    "description": "Short description for the ski touring activity type."
+  },
+  "activity_type_resort_ski_desc": "Schi alpin sau snowboard pe pârtie",
+  "@activity_type_resort_ski_desc": {
+    "description": "Short description for the resort ski activity type."
+  },
+  "activity_type_snowshoe_desc": "Drumeție pe zăpadă cu rachete",
+  "@activity_type_snowshoe_desc": {
+    "description": "Short description for the snowshoe activity type."
+  },
+  "googlePlacePhotosTitle": "Fotografii comunitate",
+  "@googlePlacePhotosTitle": {
+    "description": "Section heading for live Google Places community photos on a trail."
+  },
+  "googlePlacePhotosViewOnMaps": "Vezi pe Google Maps",
+  "@googlePlacePhotosViewOnMaps": {
+    "description": "Attribution link opening the trail place on Google Maps."
+  },
+  "googlePlacePhotosOpenInMaps": "Deschide în Google Maps",
+  "@googlePlacePhotosOpenInMaps": {
+    "description": "Action link in the photo lightbox opening the photo or place in Google Maps."
+  },
+  "googlePlacePhotosCloseTooltip": "Închide fotografia",
+  "@googlePlacePhotosCloseTooltip": {
+    "description": "Tooltip for the close button in the Google Maps photo lightbox."
+  },
+  "googlePlacePhotosSemantics": "Fotografie Google Maps",
+  "@googlePlacePhotosSemantics": {
+    "description": "Semantic accessibility label for a live Google Maps trail photo."
+  },
+  "photo_credit_illustrative": "Imagine ilustrativă · Munții {massif}",
+  "@photo_credit_illustrative": {
+    "description": "Photo credit caption for an illustrative massif photo.",
+    "placeholders": {
+      "massif": {
+        "type": "String"
+      }
+    }
+  },
+  "photo_credit_illustrative_generic": "Imagine ilustrativă",
+  "@photo_credit_illustrative_generic": {
+    "description": "Photo credit caption for an illustrative photo without massif name."
+  },
+  "photo_credit_on_unsplash": "Foto: {author} pe Unsplash",
+  "@photo_credit_on_unsplash": {
+    "description": "Attribution line for an Unsplash photo.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "photo_credit_on_pexels": "Foto: {author} pe Pexels",
+  "@photo_credit_on_pexels": {
+    "description": "Attribution line for a Pexels photo.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "photo_credit_details_title": "Detalii fotografie",
+  "@photo_credit_details_title": {
+    "description": "Title of the photo credit details sheet."
+  },
+  "photo_credit_author_label": "Autor",
+  "@photo_credit_author_label": {
+    "description": "Label for photo author in details sheet."
+  },
+  "photo_credit_license_label": "Licență",
+  "@photo_credit_license_label": {
+    "description": "Label for photo license in details sheet."
+  },
+  "photo_credit_source_label": "Sursă",
+  "@photo_credit_source_label": {
+    "description": "Label for photo source in details sheet."
+  },
+  "photo_credit_open_source": "Deschide sursa",
+  "@photo_credit_open_source": {
+    "description": "Action button to open the photo source link."
+  },
+  "start_photo_section_title": "Locul de plecare",
+  "@start_photo_section_title": {
+    "description": "Section heading for trailhead start photo."
+  },
+  "start_photo_hiker_credit": "Poză de la {author} · {date}",
+  "@start_photo_hiker_credit": {
+    "description": "Attribution for a hiker-submitted trailhead photo with author and date.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "start_photo_hiker_credit_anon": "Poză de la un drumeț · {date}",
+  "@start_photo_hiker_credit_anon": {
+    "description": "Attribution for an anonymous hiker-submitted trailhead photo.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "start_photo_mapillary_credit": "Poză de pe Mapillary · {creator} · {date}",
+  "@start_photo_mapillary_credit": {
+    "description": "Attribution for a Mapillary trailhead photo with creator and date.",
+    "placeholders": {
+      "creator": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "start_photo_mapillary_credit_short": "Poză de pe Mapillary · {date}",
+  "@start_photo_mapillary_credit_short": {
+    "description": "Attribution for a Mapillary trailhead photo with date only.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "start_photo_open_mapillary": "Deschide pe Mapillary",
+  "@start_photo_open_mapillary": {
+    "description": "Action link to open trailhead photo on Mapillary."
+  },
+  "start_photo_report_action": "Raportează poza",
+  "@start_photo_report_action": {
+    "description": "Action button to report an inaccurate trailhead photo."
+  },
+  "start_photo_report_confirm": "Poza nu arată locul de plecare?",
+  "@start_photo_report_confirm": {
+    "description": "Confirmation prompt before reporting a trailhead photo."
+  },
+  "start_photo_report_sent": "Mulțumim. Raportul a fost înregistrat.",
+  "@start_photo_report_sent": {
+    "description": "Feedback shown after submitting a trailhead photo report."
+  },
+  "start_photo_report_already": "Ai raportat deja această poză.",
+  "@start_photo_report_already": {
+    "description": "Feedback shown if the user already reported this trailhead photo."
+  },
+  "unmarked_trail_notice": "Potecă nemarcată. Ai harta descărcată înainte să pleci.",
+  "@unmarked_trail_notice": {
+    "description": "Warning notice for unmarked trails advising offline map download."
+  },
+  "start_photo_prompt_title": "Faci o poză la intrarea în traseu?",
+  "@start_photo_prompt_title": {
+    "description": "Prompt title asking hiker to capture a trailhead photo."
+  },
+  "start_photo_prompt_body": "Îi ajuți pe drumeții care vin după tine să găsească ușor plecarea. Datele GPS sunt șterse automat.",
+  "@start_photo_prompt_body": {
+    "description": "Prompt body explaining why trailhead photos help and that GPS metadata is stripped."
+  },
+  "start_photo_prompt_take": "Fă o poză",
+  "@start_photo_prompt_take": {
+    "description": "Button label to take a trailhead photo."
+  },
+  "start_photo_prompt_skip": "Nu acum",
+  "@start_photo_prompt_skip": {
+    "description": "Button label to skip taking a trailhead photo."
+  },
+  "start_photo_prompt_retake": "Refă",
+  "@start_photo_prompt_retake": {
+    "description": "Button label to retake the trailhead photo."
+  },
+  "start_photo_prompt_send_start": "Trimite și pornește",
+  "@start_photo_prompt_send_start": {
+    "description": "Button label to upload the trailhead photo and start navigation."
+  },
+  "start_photo_queued_offline": "Mulțumim. Poza se trimite când ai semnal.",
+  "@start_photo_queued_offline": {
+    "description": "Notice that the trailhead photo is queued for offline upload."
+  },
+  "start_photo_uploaded_thanks": "Mulțumim pentru poza de la intrarea în traseu.",
+  "@start_photo_uploaded_thanks": {
+    "description": "Confirmation toast after uploading a trailhead photo."
+  },
+  "start_photo_exif_note": "Datele EXIF și GPS sunt șterse automat înainte de trimitere.",
+  "@start_photo_exif_note": {
+    "description": "Privacy note explaining EXIF and GPS metadata stripping."
+  },
+  "layers_field_photos": "Poze de pe teren",
+  "@layers_field_photos": {
+    "description": "Map layer toggle label for field photos."
+  },
+  "layers_field_photos_subtitle": "Poze de la drumeți și Mapillary (zoom apropiat)",
+  "@layers_field_photos_subtitle": {
+    "description": "Subtitle for the field photos map layer toggle."
+  },
+  "layers_legend_stripe": "Bandă (creastă)",
+  "@layers_legend_stripe": {
+    "description": "Map legend label for stripe trail marking (ridge route)."
+  },
+  "layers_legend_triangle": "Triunghi (vârf)",
+  "@layers_legend_triangle": {
+    "description": "Map legend label for triangle trail marking (peak route)."
+  },
+  "layers_legend_cross": "Cruce (legătură)",
+  "@layers_legend_cross": {
+    "description": "Map legend label for cross trail marking (connector route)."
+  },
+  "layers_legend_dot": "Punct (circuit)",
+  "@layers_legend_dot": {
+    "description": "Map legend label for dot trail marking (loop route)."
+  },
+  "layers_legend_contours": "Curbe de nivel",
+  "@layers_legend_contours": {
+    "description": "Map legend label for elevation contour lines."
+  },
+  "layers_legend_water": "Izvor / Apă",
+  "@layers_legend_water": {
+    "description": "Map legend label for water source or spring."
+  },
+  "map_choose_trail": "Alege traseul",
+  "@map_choose_trail": {
+    "description": "Bottom sheet title when tapping a tight map cluster to pick one of its trails."
+  },
+  "error_generic_friendly": "Nu am putut încărca datele acum. Încearcă din nou.",
+  "error_network_friendly": "Fără conexiune la server. Verifică semnalul și încearcă din nou.",
+  "error_offline_maps_load_failed": "Nu am putut încărca hărțile. Încearcă din nou.",
+  "error_offline_maps_auth_required": "Intră în cont ca să vezi și să descarci hărțile fără net.",
+  "error_retry": "Încearcă din nou",
+  "map_sheet_list_action": "Listă",
+  "map_trails_in_area_count": "{count, plural, =1{1 traseu în zonă} few{{count} trasee în zonă} other{{count} de trasee în zonă}}",
+  "@map_trails_in_area_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "search_recent_heading": "Recente",
+  "search_clear_short": "Șterge",
+  "filters_title": "Filtre",
+  "filters_any": "Orice",
+  "filters_under_hours": "Sub {hours} h",
+  "@filters_under_hours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "filters_up_to_distance": "Până la {distance}",
+  "@filters_up_to_distance": {
     "placeholders": {
       "distance": {
         "type": "String"
       }
     }
   },
-  "nav_min_climb": "Urcare minimă",
-  "nav_shortest_path": "Drum minim",
-  "nav_next_summit": "Vârf {elevation} · peste {distance}",
-  "@nav_next_summit": {
+  "filters_up_to_climb": "Până la {elevation} urcare",
+  "@filters_up_to_climb": {
     "placeholders": {
       "elevation": {
+        "type": "String"
+      }
+    }
+  },
+  "filters_type_title": "Tip",
+  "filters_type_all": "Toate",
+  "filters_starts_near_station": "Pornește lângă o gară",
+  "list_sort_recommended": "Cele mai potrivite",
+  "layers_base_terrain": "Teren",
+  "layers_section_on_map": "Pe hartă",
+  "layers_other_maps": "Alte hărți",
+  "layers_waymarks_short": "Marcaje",
+  "layers_waymarks_subtitle": "Semnele de pe stânci și copaci",
+  "layers_salvamont_subtitle": "Baze și refugii de salvare montană",
+  "search_cabins_heading": "Cabane",
+  "search_stations_heading": "Gări",
+  "search_massif_type": "Masiv",
+  "trail_hero_photo_counter": "{total, plural, =1 {{current} / {total} poză} few {{current} / {total} poze} other {{current} / {total} de poze}}",
+  "@trail_hero_photo_counter": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "trail_elevation_profile_title": "Profil de altitudine",
+  "trail_about_title": "Despre traseu",
+  "trail_technical_details_title": "Detalii tehnice",
+  "trail_fact_train": "Gara {station} e la {distance} de start",
+  "@trail_fact_train": {
+    "placeholders": {
+      "station": {
         "type": "String"
       },
       "distance": {
         "type": "String"
       }
     }
-  }
+  },
+  "trail_fact_train_near": "Gara {station} este lângă start",
+  "@trail_fact_train_near": {
+    "placeholders": {
+      "station": {
+        "type": "String"
+      }
+    }
+  },
+  "trail_fact_marking": "Marcaj: {marking}",
+  "@trail_fact_marking": {
+    "placeholders": {
+      "marking": {
+        "type": "String"
+      }
+    }
+  },
+  "trail_fact_water_reported": "Apă raportată pe traseu",
+  "trail_fact_water_named": "Apă pe traseu: {name}",
+  "@trail_fact_water_named": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "trail_reviews_be_first": "Fii primul care scrie o recenzie",
+  "trail_reviews_summary_from": "Rezumat din {count} recenzii",
+  "@trail_reviews_summary_from": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trail_weather_short_title": "Vremea",
+  "trail_weather_hourly_link": "Pe ore",
+  "trail_weather_today": "Azi",
+  "trail_crowd_now_quiet": "Acum: puțină lume",
+  "trail_crowd_now_busy": "Acum: aglomerat",
+  "trail_menu_group": "Mergi cu grupul",
+  "trail_stat_distance_label": "Distanță",
+  "trail_stat_climb_label": "Urcare",
+  "trail_stat_time_label": "Timp",
+  "nav_ready_gps_good": "GPS bun",
+  "nav_ready_gps_weak": "GPS slab",
+  "nav_ready_stat_time": "timp",
+  "nav_ready_stat_distance": "distanță",
+  "nav_ready_battery_hours": "Baterie {percent}% · ajunge pentru ~{hours} h",
+  "@nav_ready_battery_hours": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "nav_ready_permissions_hint": "Notificările și locația «Mereu» păstrează ghidajul activ cu ecranul blocat.",
+  "nav_ready_permissions_allow": "Activează",
+  "nav_remaining_short": "rămași",
+  "nav_to_summit": "până sus",
+  "nav_altitude": "altitudine",
+  "nav_sunset_note_ok": "Apus la {sunset}. Ajungi la vârf la {arrival}, ai timp de coborâre.",
+  "@nav_sunset_note_ok": {
+    "placeholders": {
+      "sunset": {
+        "type": "String"
+      },
+      "arrival": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_sunset_note_tight": "Apus la {sunset}. Ajungi la vârf la {arrival}, grăbește-te.",
+  "@nav_sunset_note_tight": {
+    "placeholders": {
+      "sunset": {
+        "type": "String"
+      },
+      "arrival": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_sunset_note_after_now": "Soarele a apus. Ai nevoie de frontală.",
+  "nav_sunset_note_after_eta": "Apus la {sunset}. Ajungi după apus ({arrival}), ia în calcul să te întorci.",
+  "@nav_sunset_note_after_eta": {
+    "placeholders": {
+      "sunset": {
+        "type": "String"
+      },
+      "arrival": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_status_gps_lost": "GPS pierdut",
+  "nav_status_calibrating": "Calibrăm GPS ({count}/{total})",
+  "@nav_status_calibrating": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "nav_status_sunset": "Apus {sunset}",
+  "@nav_status_sunset": {
+    "placeholders": {
+      "sunset": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_status_sos": "SOS activ",
+  "nav_btn_pause": "Pauză",
+  "nav_btn_finish": "Termină",
+  "nav_pause_live_location_note": "Timpul e oprit. Locația live merge mai departe.",
+  "nav_sunset_in": "Apune în {duration}.",
+  "@nav_sunset_in": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_sunset_passed": "Soarele a apus.",
+  "nav_sunset_still_dark": "Încă e întuneric.",
+  "nav_sunset_descent_need": "Până jos ai nevoie de {duration}.",
+  "@nav_sunset_descent_need": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_sunset_advice_generic": "Întoarce-te acum sau coboară pe drumul cel mai scurt.",
+  "nav_sunset_advice_via": "Întoarce-te acum sau coboară pe drumul cel mai scurt, prin {route}.",
+  "@nav_sunset_advice_via": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_sunset_show_descent": "Arată coborârea",
+  "nav_sunset_have_headlamp": "Am lanternă, continui",
+  "nav_recording_speed_now": "viteză acum",
+  "nav_menu_to_dest": "Spre {dest} · {eta}",
+  "@nav_menu_to_dest": {
+    "placeholders": {
+      "dest": {
+        "type": "String"
+      },
+      "eta": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_menu_now_alt": "acum {alt}",
+  "@nav_menu_now_alt": {
+    "placeholders": {
+      "alt": {
+        "type": "String"
+      }
+    }
+  },
+  "nav_menu_group": "Grupul",
+  "nav_menu_group_count": "{count} pe hartă",
+  "@nav_menu_group_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nav_menu_live_on": "Pornită",
+  "nav_menu_live_off": "Oprită",
+  "nav_menu_alerts_summary": "Ieșire de pe potecă · Apus",
+  "nav_menu_layers_3d": "Straturi și 3D",
+  "nav_menu_layers_3d_on": "3D activ",
+  "nav_menu_add_point_label": "Adaugă un punct",
+  "nav_exit_confirm_primary": "Da, am terminat",
+  "nav_exit_give_up": "Renunț la tură",
+  "nav_exit_give_up_title": "Renunți la tură?",
+  "nav_exit_give_up_body": "Datele înregistrate până acum se șterg și nu pot fi recuperate.",
+  "nav_exit_give_up_confirm": "Da, renunț",
+  "nav_exit_back": "Înapoi",
+  "nav_exit_activity_type": "Tip de activitate",
+  "nav_exit_continue_short": "Continuă",
+  "me_guest_title": "Oaspete",
+  "me_stats_summary": "{hikes, plural, =0{0 ture} one{1 tură} few{{hikes} ture} other{{hikes} de ture}} · {distance} · {peaks, plural, =0{0 vârfuri} one{1 vârf} few{{peaks} vârfuri} other{{peaks} de vârfuri}}",
+  "@me_stats_summary": {
+    "placeholders": {
+      "hikes": {
+        "type": "int"
+      },
+      "distance": {
+        "type": "String"
+      },
+      "peaks": {
+        "type": "int"
+      }
+    }
+  },
+  "me_offline_pack_ready": "Gata",
+  "me_offline_pack_downloading": "Se descarcă · {percent}%",
+  "@me_offline_pack_downloading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "me_offline_add_massif": "Adaugă un masiv",
+  "me_saved_count": "{count, plural, =0{0 trasee} one{1 traseu} few{{count} trasee} other{{count} de trasee}}",
+  "@me_saved_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "me_my_tours_latest": "Ultima: {name}",
+  "@me_my_tours_latest": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "me_my_tours_empty": "Nicio tură încă",
+  "me_group_row": "Grupul meu",
+  "me_group_empty": "Pornește sau intră într-un grup",
+  "me_group_active": "{names} · {count, plural, one{1 pe hartă} few{{count} pe hartă} other{{count} pe hartă}}",
+  "@me_group_active": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "me_group_solo": "Grup activ · {code}",
+  "@me_group_solo": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "me_emergency_add": "Adaugă un contact",
+  "community_reel_empty_nearby_title": "Nu e nimeni pe aproape încă",
+  "community_reel_see_whole_country": "Vezi toată țara",
+  "community_reel_send_label": "Trimite",
+  "community_post_comments_count": "{count, plural, =0{0 comentarii} =1{1 comentariu} few{{count} comentarii} other{{count} de comentarii}}",
+  "@community_post_comments_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "community_comment_reply": "Răspunde",
+  "community_comment_reply_hint": "Răspunde lui {name}…",
+  "@community_comment_reply_hint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "community_comment_input_hint": "Scrie un comentariu…",
+  "community_comment_send_tooltip": "Trimite comentariul",
+  "community_comment_like_tooltip": "Apreciază comentariul",
+  "splash_tagline": "Trasee și siguranță în Carpați",
+  "login_title": "Intră în cont",
+  "login_subtitle": "Turele și listele tale te așteaptă.",
+  "login_cta": "Intră",
+  "login_no_account": "N-ai cont?",
+  "login_create_one": "Fă-ți unul",
+  "onboarding_consent_title": "Înainte să începi",
+  "onboarding_consent_terms": "Termeni și condiții",
+  "onboarding_consent_privacy": "Politica de confidențialitate",
+  "onboarding_consent_read_all": "Citește tot",
+  "onboarding_consent_accept": "Accept și continuă",
+  "onboarding_consent_decline": "Nu accept",
+  "onboarding_consent_guest_note": "Poți folosi harta și SOS fără cont.",
+  "onboarding_welcome_title": "Muntele, mai aproape și mai sigur.",
+  "onboarding_welcome_bullet_1": "Hărți care merg fără semnal",
+  "onboarding_welcome_bullet_2": "SOS care merge și fără rețea",
+  "onboarding_welcome_bullet_3": "Trasee la care ajungi cu trenul",
+  "onboarding_welcome_start": "Începe",
+  "onboarding_welcome_have_account": "Am deja cont",
+  "onboarding_account_title": "Salvează-ți turele și grupul",
+  "onboarding_account_subtitle": "Le găsești pe orice telefon și vezi cine e cu tine pe munte.",
+  "onboarding_account_email": "Continuă cu email",
+  "onboarding_account_later": "Mai târziu",
+  "onboarding_pace_train_toggle": "Vin mai mult cu trenul",
+  "onboarding_location_title": "Ca să te găsim pe hartă și în caz de SOS",
+  "onboarding_location_allow": "Permite locația",
+  "onboarding_location_later": "Nu acum",
+  "onboarding_notifications_title": "Notificări",
+  "onboarding_notifications_subtitle": "Îți trimitem alerte meteo, avertizări de traseu și mesaje de la grup.",
+  "onboarding_notifications_allow": "Permite",
+  "onboarding_notifications_later": "Mai târziu",
+  "onboarding_emergency_title": "Pe cine anunțăm dacă ai nevoie de ajutor?",
+  "onboarding_emergency_pick": "Alege din agendă",
+  "onboarding_offline_title": "Descarcă harta muntelui la care mergi",
+  "onboarding_offline_wifi_note": "Pe Wi-Fi, durează cam un minut.",
+  "onboarding_done_title": "Gata, ești pregătit",
+  "onboarding_done_subtitle": "Poți schimba oricând totul din Eu.",
+  "onboarding_done_cta": "Mergi la hartă",
+  "settings_replay_onboarding": "Vezi din nou prezentarea",
+  "reviews_all_title": "Toate recenziile",
+  "reviews_sort_newest": "Cele mai noi",
+  "reviews_sort_helpful": "Cele mai utile",
+  "review_composer_title": "Recenzie",
+  "review_composer_rating_q": "Cum a fost tura?",
+  "review_composer_rating_hint": "Atinge o stea",
+  "review_composer_conditions_q": "Cum era poteca?",
+  "review_composer_tip_hint": "Ce le-ai spune prietenilor? De exemplu: cât ți-a luat, unde ai făcut pauză, dacă era apă.",
+  "review_composer_publish": "Publică",
+  "gallery_filter_recent": "Recente",
+  "gallery_filter_views": "Priveliști",
+  "gallery_filter_winter": "Iarna",
+  "gallery_filter_trail": "Traseul",
+  "gallery_photos_count": "Poze · {count}",
+  "@gallery_photos_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "getting_there_title": "Cum ajungi",
+  "getting_there_by_train": "Cu trenul",
+  "getting_there_by_car": "Cu mașina",
+  "getting_there_cfr_note": "Orele sunt după mersul CFR. Verifică înainte să pleci.",
+  "getting_there_open_maps": "Deschide în Hărți",
+  "getting_there_see_all": "Vezi cum ajungi",
+  "offline_sheet_title": "Descarcă traseul",
+  "offline_sheet_subtitle": "Harta merge și sus, unde nu ai semnal.",
+  "offline_sheet_radius": "Traseul + 2 km în jur · {mb} MB",
+  "@offline_sheet_radius": {
+    "placeholders": {
+      "mb": {
+        "type": "int"
+      }
+    }
+  },
+  "offline_sheet_downloading": "Se descarcă... {pct} %",
+  "@offline_sheet_downloading": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "offline_sheet_mb_progress": "{done} din {total} MB",
+  "@offline_sheet_mb_progress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "offline_sheet_mobile_data": "Merge și pe date mobile",
+  "offline_sheet_wifi_only": "Doar pe Wi-Fi",
+  "offline_sheet_wifi_wait": "Așteaptă să fii pe Wi-Fi",
+  "offline_sheet_stop": "Oprește",
+  "offline_sheet_continue_bg": "Continuă în fundal",
+  "before_go_progress": "{done} din {total}",
+  "@before_go_progress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "before_go_auto_pill": "automat",
+  "before_go_water": "Apă 2 litri",
+  "before_go_flashlight": "Lanternă",
+  "before_go_battery": "Baterie peste 70 %",
+  "before_go_map_downloaded": "Harta descărcată",
+  "before_go_wind_jacket": "Geacă de vânt",
+  "before_go_share_route": "Trimite cuiva traseul",
+  "before_go_note": "Poți porni și fără toate bifele.",
+  "before_go_start_cta": "Pornește traseul",
+  "group_sheet_title": "Mergi cu grupul",
+  "group_sheet_subtitle": "Vă vedeți unul pe altul pe hartă",
+  "group_sheet_code_label": "Codul grupului",
+  "group_sheet_scan_hint": "Prietenii scanează sau scriu codul în hiiko",
+  "group_sheet_whatsapp": "Trimite pe WhatsApp",
+  "group_sheet_copy_link": "Copiază link",
+  "group_sheet_members_count": "În grup · {count}",
+  "@group_sheet_members_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "group_sheet_start_cta": "Pornim",
+  "my_tours_title": "Turele mele",
+  "my_tours_period_week": "Săptămână",
+  "my_tours_period_month": "Lună",
+  "my_tours_period_year": "An",
+  "my_tours_stat_distance": "distanță",
+  "my_tours_stat_ascent": "urcare",
+  "my_tours_stat_time": "pe munte",
+  "my_tours_km_per_month": "Kilometri pe lună",
+  "my_tours_count_in_year": "{count} ture în {year}",
+  "@my_tours_count_in_year": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "year": { "type": "int" }
+    }
+  },
+  "my_tours_peaks_title": "Vârfurile mele",
+  "my_tours_see_list": "Vezi lista",
+  "my_tours_peaks_empty": "Încă nu ai vârfuri înregistrate.",
+  "my_tours_empty": "Turele înregistrate sau importate apar aici.",
+  "settings_section_on_mountain": "Pe munte",
+  "settings_section_safety": "Siguranță",
+  "settings_section_help": "Ajutor",
+  "offline_catalog_error_retry": "Nu pot încărca lista de hărți acum. Încearcă din nou când ai semnal.",
+  "emergency_contact_sms_intro": "Când apeși SOS, îți pregătim un SMS cu locul tău către ei. Îl trimiți tu, dintr-o apăsare.",
+  "emergency_contact_primary_badge": "principal",
+  "emergency_contact_add": "Adaugă un contact",
+  "emergency_contact_what_they_receive": "Ce primesc",
+  "emergency_contact_sms_prepared": "SMS pregătit · îl trimiți de pe numărul tău",
+  "emergency_contact_return_time_toggle": "Trimite și ora la care plănuiesc să mă întorc",
+  "emergency_contact_return_time_sub": "O luăm din tura pe care ai pornit-o.",
+  "alert_still_there": "Încă e acolo",
+  "alert_gone": "Nu mai e",
+  "alert_thanks_helped": "Mulțumim! Ai ajutat {count} drumeți din spate.",
+  "@alert_thanks_helped": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "alert_report_question": "Ce ai văzut?",
+  "alert_report_subtitle": "Îi ajuți pe cei care vin din spate.",
+  "alert_report_detail_hint": "Adaugă un detaliu (opțional)",
+  "alert_report_submit": "Trimite",
+  "alert_report_offline_note": "Se trimite și fără semnal, când prinzi net.",
+  "alert_ttl_stays": "Rămâne",
+  "alert_on_trail_count": "{count} alerte pe traseu",
+  "@alert_on_trail_count": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "alert_hikers_now": "{count} drumeți pe traseu acum",
+  "@alert_hikers_now": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "alert_last_30_min": "ultimele 30 min",
+  "alert_now_on_trail_title": "Acum pe traseu",
+  "alert_hikers_half_hour": "drumeți\nîn ultima jumătate de oră",
+  "alert_now_pill": "acum",
+  "alert_when_busy": "Când e aglomerat",
+  "alert_today": "azi",
+  "alert_active_title": "Alerte active",
+  "alert_useful_points": "Puncte utile",
+  "alert_report_something": "Raportează ceva",
+  "alert_ridge_wind_body": "Rafale de {kmh} km/h după ora {hour}. Ești la {minutes} min de creastă.",
+  "@alert_ridge_wind_body": {
+    "placeholders": {
+      "kmh": { "type": "int" },
+      "hour": { "type": "int" },
+      "minutes": { "type": "int" }
+    }
+  },
+  "alert_ridge_avoid": "Ocolește creasta",
+  "alert_ridge_understood": "Am înțeles",
+  "alert_freezing_chip": "Îngheț pe traseu · ia colțari",
+  "alert_preview_title": "Previzualizare alerte H01–H05",
+
+  "emergency_contact_title": "Contact de urgență",
+  "vf45_journal_title": "Jurnal",
+  "vf45_journal_upcoming": "Urmează",
+  "vf45_journal_season": "Sezonul {year}",
+  "@vf45_journal_season": {
+    "placeholders": { "year": { "type": "int" } }
+  },
+  "vf45_journal_days": "zile",
+  "vf45_journal_on_mountain": "pe munte",
+  "vf45_journal_walked": "mers",
+  "vf45_journal_ascent": "urcare",
+  "vf45_journal_peaks": "vârfuri",
+  "vf45_journal_in_days": "în {days} zile",
+  "@vf45_journal_in_days": {
+    "placeholders": { "days": { "type": "int" } }
+  },
+  "vf45_journal_summary_line": "↑ {gain} urcați · {days} zile pe munte",
+  "@vf45_journal_summary_line": {
+    "placeholders": {
+      "gain": { "type": "String" },
+      "days": { "type": "int" }
+    }
+  },
+  "vf45_nearby_friends_title": "Prieteni aproape",
+  "vf45_nearby_friends_count": "{count} prieteni pe munte, lângă tine",
+  "@vf45_nearby_friends_count": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "vf45_nearby_show_me": "Arată-mă prietenilor din apropiere",
+  "vf45_nearby_show_me_sub": "Doar prietenii care sunt și ei pe munte te văd.",
+  "vf45_nearby_watch_record": "Pornește înregistrarea de pe ceas",
+  "vf45_official_map_title": "Harta oficială",
+  "vf45_official_map_pinch_hint": "Depărtează două degete ca să mărești",
+  "vf45_official_map_caption": "Harta Salvamont Bucegi, ediția 2025",
+  "vf45_official_map_offline_note": "Merge și fără net · ești pe Valea Cerbului",
+  "vf45_official_map_red_stripe": "Bandă roșie",
+  "vf45_official_map_blue_cross": "Cruce albastră",
+  "vf45_official_map_yellow_triangle": "Triunghi galben",
+  "vf45_companions_title": "Cu cine ai urcat",
+  "vf45_companions_tag": "Etichetează",
+  "vf45_companions_invite": "Invită",
+  "vf45_companions_how_did": "Cum v-ați descurcat",
+  "vf45_companions_this_month": "luna asta",
+  "vf45_companions_tab_ascent": "Urcare",
+  "vf45_companions_tab_time": "Timp",
+  "vf45_companions_tab_peaks": "Vârfuri",
+  "vf45_companions_compare": "Compară turele",
+  "vf45_companions_done": "Gata",
+  "vf45_snow_day_title": "Ziua pe zăpadă",
+  "vf45_snow_day_descents": "coborâri",
+  "vf45_snow_day_max_speed": "viteză max",
+  "vf45_snow_day_time": "timp",
+  "vf45_snow_day_segments": "Porțiunile zilei",
+  "vf45_snow_day_tap_hint": "atinge ⋯ ca să corectezi",
+  "vf45_snow_day_split_here": "Împarte aici",
+  "vf45_snow_day_is_ascent": "E urcare",
+  "vf45_snow_day_is_descent": "E coborâre",
+  "vf45_snow_day_delete_segment": "Șterge porțiunea",
+  "vf45_snow_day_save": "Salvează ziua",
+  "vf45_slopes_subtitle": "Pârtiile de pe Postăvarul",
+  "vf45_slopes_green": "verde",
+  "vf45_slopes_blue": "albastră",
+  "vf45_slopes_red": "roșie",
+  "vf45_slopes_black": "neagră",
+  "vf45_slopes_lifts": "telecabină, teleschi",
+  "vf45_slopes_no_live": "date din hartă, fără stare live",
+  "vf45_slopes_length": "lungime",
+  "vf45_slopes_drop": "diferență de nivel",
+  "vf45_slopes_start": "start",
+  "vf45_slopes_open_note": "Nu știm dacă e deschisă azi. Întreabă la stațiune.",
+  "vf45_slopes_navigate": "Navighează până la start",
+  "getting_there_parking_prefix": "Parcare",
+  "settings_language_and_units": "Limbă și unități",
+  "emergency_primary_sos_label": "Primul contact · îl anunțăm la SOS"
 }

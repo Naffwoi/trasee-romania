@@ -5,7 +5,7 @@ Supports:
 1. Full OpenStreetMap PBF scan (`--pbf romania-latest.osm.pbf`) enriched with 1-arcsec SRTM elevation (`DemTileCache`).
 2. Live online QLever / Overpass Romania extraction (`--online`) merged with verified Carpathian summit/ridge relays.
 3. Optional OpenCelliD Romania (`MCC=226`) CSV.gz merge (`--opencellid-csv 226.csv.gz`) with explicit CC BY-SA 4.0 attribution.
-4. Deterministic curated Carpathian seed mode (`--seed-only`) for CI / offline development environments without a local PBF.
+4. Deterministic curated Carpathian seed mode (`--seed-curated` / `--seed-only`) for CI / offline development environments without a local PBF.
 """
 
 from __future__ import annotations
@@ -16,33 +16,33 @@ from datetime import datetime, timezone
 import gzip
 import json
 import math
+import os
 from pathlib import Path
 import re
 import ssl
 import sys
+import tempfile
 from typing import Any, Iterable
 import urllib.parse
 import urllib.request
 
+from _geo_io import (
+    CARPATHIAN_SEED_SUMMITS_BY_ID,
+    haversine_m as haversine_meters,
+    make_ssl_context as _make_ssl_context,
+    write_text_atomic as _write_text_atomic,
+)
 from dem_elevation import DemTileCache
-
-
-def _make_ssl_context() -> ssl.SSLContext:
-    try:
-        import certifi
-
-        return ssl.create_default_context(cafile=certifi.where())
-    except ImportError:
-        for ca_path in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"):
-            if Path(ca_path).exists():
-                return ssl.create_default_context(cafile=ca_path)
-        return ssl.create_default_context()
 
 
 _SSL_CTX = _make_ssl_context()
 
 RO_LAT_MIN, RO_LAT_MAX = 43.4, 48.5
 RO_LON_MIN, RO_LON_MAX = 20.0, 30.0
+MIN_LANDMARK_ELEVATION_M = 650
+
+QLEVER_ENDPOINT = "https://qlever.dev/api/osm-planet"
+OVERPASS_ENDPOINT = "https://overpass-api.de/api/interpreter"
 
 CARRIER_ORANGE = 1
 CARRIER_VODAFONE = 2
@@ -67,6 +67,13 @@ EXCLUDED_TOWER_TYPES = {
 }
 
 LIFECYCLE_PREFIXES = ("disused:", "abandoned:", "demolished:", "razed:", "construction:", "proposed:")
+
+def _canonical_seed_peak(osm_id: int, display_name: str) -> list[Any]:
+    """Build a curated emergency landmark row from the shared canonical Carpathian summit table."""
+    _, _, lat, lon, ele_m, kind, _ = CARPATHIAN_SEED_SUMMITS_BY_ID[osm_id]
+    kind_int = 2 if kind == "pass" else 1
+    return [int(round(lat * 1e5)), int(round(lon * 1e5)), int(ele_m), kind_int, display_name]
+
 
 CURATED_CARPATHIAN_SEED: dict[str, list[list[Any]]] = {
     "towers": [
@@ -103,42 +110,33 @@ CURATED_CARPATHIAN_SEED: dict[str, list[list[Any]]] = {
     ],
     "peaks": [
         # [latE5, lonE5, eleM, kind (1=peak, 2=saddle, 3=hut), name]
-        [4544583, 2545639, 2505, 1, "Vf. Omu"],
-        [4542339, 2548811, 2498, 1, "Vf. Coștila"],
+        _canonical_seed_peak(1008, "Vf. Omu"),
+        _canonical_seed_peak(1012, "Vf. Coștila"),
         [4541472, 2549694, 2284, 1, "Crucea Caraiman"],
         [4540812, 2547450, 2216, 3, "Cabana Babele"],
-        [4559944, 2473611, 2544, 1, "Vf. Moldoveanu"],
-        [4558583, 2456083, 2535, 1, "Vf. Negoiu"],
-        [4560050, 2462850, 2315, 2, "Șaua Caprei"],
-        [4554028, 2522250, 2238, 1, "Vf. La Om (Piatra Craiului)"],
-        [4536611, 2287694, 2482, 1, "Vf. Retezat"],
-        [4535944, 2289028, 2509, 1, "Vf. Peleaga"],
-        [4534000, 2353917, 2519, 1, "Vf. Parângul Mare"],
-        [4532100, 2433700, 1668, 1, "Vf. Cozia"],
-        [4556861, 2556750, 1799, 1, "Vf. Postăvaru"],
-        [4552108, 2592703, 1954, 1, "Vf. Ciucaș"],
-        [4697750, 2595000, 1904, 1, "Vf. Toaca (Ceahlău)"],
-        [4745194, 2557444, 1651, 1, "Vf. Rarău"],
-        [4759556, 2463472, 2303, 1, "Vf. Pietrosul Rodnei"],
-        [4711972, 2518250, 2100, 1, "Vf. Pietrosul Călimanilor"],
-        [4727389, 2473528, 1611, 1, "Vf. Heniu Mare"],
+        _canonical_seed_peak(1001, "Vf. Moldoveanu"),
+        _canonical_seed_peak(1002, "Vf. Negoiu"),
+        _canonical_seed_peak(1039, "Șaua Caprei"),
+        _canonical_seed_peak(1017, "Vf. La Om (Piatra Craiului)"),
+        _canonical_seed_peak(1010, "Vf. Retezat"),
+        _canonical_seed_peak(1006, "Vf. Peleaga"),
+        _canonical_seed_peak(1005, "Vf. Parângul Mare"),
+        _canonical_seed_peak(1023, "Vf. Cozia"),
+        _canonical_seed_peak(1016, "Vf. Postăvaru"),
+        _canonical_seed_peak(1019, "Vf. Ciucaș"),
+        _canonical_seed_peak(1029, "Vf. Toaca (Ceahlău)"),
+        _canonical_seed_peak(1033, "Vf. Rarău"),
+        _canonical_seed_peak(1027, "Vf. Pietrosul Rodnei"),
+        _canonical_seed_peak(1031, "Vf. Pietrosul Călimanilor"),
+        _canonical_seed_peak(1050, "Vf. Heniu Mare"),
         [4773583, 2368056, 1307, 1, "Vf. Igniș"],
-        [4645611, 2557667, 1801, 1, "Vf. Harghita-Mădăraș"],
-        [4644097, 2268858, 1849, 1, "Vf. Bihorul Mare (Curcubăta Mare)"],
-        [4675917, 2279417, 1836, 1, "Vf. Vlădeasa"],
-        [4528139, 2253389, 2190, 1, "Vf. Țarcu"],
-        [4518056, 2205611, 1447, 1, "Vf. Semenic"],
+        _canonical_seed_peak(1035, "Vf. Harghita-Mădăraș"),
+        _canonical_seed_peak(1036, "Vf. Bihorul Mare (Curcubăta Mare)"),
+        _canonical_seed_peak(1037, "Vf. Vlădeasa"),
+        _canonical_seed_peak(1026, "Vf. Țarcu"),
+        _canonical_seed_peak(1052, "Vf. Semenic"),
     ],
 }
-
-
-def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    r = 6371000.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2.0) ** 2
-    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
 
 
 def parse_height_meters(raw: str | None, default_m: int) -> int:
@@ -351,19 +349,65 @@ def load_opencellid_romania(csv_gz_path: Path, dem: DemTileCache) -> list[tuple[
     return out
 
 
-def fetch_online_romania_towers_and_landmarks(
+def _finalize_towers_and_landmarks(
+    raw_towers_untyped: list[tuple[float, float, int, int]],
+    raw_landmarks: list[tuple[float, float, int, str, int | None]],
+    dem: DemTileCache,
+    min_landmark_ele_m: int = MIN_LANDMARK_ELEVATION_M,
+) -> tuple[list[tuple[float, float, int, int, int, int]], list[list[Any]]]:
+    """Enrich raw OSM towers & landmarks with DEM elevation and apply uniform filtering."""
+    tiles = {
+        (int(math.floor(lat)), int(math.floor(lon)))
+        for lat, lon, *_ in raw_towers_untyped
+    } | {
+        (int(math.floor(lat)), int(math.floor(lon)))
+        for lat, lon, _, _, tag_ele in raw_landmarks
+        if tag_ele is None
+    }
+    dem.ensure_tiles(tiles)
+
+    towers_out: list[tuple[float, float, int, int, int, int]] = []
+    for lat, lon, h_m, mask in raw_towers_untyped:
+        ele = dem.sample(lat, lon) or 0.0
+        towers_out.append((lat, lon, int(round(ele)), h_m, mask, SOURCE_OSM))
+
+    peaks_out: list[list[Any]] = []
+    for lat, lon, kind, name, tag_ele in raw_landmarks:
+        ele_val = tag_ele if tag_ele is not None else int(round(dem.sample(lat, lon) or 0.0))
+        if ele_val >= min_landmark_ele_m or kind == 3:
+            peaks_out.append([int(round(lat * 1e5)), int(round(lon * 1e5)), ele_val, kind, name])
+
+    peaks_out.sort(key=lambda r: (-int(r[2]), str(r[4])))
+    return towers_out, peaks_out
+
+
+def _collect_osm_feature(
+    lat: float,
+    lon: float,
+    tags: dict[str, str],
+    raw_towers_untyped: list[tuple[float, float, int, int]],
+    raw_landmarks: list[tuple[float, float, int, str, int | None]],
+) -> None:
+    if not (RO_LAT_MIN <= lat <= RO_LAT_MAX and RO_LON_MIN <= lon <= RO_LON_MAX):
+        return
+    tc = classify_osm_telecom_feature(tags)
+    if tc is not None:
+        raw_towers_untyped.append((float(lat), float(lon), tc[0], tc[1]))
+    lm = classify_osm_landmark(tags)
+    if lm is not None:
+        raw_landmarks.append((float(lat), float(lon), lm[0], lm[1], lm[2]))
+
+
+def _fetch_qlever_romania_towers_and_landmarks(
     dem: DemTileCache,
 ) -> tuple[list[tuple[float, float, int, int, int, int]], list[list[Any]]]:
-    """Fetch all Romania OSM telecom masts/towers and mountain landmarks via QLever SPARQL (or Overpass)."""
-    endpoint = "https://qlever.dev/api/osm-planet"
-
     def sparql_json(query: str) -> dict[str, Any]:
         req = urllib.request.Request(
-            endpoint,
+            QLEVER_ENDPOINT,
             data=urllib.parse.urlencode({"query": query}).encode("utf-8"),
             headers={
                 "Accept": "application/sparql-results+json",
-                "User-Agent": "WandererRO-Emergency112Builder/1.0",
+                "User-Agent": "HiikoRO-Emergency112Builder/1.0",
             },
         )
         with urllib.request.urlopen(req, timeout=45, context=_SSL_CTX) as resp:
@@ -380,7 +424,9 @@ def fetch_online_romania_towers_and_landmarks(
         '  UNION { ?item osmkey:man_made "tower" . ?item osmkey:tower:type "communication" . ?item ogc:sfIntersects osmrel:90689 . }\n'
         "  UNION { ?item osmkey:communication:mobile_phone ?mp . ?item ogc:sfIntersects osmrel:90689 . }\n"
         "  UNION { ?item osmkey:communication:gsm ?gsm . ?item ogc:sfIntersects osmrel:90689 . }\n"
+        "  UNION { ?item osmkey:communication:umts ?umts . ?item ogc:sfIntersects osmrel:90689 . }\n"
         "  UNION { ?item osmkey:communication:lte ?lte . ?item ogc:sfIntersects osmrel:90689 . }\n"
+        "  UNION { ?item osmkey:communication:nr ?nr . ?item ogc:sfIntersects osmrel:90689 . }\n"
         "}"
     )
     tower_uris = sorted({b["item"]["value"] for b in tower_uris_res["results"]["bindings"]})
@@ -464,62 +510,105 @@ def fetch_online_romania_towers_and_landmarks(
         if lm is not None:
             raw_landmarks.append((lat, lon, lm[0], lm[1], lm[2]))
 
-    tiles = {
-        (int(math.floor(lat)), int(math.floor(lon)))
-        for lat, lon, *_ in raw_towers_untyped
-    } | {
-        (int(math.floor(lat)), int(math.floor(lon)))
-        for lat, lon, _, _, tag_ele in raw_landmarks
-        if tag_ele is None
-    }
-    dem.ensure_tiles(tiles)
+    return _finalize_towers_and_landmarks(raw_towers_untyped, raw_landmarks, dem)
 
-    towers_out: list[tuple[float, float, int, int, int, int]] = []
-    for lat, lon, h_m, mask in raw_towers_untyped:
-        ele = dem.sample(lat, lon) or 0.0
-        towers_out.append((lat, lon, int(round(ele)), h_m, mask, SOURCE_OSM))
 
-    peaks_out: list[list[Any]] = []
-    for lat, lon, kind, name, tag_ele in raw_landmarks:
-        ele_val = tag_ele if tag_ele is not None else int(round(dem.sample(lat, lon) or 0.0))
-        if ele_val >= 650 or kind == 3:
-            peaks_out.append([int(round(lat * 1e5)), int(round(lon * 1e5)), ele_val, kind, name])
+def _fetch_overpass_romania_towers_and_landmarks(
+    dem: DemTileCache,
+) -> tuple[list[tuple[float, float, int, int, int, int]], list[list[Any]]]:
+    """Fallback online extractor using Overpass API when QLever is unavailable."""
+    query = (
+        "[out:json][timeout:90];\n"
+        "area(id:3600090689)->.ro;\n"
+        "(\n"
+        '  nwr["man_made"="communications_tower"](area.ro);\n'
+        '  nwr["man_made"~"^(mast|tower)$"]["tower:type"="communication"](area.ro);\n'
+        '  nwr["communication:mobile_phone"](area.ro);\n'
+        '  nwr["communication:gsm"="yes"](area.ro);\n'
+        '  nwr["communication:umts"="yes"](area.ro);\n'
+        '  nwr["communication:lte"="yes"](area.ro);\n'
+        '  nwr["communication:nr"="yes"](area.ro);\n'
+        '  node["natural"~"^(peak|saddle)$"]["name"](area.ro);\n'
+        '  nwr["tourism"~"^(alpine_hut|wilderness_hut)$"]["name"](area.ro);\n'
+        ");\n"
+        "out center tags;"
+    )
+    req = urllib.request.Request(
+        OVERPASS_ENDPOINT,
+        data=urllib.parse.urlencode({"data": query}).encode("utf-8"),
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "HiikoRO-Emergency112Builder/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=90, context=_SSL_CTX) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
 
-    return towers_out, peaks_out
+    raw_towers_untyped: list[tuple[float, float, int, int]] = []
+    raw_landmarks: list[tuple[float, float, int, str, int | None]] = []
+    for elem in data.get("elements", []):
+        tags = elem.get("tags")
+        if not isinstance(tags, dict):
+            continue
+        lat = elem.get("lat")
+        lon = elem.get("lon")
+        if lat is None or lon is None:
+            center = elem.get("center")
+            if isinstance(center, dict):
+                lat = center.get("lat")
+                lon = center.get("lon")
+        if lat is None or lon is None:
+            continue
+        _collect_osm_feature(
+            float(lat),
+            float(lon),
+            {str(k): str(v) for k, v in tags.items()},
+            raw_towers_untyped,
+            raw_landmarks,
+        )
+
+    return _finalize_towers_and_landmarks(raw_towers_untyped, raw_landmarks, dem)
+
+
+def fetch_online_romania_towers_and_landmarks(
+    dem: DemTileCache,
+) -> tuple[list[tuple[float, float, int, int, int, int]], list[list[Any]]]:
+    """Fetch all Romania OSM telecom masts/towers and mountain landmarks via QLever SPARQL, with Overpass fallback."""
+    try:
+        return _fetch_qlever_romania_towers_and_landmarks(dem)
+    except Exception as qlever_exc:  # noqa: BLE001
+        print(
+            f"[Emergency112] Warning: QLever query failed ({qlever_exc}); falling back to Overpass API.",
+            file=sys.stderr,
+        )
+        return _fetch_overpass_romania_towers_and_landmarks(dem)
 
 
 def extract_from_pbf(
     pbf_path: Path,
     dem: DemTileCache,
-) -> tuple[list[tuple[float, float, int, int, int, int]], list[list[int | str]]]:
+) -> tuple[list[tuple[float, float, int, int, int, int]], list[list[Any]]]:
     import osmium
 
     class EmergencyHandler(osmium.SimpleHandler):
         def __init__(self) -> None:
             super().__init__()
-            self.raw_towers: list[tuple[float, float, float, int, int]] = []
+            self.raw_towers: list[tuple[float, float, int, int]] = []
             self.raw_peaks: list[tuple[float, float, int, str, int | None]] = []
 
         def node(self, n: osmium.osm.Node) -> None:
             if not n.location.valid() or not n.tags:
                 return
-            lat, lon = n.location.lat, n.location.lon
-            if not (RO_LAT_MIN <= lat <= RO_LAT_MAX and RO_LON_MIN <= lon <= RO_LON_MAX):
-                return
             tags = {t.k: t.v for t in n.tags}
-            tc = classify_osm_telecom_feature(tags)
-            if tc is not None:
-                self.raw_towers.append((lat, lon, 0.0, tc[0], tc[1]))
-            lm = classify_osm_landmark(tags)
-            if lm is not None:
-                self.raw_peaks.append((lat, lon, lm[0], lm[1], lm[2]))
+            _collect_osm_feature(n.location.lat, n.location.lon, tags, self.raw_towers, self.raw_peaks)
 
         def area(self, a: osmium.osm.Area) -> None:
             if not a.tags or a.from_way() is False:
                 return
             tags = {t.k: t.v for t in a.tags}
             tc = classify_osm_telecom_feature(tags)
-            if tc is None:
+            lm = classify_osm_landmark(tags)
+            if tc is None and lm is None:
                 return
             lats: list[float] = []
             lons: list[float] = []
@@ -532,40 +621,67 @@ def extract_from_pbf(
                 clat = sum(lats) / len(lats)
                 clon = sum(lons) / len(lons)
                 if RO_LAT_MIN <= clat <= RO_LAT_MAX and RO_LON_MIN <= clon <= RO_LON_MAX:
-                    self.raw_towers.append((clat, clon, 0.0, tc[0], tc[1]))
+                    if tc is not None:
+                        self.raw_towers.append((clat, clon, tc[0], tc[1]))
+                    if lm is not None:
+                        self.raw_peaks.append((clat, clon, lm[0], lm[1], lm[2]))
 
     handler = EmergencyHandler()
     handler.apply_file(str(pbf_path), locations=True, idx="flex_mem")
+    return _finalize_towers_and_landmarks(handler.raw_towers, handler.raw_peaks, dem)
 
-    tiles = {
-        (int(math.floor(lat)), int(math.floor(lon)))
-        for lat, lon, *_ in handler.raw_towers
-    } | {
-        (int(math.floor(lat)), int(math.floor(lon)))
-        for lat, lon, *_ in handler.raw_peaks
-    }
-    dem.ensure_tiles(tiles)
 
-    towers_out: list[tuple[float, float, int, int, int, int]] = []
-    for lat, lon, _, h_m, mask in handler.raw_towers:
-        ele = dem.sample(lat, lon) or 0.0
-        towers_out.append((lat, lon, int(round(ele)), h_m, mask, SOURCE_OSM))
+def _read_existing_emergency_counts(paths: Iterable[Path]) -> tuple[int, int]:
+    max_towers = 0
+    max_peaks = 0
+    for path in paths:
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        if isinstance(data.get("towers"), list):
+            max_towers = max(max_towers, len(data["towers"]))
+        if isinstance(data.get("peaks"), list):
+            max_peaks = max(max_peaks, len(data["peaks"]))
+    return max_towers, max_peaks
 
-    peaks_out: list[list[int | str]] = []
-    for lat, lon, kind, name, tag_ele in handler.raw_peaks:
-        ele_val = tag_ele if tag_ele is not None else int(round(dem.sample(lat, lon) or 0.0))
-        if ele_val >= 350 or kind == 3:
-            peaks_out.append([int(round(lat * 1e5)), int(round(lon * 1e5)), ele_val, kind, name])
 
-    peaks_out.sort(key=lambda r: (-int(r[2]), str(r[4])))
-    return towers_out, peaks_out
+def _validate_online_emergency_counts(
+    fetched_towers: int,
+    fetched_peaks: int,
+    out_paths: Iterable[Path],
+) -> None:
+    if fetched_towers == 0:
+        print(
+            "[Emergency112] Error: online OSM query returned 0 towers; refusing to overwrite existing data.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    existing_towers, existing_peaks = _read_existing_emergency_counts(out_paths)
+    if existing_towers > 0 and fetched_towers * 2 < existing_towers:
+        print(
+            f"[Emergency112] Error: online OSM query returned {fetched_towers} towers, which is below 50% "
+            f"of existing output ({existing_towers}); refusing to overwrite existing data.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    if existing_peaks > 0 and fetched_peaks * 2 < existing_peaks:
+        print(
+            f"[Emergency112] Error: online OSM query returned {fetched_peaks} landmarks, which is below 50% "
+            f"of existing output ({existing_peaks}); refusing to overwrite existing data.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
 
 
 def write_bundle(paths: list[Path], payload: dict[str, Any]) -> None:
     serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     for p in paths:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(serialized, encoding="utf-8")
+        _write_text_atomic(p, serialized)
         print(
             f"[Emergency112] Wrote {len(payload['towers'])} towers & {len(payload['peaks'])} landmarks "
             f"({len(serialized.encode('utf-8'))} bytes) -> {p}"
@@ -577,8 +693,14 @@ def main() -> None:
     parser.add_argument("--pbf", required=False, help="Path to romania-latest.osm.pbf")
     parser.add_argument("--online", action="store_true", help="Fetch live Romania OSM towers & landmarks via QLever")
     parser.add_argument("--opencellid-csv", required=False, help="Optional OpenCelliD 226.csv.gz")
-    parser.add_argument("--dem-dir", default="/tmp/wanderer_ro_dem", help="SRTM .hgt cache directory")
-    parser.add_argument("--seed-only", action="store_true", help="Write deterministic Carpathian seed")
+    parser.add_argument("--dem-dir", default="/tmp/hiiko_ro_dem", help="SRTM .hgt cache directory")
+    parser.add_argument(
+        "--seed-curated",
+        "--seed-only",
+        dest="seed_curated",
+        action="store_true",
+        help="Write deterministic Carpathian seed",
+    )
     parser.add_argument("--out-web", required=True, help="Output path for web/static/data/romania_emergency_112.json")
     parser.add_argument("--out-app", required=False, help="Output path for app/assets/data/romania_emergency_112.json")
     args = parser.parse_args()
@@ -593,7 +715,7 @@ def main() -> None:
     ]
     curated_peaks: list[list[Any]] = [list(r) for r in CURATED_CARPATHIAN_SEED["peaks"]]
 
-    if args.seed_only or (not args.pbf and not args.online):
+    if args.seed_curated and not args.pbf and not args.online:
         payload = {
             "v": 1,
             "generatedAt": "2026-11-18T00:00:00Z",
@@ -604,25 +726,53 @@ def main() -> None:
         write_bundle(targets, payload)
         return
 
+    if not args.pbf and not args.online:
+        print("[Emergency112] Error: pass an existing --pbf, --online, or --seed-curated.", file=sys.stderr)
+        raise SystemExit(1)
+
+    pbf_seed_fallback = False
+    if args.pbf and not Path(args.pbf).exists():
+        if not args.seed_curated:
+            print(f"[Emergency112] Error: PBF file not found: {args.pbf}", file=sys.stderr)
+            raise SystemExit(1)
+        pbf_seed_fallback = True
+
     dem = DemTileCache(Path(args.dem_dir).resolve())
     raw_towers: list[tuple[float, float, int, int, int, int]] = list(curated_tower_tuples)
     raw_peaks: list[list[Any]] = list(curated_peaks)
 
-    if args.pbf and Path(args.pbf).exists():
-        pbf_towers, pbf_peaks = extract_from_pbf(Path(args.pbf).resolve(), dem)
-        raw_towers.extend(pbf_towers)
-        raw_peaks.extend(pbf_peaks)
+    if args.pbf:
+        if Path(args.pbf).exists():
+            pbf_towers, pbf_peaks = extract_from_pbf(Path(args.pbf).resolve(), dem)
+            raw_towers.extend(pbf_towers)
+            raw_peaks.extend(pbf_peaks)
     elif args.online:
         try:
             online_towers, online_peaks = fetch_online_romania_towers_and_landmarks(dem)
-            print(f"[Emergency112] Fetched {len(online_towers)} OSM towers & {len(online_peaks)} mountain landmarks online.")
-            raw_towers.extend(online_towers)
-            raw_peaks.extend(online_peaks)
         except Exception as exc:  # noqa: BLE001
+            if not args.seed_curated:
+                print(
+                    f"[Emergency112] Error: online OSM query failed ({exc}). Pass --seed-curated to emit curated relays.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1) from exc
+            existing_towers, existing_peaks = _read_existing_emergency_counts(targets)
+            if existing_towers > 0 or existing_peaks > 0:
+                print(
+                    f"[Emergency112] Error: online OSM query failed ({exc}); refusing to overwrite existing data "
+                    f"({existing_towers} towers, {existing_peaks} landmarks) with curated relays.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1) from exc
             print(
                 f"[Emergency112] Warning: online OSM query failed ({exc}); using curated Carpathian relays.",
                 file=sys.stderr,
             )
+        else:
+            _validate_online_emergency_counts(len(online_towers), len(online_peaks), targets)
+            print(f"[Emergency112] Fetched {len(online_towers)} OSM towers & {len(online_peaks)} mountain landmarks online.")
+            raw_towers.extend(online_towers)
+            raw_peaks.extend(online_peaks)
 
     attribution = "© OpenStreetMap contributors (ODbL)"
     if args.opencellid_csv and Path(args.opencellid_csv).exists():
@@ -631,6 +781,20 @@ def main() -> None:
 
     deduped_towers = deduplicate_towers(raw_towers)
     deduped_peaks = deduplicate_landmarks(raw_peaks)
+    if pbf_seed_fallback:
+        existing_towers, existing_peaks = _read_existing_emergency_counts(targets)
+        if existing_towers > len(deduped_towers) or existing_peaks > len(deduped_peaks):
+            print(
+                f"[Emergency112] Error: PBF file not found ({args.pbf}); refusing to overwrite existing data "
+                f"({existing_towers} towers, {existing_peaks} landmarks) with curated relays "
+                f"({len(deduped_towers)} towers, {len(deduped_peaks)} landmarks).",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        print(
+            f"[Emergency112] Warning: PBF file not found ({args.pbf}); using curated Carpathian relays.",
+            file=sys.stderr,
+        )
     payload = {
         "v": 1,
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

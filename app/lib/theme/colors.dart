@@ -1,19 +1,30 @@
 import 'package:flutter/material.dart';
 
+import 'hiiko_tokens.dart';
+
 class AppColors {
-  static Color _rgb(int r, int g, int b) => Color.fromARGB(255, r, g, b);
+  // Light Mode (backed by HiikoTokens)
+  static const Color primaryLight = HiikoTokens.forest;
+  static const Color secondaryLight = HiikoTokens.mint;
+  static const Color backgroundLight = HiikoTokens.surface;
+  static const Color contentLight = HiikoTokens.ink;
+  static const Color inputBorderLight = HiikoTokens.borderStrong;
 
-  // Light Mode
-  static final primaryLight = _rgb(36, 39, 52);
-  static final secondaryLight = _rgb(229, 231, 235);
-  static final backgroundLight = _rgb(255, 255, 255);
-  static final contentLight = _rgb(0, 0, 0);
-  static final inputBorderLight = _rgb(209, 213, 219);
+  // Dark Mode (backed by HiikoTokens)
+  static const Color primaryDark = HiikoTokens.darkPrimary;
+  static const Color secondaryDark = HiikoTokens.darkSurfaceElevated;
+  static const Color backgroundDark = HiikoTokens.darkBackground;
+  static const Color contentDark = HiikoTokens.darkInk;
+  static const Color inputBorderDark = HiikoTokens.darkBorder;
 
-  // Dark Mode
-  static final primaryDark = _rgb(62, 67, 91);
-  static final secondaryDark = _rgb(45, 50, 65);
-  static final backgroundDark = _rgb(18, 20, 28);
-  static final contentDark = _rgb(255, 255, 255);
-  static final inputBorderDark = _rgb(50, 54, 64);
+  // WCAG-calibrated Error Tokens (backed by HiikoTokens)
+  static const Color errorLight = HiikoTokens.sos;
+  static const Color onErrorLight = Colors.white;
+  static const Color errorContainerLight = HiikoTokens.dangerBg;
+  static const Color onErrorContainerLight = HiikoTokens.dangerText;
+
+  static const Color errorDark = HiikoTokens.darkSos;
+  static const Color onErrorDark = HiikoTokens.darkOnSos;
+  static const Color errorContainerDark = HiikoTokens.darkDangerBg;
+  static const Color onErrorContainerDark = HiikoTokens.darkDangerText;
 }

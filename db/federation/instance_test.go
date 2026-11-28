@@ -179,8 +179,8 @@ func TestInitInstanceActorNameFromOrigin(t *testing.T) {
 	}
 
 	// www. must be stripped from the hostname
-	if got := record.GetString("username"); got != "Wanderer at trails.example.com" {
-		t.Errorf("username = %q, want %q", got, "Wanderer at trails.example.com")
+	if got := record.GetString("username"); got != "hiiko · trails.example.com" {
+		t.Errorf("username = %q, want %q", got, "hiiko · trails.example.com")
 	}
 }
 

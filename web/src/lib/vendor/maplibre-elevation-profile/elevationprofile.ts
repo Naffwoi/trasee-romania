@@ -14,7 +14,7 @@ import zoomPlugin from "chartjs-plugin-zoom";
 import { CrosshairPlugin } from "chartjs-plugin-crosshair";
 
 import type { Waypoint } from "#lib/models/waypoint.ts";
-import { formatTimeHHMM } from "#lib/util/format_util.ts";
+import { formatDecimal, formatGroupedInt, formatTimeHHMM } from "#lib/util/format_util.ts";
 import { haversineCumulatedDistanceWgs84, MIN_STORED_DISTANCE_METERS, smoothElevations, waypointTrackIndex } from "./tools";
 
 // The crosshair plugin only initializes `chart.crosshair` for charts with a
@@ -187,20 +187,26 @@ export type ElevationProfileOptions = {
      * Color of the elevation profile line.
      * Can be `null` to not display the line and rely on the background color only.
      *
-     * Default: `"#66ccff"`
+     * Default: `"#1F5A4E"`
      */
     profileLineColor?: string | null;
     /**
+     * Draw slope-grade rainbow colors instead of a single curve color.
+     *
+     * Default: `false`
+     */
+    showSlopeGradient?: boolean;
+    /**
      * Width of the elevation profile line.
      *
-     * Default: `1.5`
+     * Default: `2`
      */
     profileLineWidth?: number;
     /**
      * Color of the elevation profile background (below the profile line)
      * Can be `null` to not display any backgound color.
      *
-     * Default: `"#66ccff22"`
+     * Default: `"rgba(31, 90, 78, 0.14)"`
      */
     profileBackgroundColor?: string | null;
     /**
@@ -355,9 +361,10 @@ const elevationProfileDefaultOptions: ElevationProfileOptions = {
     displayDistanceLabels: true,
     displayUnits: true,
     labelColor: "#0009",
-    profileLineColor: "#66ccff",
-    profileLineWidth: 1.5,
-    profileBackgroundColor: "#66ccff22",
+    profileLineColor: "#1F5A4E",
+    showSlopeGradient: false,
+    profileLineWidth: 2,
+    profileBackgroundColor: "rgba(31, 90, 78, 0.14)",
     displayTooltip: true,
     tooltipTextColor: "#fff",
     tooltipBackgroundColor: "#000A",
@@ -478,10 +485,11 @@ export class ElevationProfile {
                         pointRadius: 0,
                         fill: !!this.settings.profileBackgroundColor,
                         borderColor: (context) => {
-                            const chart = context.chart;
-                            return this.gradientFromElevation(chart)
+                            if (this.settings.showSlopeGradient) {
+                                return this.gradientFromElevation(context.chart);
+                            }
+                            return this.settings.profileLineColor ?? "#0000";
                         },
-                        // borderColor: this.settings.profileLineColor ?? "#0000",
                         backgroundColor: this.settings.profileBackgroundColor ?? "#0000",
                         tension: 0.1,
                         spanGaps: true,
@@ -560,10 +568,11 @@ export class ElevationProfile {
                             color: this.settings.labelColor,
                             maxRotation: 0,
                             callback: (value) => {
-                                const roundedValue = ~~((value as number) * 100) / 100;
+                                const numVal = value as number;
+                                const formatted = formatDecimal(numVal, { maxDecimals: 1 });
                                 return this.settings.displayUnits
-                                    ? `${roundedValue} ${distanceUnit}`
-                                    : roundedValue;
+                                    ? `${formatted} ${distanceUnit}`
+                                    : formatted;
                             },
                         },
                     },
@@ -585,10 +594,10 @@ export class ElevationProfile {
                             color: this.settings.labelColor,
 
                             callback: (value) => {
-                                const roundedValue = ~~((value as number) * 100) / 100;
+                                const formatted = formatGroupedInt(value as number);
                                 return this.settings.displayUnits
-                                    ? `${roundedValue} ${elevationUnit}`
-                                    : roundedValue;
+                                    ? `${formatted} ${elevationUnit}`
+                                    : formatted;
                             },
                         },
                         border: {
@@ -657,25 +666,23 @@ export class ElevationProfile {
                                 const labels = this.settings.labels ?? {};
                                 if (this.settings.tooltipDisplayDistance) {
                                     tooltipInfo.push(
-                                        `${labels.after ?? "After"}: ${this.cumulatedDistanceAdjustedUnit[
+                                        `${labels.after ?? "After"}: ${formatDecimal(this.cumulatedDistanceAdjustedUnit[
                                             tooltipItem.dataIndex
-                                        ].toFixed(2)} ${distanceUnit} ${this.cumulatedTime.length ? '(' + formatTimeHHMM(this.cumulatedTime[tooltipItem.dataIndex]) + ')' : ''}`
+                                        ])} ${distanceUnit} ${this.cumulatedTime.length ? '(' + formatTimeHHMM(this.cumulatedTime[tooltipItem.dataIndex]) + ')' : ''}`
                                     );
                                 }
 
                                 if (this.settings.tooltipDisplayElevation) {
                                     tooltipInfo.push(
-                                        `${labels.elevation ?? "Elevation"}: ${this.elevatedPositionsAdjustedUnit[
+                                        `${labels.elevation ?? "Elevation"}: ${formatGroupedInt(this.elevatedPositionsAdjustedUnit[
                                             tooltipItem.dataIndex
-                                        ][2].toFixed(2)} ${elevationUnit}`
+                                        ][2])} ${elevationUnit}`
                                     );
                                 }
 
                                 if (this.settings.tooltipDisplayDPlus) {
                                     tooltipInfo.push(
-                                        `D+: ${this.cumulatedDPlus[tooltipItem.dataIndex].toFixed(
-                                            0
-                                        )} ${elevationUnit}`
+                                        `D+: ${formatGroupedInt(this.cumulatedDPlus[tooltipItem.dataIndex])} ${elevationUnit}`
                                     );
                                 }
 
@@ -924,6 +931,9 @@ export class ElevationProfile {
             ...this.settings,
             ...options,
         };
+        if (!this.settings.showSlopeGradient) {
+            this.chart.data.datasets[0].borderColor = this.settings.profileLineColor ?? "#0000";
+        }
         this.chart.data.datasets[0].backgroundColor = this.settings.profileBackgroundColor ?? "#0000";
         this.chart.options.scales!.x!.ticks!.color = this.settings.labelColor;
 
@@ -1100,9 +1110,13 @@ export class ElevationProfile {
             (pos) => pos[2]
         );
 
-        const gradient = this.gradientFromElevation(this.chart, true);
-        if (gradient) {
-            this.chart.data.datasets[0].borderColor = gradient
+        if (this.settings.showSlopeGradient) {
+            const gradient = this.gradientFromElevation(this.chart, true);
+            if (gradient) {
+                this.chart.data.datasets[0].borderColor = gradient;
+            }
+        } else {
+            this.chart.data.datasets[0].borderColor = this.settings.profileLineColor ?? "#0000";
         }
 
         if (

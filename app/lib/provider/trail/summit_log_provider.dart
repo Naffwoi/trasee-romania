@@ -1,7 +1,8 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/summit_log.dart';
-import 'package:wanderer/models/list_result.dart';
-import 'package:wanderer/provider/api_provider.dart';
+import 'package:hiiko/models/list_result.dart';
+import 'package:hiiko/models/summit_log.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/util/pb_filter.dart';
 
 part 'summit_log_provider.g.dart';
 
@@ -14,7 +15,11 @@ class SummitLogListNotifier extends _$SummitLogListNotifier {
 
       final response = await api.get(
         "/summit-log",
-        queryParameters: {"filter": "trail='$trailId'", "expand": "author"},
+        queryParameters: {
+          "filter": "trail='${escapePbFilterValue(trailId)}'",
+          "expand": "author",
+          "sort": "-date",
+        },
       );
 
       if (response.data == null) {
@@ -28,7 +33,12 @@ class SummitLogListNotifier extends _$SummitLogListNotifier {
 
       return summitlogListResult.items;
     } catch (e) {
-      throw Exception('Failed to fetch categories: $e');
+      throw Exception('Failed to fetch summit logs: $e');
     }
+  }
+
+  Future<void> refresh() async {
+    ref.invalidateSelf();
+    await future;
   }
 }

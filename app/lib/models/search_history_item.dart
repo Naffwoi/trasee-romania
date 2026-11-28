@@ -1,4 +1,4 @@
-import 'package:wanderer/models/global_search_models.dart';
+import 'package:hiiko/models/global_search_models.dart';
 
 /// A search result the hiker tapped, remembered as a snapshot of what the
 /// result looked like at the time -- the history renders it with the same

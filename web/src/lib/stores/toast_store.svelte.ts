@@ -1,10 +1,14 @@
 import cryptoRandomString from "crypto-random-string";
+import { get } from "svelte/store";
+import { _, locale } from "svelte-i18n";
 
 export type Toast = {
     id?: string;
     type: "info" | "success" | "warning" | "error"
     icon: string;
     text: string;
+    /** APIError.code of the failure that produced this toast, if any. */
+    code?: string;
 }
 
 class ToastStore {
@@ -21,7 +25,19 @@ type ToastTimer = {
 
 const timers = new Map<string, ToastTimer>();
 
+function resolveToastText(text: string, code?: string): string {
+    if ((code === "consent_required" || text === "consent_required") && get(locale)) {
+        try {
+            return get(_)("consent_required_toast");
+        } catch {
+            return text;
+        }
+    }
+    return text;
+}
+
 export function show_toast(newToast: Toast, duration: number = 3000) {
+    newToast.text = resolveToastText(newToast.text, newToast.code);
     newToast.id = cryptoRandomString({ length: 15 })
     toastStore.toasts.push(newToast);
     timers.set(newToast.id, { remaining: duration, started: 0 });

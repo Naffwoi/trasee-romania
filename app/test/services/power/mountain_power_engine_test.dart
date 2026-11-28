@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracelet/tracelet.dart' as tl;
-import 'package:wanderer/services/power/mountain_motion_channel.dart';
-import 'package:wanderer/services/power/mountain_power_engine.dart';
-import 'package:wanderer/services/tracelet_position_source.dart';
+import 'package:hiiko/services/power/mountain_motion_channel.dart';
+import 'package:hiiko/services/power/mountain_power_engine.dart';
+import 'package:hiiko/services/tracelet_position_source.dart';
 
 void main() {
   group('MountainPowerEngine state transitions', () {
@@ -106,45 +106,85 @@ void main() {
       expect(engine.effectiveExpeditionMode, isTrue);
       expect(engine.gpsTier, MountainGpsTier.expedition12m);
     });
+
+    test('rot and baro events are not motion samples (Wave F A6/A8)', () {
+      var now = DateTime.utc(2026, 11, 18, 10, 0, 0);
+      final engine = MountainPowerEngine(clock: () => now);
+      addTearDown(engine.dispose);
+
+      engine.ingestGpsFix(
+        lat: 45.4100,
+        lon: 25.5300,
+        speedMps: 1.3,
+        accuracyM: 6.0,
+      );
+      now = now.add(const Duration(seconds: 20));
+      engine.ingestMotionEvent(
+        const MountainMotionEvent(
+          kind: MountainMotionEventKind.motionSample,
+          stepBandVariance: 0.004,
+          isMovingHardware: false,
+        ),
+      );
+      engine.ingestGpsFix(
+        lat: 45.41001,
+        lon: 25.53001,
+        speedMps: 0.05,
+        accuracyM: 7.0,
+      );
+      for (var i = 0; i < 75; i++) {
+        now = now.add(const Duration(seconds: 1));
+        // Defaults: isMovingHardware = true. Must be ignored.
+        engine.ingestMotionEvent(
+          const MountainMotionEvent(kind: MountainMotionEventKind.rot),
+        );
+        engine.ingestMotionEvent(
+          const MountainMotionEvent(kind: MountainMotionEventKind.baro),
+        );
+      }
+      engine.evaluateTick();
+      expect(engine.state, MountainPowerState.stationaryCabanaSleep);
+      expect(engine.isStationarySleep, isTrue);
+    });
   });
 
   group('TraceletPositionSource config builders', () {
     test('background5m preserves identical pedestrian MotionConfig and stationarySleep uses platform-safe low power', () {
       final fg = TraceletPositionSource.buildConfigForTier(
         tier: MountainGpsTier.foreground3m,
-        notificationTitle: 'Wanderer',
+        notificationTitle: 'hiiko',
         notificationText: 'Navigating',
         platform: TargetPlatform.android,
       );
       final bg = TraceletPositionSource.buildConfigForTier(
         tier: MountainGpsTier.background5m,
-        notificationTitle: 'Wanderer',
+        notificationTitle: 'hiiko',
         notificationText: 'Navigating',
         platform: TargetPlatform.android,
       );
       expect(bg.motion.disableMotionActivityUpdates, isTrue);
       expect(bg.motion.speedMovingThreshold, fg.motion.speedMovingThreshold);
-      expect(bg.geo.distanceFilter, 5.0);
+      expect(bg.geo.distanceFilter, 3.0);
 
-      // iOS stationary sleep keeps CLLocationManager alive at DesiredAccuracy.veryLow (3km, 0mW GNSS)
+      // iOS stationary sleep: veryLow accuracy, 25 m filter (Wave F T2)
       final iosSleep = TraceletPositionSource.buildConfigForTier(
         tier: MountainGpsTier.stationarySleep,
-        notificationTitle: 'Wanderer',
+        notificationTitle: 'hiiko',
         notificationText: 'Navigating',
         platform: TargetPlatform.iOS,
       );
       expect(iosSleep.geo.desiredAccuracy, tl.DesiredAccuracy.veryLow);
-      expect(iosSleep.geo.distanceFilter, 500.0);
+      expect(iosSleep.geo.distanceFilter, 25.0);
 
-      // Android stationary sleep uses 300s periodic low-power fallback while DSP wake trigger is armed
+      // Android stationary sleep: low accuracy, 25 m filter
       final androidSleep = TraceletPositionSource.buildConfigForTier(
         tier: MountainGpsTier.stationarySleep,
-        notificationTitle: 'Wanderer',
+        notificationTitle: 'hiiko',
         notificationText: 'Navigating',
         platform: TargetPlatform.android,
       );
       expect(androidSleep.geo.desiredAccuracy, tl.DesiredAccuracy.low);
-      expect(androidSleep.geo.distanceFilter, 250.0);
+      expect(androidSleep.geo.distanceFilter, 25.0);
     });
   });
 }

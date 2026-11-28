@@ -1,6 +1,7 @@
 import type { TrailFilter } from "#lib/models/trail.ts";
+import { APIError } from "#lib/util/api_util.ts";
 import { describe, expect, it, vi } from "vitest";
-import { trails_search_filter } from "./trail_store";
+import { trails_index, trails_search_filter } from "./trail_store";
 
 async function requestedFilter(near: TrailFilter["near"]): Promise<string> {
     const filter: TrailFilter = {
@@ -98,5 +99,23 @@ describe("searchResultToTrailList", () => {
 
         expect(trail.moving_duration).toBe(1800);
         expect(trailDisplayDuration(trail)).toBe(1800);
+    });
+});
+
+describe("trails_index", () => {
+    it("throws APIError with the server message on a 500 JSON error without calling r.json() twice", async () => {
+        const mockFetch = vi.fn(async () =>
+            Response.json(
+                { message: "database unavailable", detail: "timeout" },
+                { status: 500 },
+            ),
+        );
+
+        await expect(trails_index(10, false, mockFetch)).rejects.toMatchObject({
+            status: 500,
+            message: "database unavailable",
+            detail: "timeout",
+        });
+        await expect(trails_index(10, false, mockFetch)).rejects.toBeInstanceOf(APIError);
     });
 });

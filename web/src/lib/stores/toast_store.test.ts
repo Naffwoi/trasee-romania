@@ -1,4 +1,7 @@
+import { addMessages, init, locale } from "svelte-i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "#lib/i18n/locales/en.json";
+import ro from "#lib/i18n/locales/ro.json";
 import { closeToast, pauseToast, resumeToast, show_toast, toastStore } from "./toast_store.svelte";
 
 describe("toast_store", () => {
@@ -44,5 +47,32 @@ describe("toast_store", () => {
         expect(toastStore.toasts).toHaveLength(1);
         vi.advanceTimersByTime(1);
         expect(toastStore.toasts).toEqual([]);
+    });
+
+    it("translates consent_required toast text to consent_required_toast when svelte-i18n is ready", () => {
+        // Before init, keeps raw text without throwing
+        show_toast(toast("consent_required"));
+        expect(toastStore.toasts.at(-1)?.text).toBe("consent_required");
+
+        addMessages("en", en);
+        addMessages("ro", ro);
+        init({ fallbackLocale: "en", initialLocale: "ro" });
+
+        show_toast(toast("consent_required"));
+        expect(toastStore.toasts.at(-1)?.text).toBe("Acceptă noii termeni ca să continui.");
+
+        locale.set("en");
+        show_toast(toast("consent_required"));
+        expect(toastStore.toasts.at(-1)?.text).toBe("Accept the new terms to continue.");
+    });
+
+    it("maps the consent toast by APIError code, not by Go's message text", () => {
+        addMessages("en", en);
+        init({ fallbackLocale: "en", initialLocale: "en" });
+        locale.set("en");
+        show_toast({ ...toast("Required legal consents missing"), code: "consent_required" });
+        expect(toastStore.toasts.at(-1)?.text).toBe("Accept the new terms to continue.");
+        show_toast(toast("Required legal consents missing"));
+        expect(toastStore.toasts.at(-1)?.text).toBe("Required legal consents missing");
     });
 });

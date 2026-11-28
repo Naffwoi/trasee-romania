@@ -1,10 +1,10 @@
 import 'dart:ui';
 
 import 'package:collection/collection.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/category_preference.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/models/subcategory_preference.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/category_preference.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/models/subcategory_preference.dart';
 
 /// Sort helpers + visibility resolution for the settings categories screens.
 ///

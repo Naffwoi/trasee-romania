@@ -1,9 +1,9 @@
 import 'package:objectbox/objectbox.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/entities/settings_entity.dart';
-import 'package:wanderer/models/settings.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
+import 'package:hiiko/entities/settings_entity.dart';
+import 'package:hiiko/models/settings.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
 
 part 'settings_provider.g.dart';
 

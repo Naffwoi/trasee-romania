@@ -41,20 +41,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // barrel does not re-export it — it lives in the package's `misc.dart`
 // sub-library (confirmed via package source: flutter_riverpod-3.3.2/lib/misc.dart).
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
-import 'package:wanderer/provider/profile/profile_provider.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/provider/search/search_history_provider.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/local_trail_provider.dart';
-import 'package:wanderer/provider/trail/map_cluster_search_provider.dart';
-import 'package:wanderer/provider/trail/map_trail_search_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/provider/trail/trail_filter_provider.dart';
-import 'package:wanderer/provider/trail/trail_library_provider.dart';
-import 'package:wanderer/provider/trail/trail_save_provider.dart';
-import 'package:wanderer/provider/trail/trail_search_provider.dart';
-import 'package:wanderer/provider/waypoint/waypoint_provider.dart';
+import 'package:hiiko/provider/profile/profile_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/provider/search/search_history_provider.dart';
+import 'package:hiiko/provider/settings_provider.dart';
+import 'package:hiiko/provider/trail/category_provider.dart';
+import 'package:hiiko/provider/trail/local_trail_provider.dart';
+import 'package:hiiko/provider/trail/map_cluster_search_provider.dart';
+import 'package:hiiko/provider/trail/map_trail_search_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/provider/trail/trail_filter_provider.dart';
+import 'package:hiiko/provider/trail/trail_library_provider.dart';
+import 'package:hiiko/provider/trail/trail_save_provider.dart';
+import 'package:hiiko/provider/trail/trail_search_provider.dart';
+import 'package:hiiko/provider/waypoint/waypoint_provider.dart';
 
 /// Every keepAlive provider holding account-scoped state.
 ///

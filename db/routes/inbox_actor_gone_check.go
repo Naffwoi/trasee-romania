@@ -31,7 +31,7 @@ func inboxActorGoneCheckAllowed(app core.App, ctx context.Context, request *http
 	if !fetchedMissing && !reloadErr.waited && !(reloadErr.claimRefused && errors.Is(err, util.ErrRateLimited)) {
 		return false
 	}
-	// The retained-key exception and wanderer accounts require authentication
+	// The retained-key exception and hiiko accounts require authentication
 	// before claiming confirmation work. Other software keeps its existing
 	// permanent-gone confirmation after an actual missing actor response.
 	if !fetchedMissing || util.ObjectKindFromIRI(actor.GetString("iri")) == util.ObjectKindActor {

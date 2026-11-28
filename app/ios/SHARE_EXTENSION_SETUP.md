@@ -1,4 +1,4 @@
-# iOS Share Extension — manual Xcode setup
+# iOS Share Extension (`ro.hiiko.app.ShareExtension`) — manual Xcode setup
 
 The Dart code, Android intent filters, and all iOS **source files** for receiving
 shared trail files are in place. The remaining steps must be done in Xcode
@@ -19,11 +19,11 @@ Files already created (add them to the target you create below):
 
 2. **Add the App Group to Runner**
    - Select the **Runner** target → **Signing & Capabilities** → **+ Capability** → **App Groups**.
-   - Add `group.com.openwanderer.wanderer`.
+   - Add `group.ro.hiiko.app`.
    - Confirm **Code Signing Entitlements** points to `Runner/Runner.entitlements`.
 
 3. **Create the Share Extension target**
-   - **File → New → Target… → Share Extension**. Name it exactly **`Share Extension`** (matches the Podfile target and folder).
+   - **File → New → Target… → Share Extension**. Name it exactly **`Share Extension`** (matches the Podfile target and folder), with bundle identifier **`ro.hiiko.app.ShareExtension`**.
    - When prompted, do **not** activate the scheme.
    - Delete the boilerplate `ShareViewController.swift`, `Info.plist`, and
      `MainInterface.storyboard` Xcode generated, then **Add Files…** the four
@@ -31,7 +31,7 @@ Files already created (add them to the target you create below):
      ones are used). Ensure they're added to the **Share Extension** target.
 
 4. **Add the App Group to the extension**
-   - Select the **Share Extension** target → **Signing & Capabilities** → **App Groups** → add the same `group.com.openwanderer.wanderer`.
+   - Select the **Share Extension** target → **Signing & Capabilities** → **App Groups** → add the same `group.ro.hiiko.app`.
    - Set its **Code Signing Entitlements** to `Share Extension/ShareExtension.entitlements`.
 
 5. **Match deployment target & signing**
@@ -42,11 +42,11 @@ Files already created (add them to the target you create below):
    - `cd ios && pod install` (the Podfile already declares the `Share Extension` target).
 
 7. **Bundle id note**
-   - The app bundle id is `com.openwanderer.wanderer`. If you change it again,
+   - The app bundle id is `ro.hiiko.app` (extension: `ro.hiiko.app.ShareExtension`). If you change it again,
      update the App Group id (`group.<new-bundle-id>`) in **both** entitlements
      files and both capability screens to keep them in sync.
 
 ## Verify
 
-Run on a real device: share a `.gpx` from Files/Mail → Wanderer appears in the
+Run on a real device: share a `.gpx` from Files/Mail → hiiko appears in the
 share sheet → tapping it opens the trail create/edit screen with the route drawn.

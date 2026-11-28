@@ -19,7 +19,7 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.openwanderer.wanderer"
+    namespace = "ro.hiiko.app"
     // receive_sharing_intent compiles against Android SDK 37, so we have to
     // compile against at least that (instead of flutter.compileSdkVersion = 36).
     compileSdk = 37
@@ -36,7 +36,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.openwanderer.wanderer"
+        applicationId = "ro.hiiko.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 26

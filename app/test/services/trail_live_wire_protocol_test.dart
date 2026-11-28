@@ -3,8 +3,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/live/trail_live_models.dart';
-import 'package:wanderer/services/trail_live_service.dart';
+import 'package:hiiko/models/live/trail_live_models.dart';
+import 'package:hiiko/services/trail_live_service.dart';
 
 class _RecordingAdapter implements HttpClientAdapter {
   _RecordingAdapter(this._responder);
@@ -72,10 +72,7 @@ void main() {
 
       final dio = Dio(BaseOptions(baseUrl: 'https://trasee.skillfy.ro/api/v1'))
         ..httpClientAdapter = adapter;
-      final svc = TrailLiveService(
-        dio: dio,
-        tokenLoader: () async => 'a' * 64,
-      );
+      final svc = TrailLiveService(dio: dio, tokenLoader: () async => 'a' * 64);
 
       final s1 = await svc.sendHeartbeat(
         trailId: 'fagaras-1',
@@ -156,10 +153,7 @@ void main() {
 
       final dio = Dio(BaseOptions(baseUrl: 'https://trasee.skillfy.ro/api/v1'))
         ..httpClientAdapter = adapter;
-      final svc = TrailLiveService(
-        dio: dio,
-        tokenLoader: () async => 'b' * 64,
-      );
+      final svc = TrailLiveService(dio: dio, tokenLoader: () async => 'b' * 64);
 
       final initial = await svc.getGroup('FG23RS');
       expect(initial.hasMembersSnapshot, isTrue);
@@ -203,10 +197,7 @@ void main() {
 
       final dio = Dio(BaseOptions(baseUrl: 'https://trasee.skillfy.ro/api/v1'))
         ..httpClientAdapter = adapter;
-      final svc = TrailLiveService(
-        dio: dio,
-        tokenLoader: () async => 'c' * 64,
-      );
+      final svc = TrailLiveService(dio: dio, tokenLoader: () async => 'c' * 64);
 
       final events = await svc
           .connectStream(
@@ -218,7 +209,13 @@ void main() {
           .toList();
 
       expect(adapter.requests.single.headers['Last-Event-ID'], '770');
+      expect(adapter.requests.single.headers['X-Device-Token'], 'c' * 64);
       expect(adapter.requests.single.queryParameters['lastEventId'], '770');
+      expect(
+        adapter.requests.single.queryParameters.containsKey('deviceToken'),
+        isFalse,
+        reason: 'P8: live device token must be sent only via X-Device-Token header, never in SSE query string',
+      );
       expect(events, hasLength(2));
       expect(events.first.eventId, '771');
       expect(events.first.report?.id, 'rep-bear');
@@ -232,6 +229,15 @@ void main() {
         TrailLiveService.computeJitteredBackoffMs(2000, randomUnit: 1.0),
         2600,
       );
+    });
+
+    test('isConfigured reflects non-empty baseUrl host', () {
+      final configured = TrailLiveService(
+        dio: Dio(BaseOptions(baseUrl: 'https://trasee.skillfy.ro/api/v1')),
+      );
+      final empty = TrailLiveService(dio: Dio(BaseOptions(baseUrl: '')));
+      expect(configured.isConfigured, isTrue);
+      expect(empty.isConfigured, isFalse);
     });
   });
 }

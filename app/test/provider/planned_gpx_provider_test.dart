@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/models/route_anchor.dart';
-import 'package:wanderer/provider/planned_gpx_provider.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
+import 'package:hiiko/models/route_anchor.dart';
+import 'package:hiiko/provider/planned_gpx_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
 
 // Fixtures — mirrors route_anchor_provider_test.dart's _SeededRouteAnchors
 // harness so plannedGpxProvider can be tested against a known shape without

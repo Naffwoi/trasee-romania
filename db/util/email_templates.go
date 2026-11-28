@@ -55,13 +55,9 @@ func isRomanianLocale(locale string) bool {
 
 func NotificationEmailSubject(locale string) string {
 	if isRomanianLocale(locale) {
-		return "wanderer - Notificare nouă"
+		return "hiiko - Notificare nouă"
 	}
-	return "wanderer - New Notification"
-}
-
-func GenerateHTML(appUrl string, recipientName string, authorName string, notificationType NotificationType, metadata map[string]string) (string, error) {
-	return GenerateLocalizedHTML("en", appUrl, recipientName, authorName, notificationType, metadata)
+	return "hiiko - New Notification"
 }
 
 func GenerateLocalizedHTML(locale string, appUrl string, recipientName string, authorName string, notificationType NotificationType, metadata map[string]string) (string, error) {
@@ -107,7 +103,7 @@ func GenerateLocalizedHTML(locale string, appUrl string, recipientName string, a
 		Intro:            "You have a new notification:",
 		ActionLabel:      "Check it out!",
 		SignOff:          "Kind regards,",
-		TeamLabel:        "Your wanderer team",
+		TeamLabel:        "Your hiiko team",
 		UnsubscribeLabel: "Unsubscribe",
 	}
 	if isRo {
@@ -116,7 +112,7 @@ func GenerateLocalizedHTML(locale string, appUrl string, recipientName string, a
 		content.Intro = "Ai o notificare nouă:"
 		content.ActionLabel = "Vezi detalii"
 		content.SignOff = "Cu drag,"
-		content.TeamLabel = "Echipa wanderer"
+		content.TeamLabel = "Echipa hiiko"
 		content.UnsubscribeLabel = "Dezabonare"
 	}
 

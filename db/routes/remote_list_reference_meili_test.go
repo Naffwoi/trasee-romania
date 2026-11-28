@@ -24,12 +24,12 @@ import (
 
 func startRemoteListMeili(t *testing.T) meilisearch.ServiceManager {
 	t.Helper()
-	binary := os.Getenv("WANDERER_TEST_MEILISEARCH")
+	binary := os.Getenv("HIIKO_TEST_MEILISEARCH")
 	if binary == "" {
 		binary = filepath.Join("..", "..", "search", "meilisearch")
 	}
 	if _, err := os.Stat(binary); err != nil {
-		t.Skipf("no Meilisearch binary at %s; set WANDERER_TEST_MEILISEARCH", binary)
+		t.Skipf("no Meilisearch binary at %s; set HIIKO_TEST_MEILISEARCH", binary)
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

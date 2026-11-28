@@ -304,7 +304,7 @@ $ActorCopyWith<$Res> get author {
 /// @nodoc
 mixin _$Comment {
 
- String get id; String get text; String get author; String get trail; DateTime get created; DateTime get updated; String? get iri; CommentExpand? get expand;
+ String get id; String get text; String get author; String get trail; DateTime get created; DateTime get updated; String? get iri; int? get rating; List<String> get conditions;@JsonKey(name: 'gps_verified') bool get gpsVerified;@JsonKey(name: 'coverage_ratio') double? get coverageRatio;@JsonKey(name: 'verified_summit_log_id') String? get verifiedSummitLogId; CommentExpand? get expand;
 /// Create a copy of Comment
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -318,20 +318,20 @@ $CommentCopyWith<Comment> get copyWith => _$CommentCopyWithImpl<Comment>(this as
 @override
 bool operator ==(Object other) {
   final _this = this as Comment;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Comment&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.author, _this.author) || other.author == _this.author)&&(identical(other.trail, _this.trail) || other.trail == _this.trail)&&(identical(other.created, _this.created) || other.created == _this.created)&&(identical(other.updated, _this.updated) || other.updated == _this.updated)&&(identical(other.iri, _this.iri) || other.iri == _this.iri)&&(identical(other.expand, _this.expand) || other.expand == _this.expand));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Comment&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.author, _this.author) || other.author == _this.author)&&(identical(other.trail, _this.trail) || other.trail == _this.trail)&&(identical(other.created, _this.created) || other.created == _this.created)&&(identical(other.updated, _this.updated) || other.updated == _this.updated)&&(identical(other.iri, _this.iri) || other.iri == _this.iri)&&(identical(other.rating, _this.rating) || other.rating == _this.rating)&&const DeepCollectionEquality().equals(other.conditions, _this.conditions)&&(identical(other.gpsVerified, _this.gpsVerified) || other.gpsVerified == _this.gpsVerified)&&(identical(other.coverageRatio, _this.coverageRatio) || other.coverageRatio == _this.coverageRatio)&&(identical(other.verifiedSummitLogId, _this.verifiedSummitLogId) || other.verifiedSummitLogId == _this.verifiedSummitLogId)&&(identical(other.expand, _this.expand) || other.expand == _this.expand));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as Comment;
-  return Object.hash(runtimeType,_this.id,_this.text,_this.author,_this.trail,_this.created,_this.updated,_this.iri,_this.expand);
+  return Object.hash(runtimeType,_this.id,_this.text,_this.author,_this.trail,_this.created,_this.updated,_this.iri,_this.rating,const DeepCollectionEquality().hash(_this.conditions),_this.gpsVerified,_this.coverageRatio,_this.verifiedSummitLogId,_this.expand);
 }
 
 @override
 String toString() {
   final _this = this as Comment;
-  return 'Comment(id: ${_this.id}, text: ${_this.text}, author: ${_this.author}, trail: ${_this.trail}, created: ${_this.created}, updated: ${_this.updated}, iri: ${_this.iri}, expand: ${_this.expand})';
+  return 'Comment(id: ${_this.id}, text: ${_this.text}, author: ${_this.author}, trail: ${_this.trail}, created: ${_this.created}, updated: ${_this.updated}, iri: ${_this.iri}, rating: ${_this.rating}, conditions: ${_this.conditions}, gpsVerified: ${_this.gpsVerified}, coverageRatio: ${_this.coverageRatio}, verifiedSummitLogId: ${_this.verifiedSummitLogId}, expand: ${_this.expand})';
 }
 
 
@@ -342,7 +342,7 @@ abstract mixin class $CommentCopyWith<$Res>  {
   factory $CommentCopyWith(Comment value, $Res Function(Comment) _then) = _$CommentCopyWithImpl;
 @useResult
 $Res call({
- String id, String text, String author, String trail, DateTime created, DateTime updated, String? iri, CommentExpand? expand
+ String id, String text, String author, String trail, DateTime created, DateTime updated, String? iri, int? rating, List<String> conditions,@JsonKey(name: 'gps_verified') bool gpsVerified,@JsonKey(name: 'coverage_ratio') double? coverageRatio,@JsonKey(name: 'verified_summit_log_id') String? verifiedSummitLogId, CommentExpand? expand
 });
 
 
@@ -359,7 +359,7 @@ class _$CommentCopyWithImpl<$Res>
 
 /// Create a copy of Comment
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? text = null,Object? author = null,Object? trail = null,Object? created = null,Object? updated = null,Object? iri = freezed,Object? expand = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? text = null,Object? author = null,Object? trail = null,Object? created = null,Object? updated = null,Object? iri = freezed,Object? rating = freezed,Object? conditions = null,Object? gpsVerified = null,Object? coverageRatio = freezed,Object? verifiedSummitLogId = freezed,Object? expand = freezed,}) {
   return _then(Comment(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
@@ -368,6 +368,11 @@ as String,trail: null == trail ? _self.trail : trail // ignore: cast_nullable_to
 as String,created: null == created ? _self.created : created // ignore: cast_nullable_to_non_nullable
 as DateTime,updated: null == updated ? _self.updated : updated // ignore: cast_nullable_to_non_nullable
 as DateTime,iri: freezed == iri ? _self.iri : iri // ignore: cast_nullable_to_non_nullable
+as String?,rating: freezed == rating ? _self.rating : rating // ignore: cast_nullable_to_non_nullable
+as int?,conditions: null == conditions ? _self.conditions : conditions // ignore: cast_nullable_to_non_nullable
+as List<String>,gpsVerified: null == gpsVerified ? _self.gpsVerified : gpsVerified // ignore: cast_nullable_to_non_nullable
+as bool,coverageRatio: freezed == coverageRatio ? _self.coverageRatio : coverageRatio // ignore: cast_nullable_to_non_nullable
+as double?,verifiedSummitLogId: freezed == verifiedSummitLogId ? _self.verifiedSummitLogId : verifiedSummitLogId // ignore: cast_nullable_to_non_nullable
 as String?,expand: freezed == expand ? _self.expand : expand // ignore: cast_nullable_to_non_nullable
 as CommentExpand?,
   ));
@@ -466,10 +471,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String text,  String author,  String trail,  DateTime created,  DateTime updated,  String? iri,  CommentExpand? expand)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String text,  String author,  String trail,  DateTime created,  DateTime updated,  String? iri,  int? rating,  List<String> conditions, @JsonKey(name: 'gps_verified')  bool gpsVerified, @JsonKey(name: 'coverage_ratio')  double? coverageRatio, @JsonKey(name: 'verified_summit_log_id')  String? verifiedSummitLogId,  CommentExpand? expand)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Comment() when $default != null:
-return $default(_that.id,_that.text,_that.author,_that.trail,_that.created,_that.updated,_that.iri,_that.expand);case _:
+return $default(_that.id,_that.text,_that.author,_that.trail,_that.created,_that.updated,_that.iri,_that.rating,_that.conditions,_that.gpsVerified,_that.coverageRatio,_that.verifiedSummitLogId,_that.expand);case _:
   return orElse();
 
 }
@@ -487,10 +492,10 @@ return $default(_that.id,_that.text,_that.author,_that.trail,_that.created,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String text,  String author,  String trail,  DateTime created,  DateTime updated,  String? iri,  CommentExpand? expand)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String text,  String author,  String trail,  DateTime created,  DateTime updated,  String? iri,  int? rating,  List<String> conditions, @JsonKey(name: 'gps_verified')  bool gpsVerified, @JsonKey(name: 'coverage_ratio')  double? coverageRatio, @JsonKey(name: 'verified_summit_log_id')  String? verifiedSummitLogId,  CommentExpand? expand)  $default,) {final _that = this;
 switch (_that) {
 case _Comment():
-return $default(_that.id,_that.text,_that.author,_that.trail,_that.created,_that.updated,_that.iri,_that.expand);case _:
+return $default(_that.id,_that.text,_that.author,_that.trail,_that.created,_that.updated,_that.iri,_that.rating,_that.conditions,_that.gpsVerified,_that.coverageRatio,_that.verifiedSummitLogId,_that.expand);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -507,10 +512,10 @@ return $default(_that.id,_that.text,_that.author,_that.trail,_that.created,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String text,  String author,  String trail,  DateTime created,  DateTime updated,  String? iri,  CommentExpand? expand)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String text,  String author,  String trail,  DateTime created,  DateTime updated,  String? iri,  int? rating,  List<String> conditions, @JsonKey(name: 'gps_verified')  bool gpsVerified, @JsonKey(name: 'coverage_ratio')  double? coverageRatio, @JsonKey(name: 'verified_summit_log_id')  String? verifiedSummitLogId,  CommentExpand? expand)?  $default,) {final _that = this;
 switch (_that) {
 case _Comment() when $default != null:
-return $default(_that.id,_that.text,_that.author,_that.trail,_that.created,_that.updated,_that.iri,_that.expand);case _:
+return $default(_that.id,_that.text,_that.author,_that.trail,_that.created,_that.updated,_that.iri,_that.rating,_that.conditions,_that.gpsVerified,_that.coverageRatio,_that.verifiedSummitLogId,_that.expand);case _:
   return null;
 
 }
@@ -522,7 +527,7 @@ return $default(_that.id,_that.text,_that.author,_that.trail,_that.created,_that
 @JsonSerializable()
 
 class _Comment implements Comment {
-  const _Comment({required this.id, required this.text, required this.author, required this.trail, required this.created, required this.updated, this.iri, this.expand});
+  const _Comment({required this.id, required this.text, required this.author, required this.trail, required this.created, required this.updated, this.iri, this.rating,  List<String> conditions = const <String>[], @JsonKey(name: 'gps_verified') this.gpsVerified = false, @JsonKey(name: 'coverage_ratio') this.coverageRatio, @JsonKey(name: 'verified_summit_log_id') this.verifiedSummitLogId, this.expand}): _conditions = conditions;
   factory _Comment.fromJson(Map<String, dynamic> json) => _$CommentFromJson(json);
 
 @override final  String id;
@@ -532,6 +537,17 @@ class _Comment implements Comment {
 @override final  DateTime created;
 @override final  DateTime updated;
 @override final  String? iri;
+@override final  int? rating;
+ final  List<String> _conditions;
+@override@JsonKey() List<String> get conditions {
+  if (_conditions is EqualUnmodifiableListView) return _conditions;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_conditions);
+}
+
+@override@JsonKey(name: 'gps_verified') final  bool gpsVerified;
+@override@JsonKey(name: 'coverage_ratio') final  double? coverageRatio;
+@override@JsonKey(name: 'verified_summit_log_id') final  String? verifiedSummitLogId;
 @override final  CommentExpand? expand;
 
 /// Create a copy of Comment
@@ -547,18 +563,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Comment&&(identical(other.id, id) || other.id == id)&&(identical(other.text, text) || other.text == text)&&(identical(other.author, author) || other.author == author)&&(identical(other.trail, trail) || other.trail == trail)&&(identical(other.created, created) || other.created == created)&&(identical(other.updated, updated) || other.updated == updated)&&(identical(other.iri, iri) || other.iri == iri)&&(identical(other.expand, expand) || other.expand == expand));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Comment&&(identical(other.id, id) || other.id == id)&&(identical(other.text, text) || other.text == text)&&(identical(other.author, author) || other.author == author)&&(identical(other.trail, trail) || other.trail == trail)&&(identical(other.created, created) || other.created == created)&&(identical(other.updated, updated) || other.updated == updated)&&(identical(other.iri, iri) || other.iri == iri)&&(identical(other.rating, rating) || other.rating == rating)&&const DeepCollectionEquality().equals(other.conditions, _conditions)&&(identical(other.gpsVerified, gpsVerified) || other.gpsVerified == gpsVerified)&&(identical(other.coverageRatio, coverageRatio) || other.coverageRatio == coverageRatio)&&(identical(other.verifiedSummitLogId, verifiedSummitLogId) || other.verifiedSummitLogId == verifiedSummitLogId)&&(identical(other.expand, expand) || other.expand == expand));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,text,author,trail,created,updated,iri,expand);
+    return Object.hash(runtimeType,id,text,author,trail,created,updated,iri,rating,const DeepCollectionEquality().hash(_conditions),gpsVerified,coverageRatio,verifiedSummitLogId,expand);
 }
 
 @override
 String toString() {
-    return 'Comment(id: $id, text: $text, author: $author, trail: $trail, created: $created, updated: $updated, iri: $iri, expand: $expand)';
+    return 'Comment(id: $id, text: $text, author: $author, trail: $trail, created: $created, updated: $updated, iri: $iri, rating: $rating, conditions: $conditions, gpsVerified: $gpsVerified, coverageRatio: $coverageRatio, verifiedSummitLogId: $verifiedSummitLogId, expand: $expand)';
 }
 
 
@@ -569,7 +585,7 @@ abstract mixin class _$CommentCopyWith<$Res> implements $CommentCopyWith<$Res> {
   factory _$CommentCopyWith(_Comment value, $Res Function(_Comment) _then) = __$CommentCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String text, String author, String trail, DateTime created, DateTime updated, String? iri, CommentExpand? expand
+ String id, String text, String author, String trail, DateTime created, DateTime updated, String? iri, int? rating, List<String> conditions,@JsonKey(name: 'gps_verified') bool gpsVerified,@JsonKey(name: 'coverage_ratio') double? coverageRatio,@JsonKey(name: 'verified_summit_log_id') String? verifiedSummitLogId, CommentExpand? expand
 });
 
 
@@ -586,7 +602,7 @@ class __$CommentCopyWithImpl<$Res>
 
 /// Create a copy of Comment
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? text = null,Object? author = null,Object? trail = null,Object? created = null,Object? updated = null,Object? iri = freezed,Object? expand = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? text = null,Object? author = null,Object? trail = null,Object? created = null,Object? updated = null,Object? iri = freezed,Object? rating = freezed,Object? conditions = null,Object? gpsVerified = null,Object? coverageRatio = freezed,Object? verifiedSummitLogId = freezed,Object? expand = freezed,}) {
   return _then(_Comment(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
@@ -595,6 +611,11 @@ as String,trail: null == trail ? _self.trail : trail // ignore: cast_nullable_to
 as String,created: null == created ? _self.created : created // ignore: cast_nullable_to_non_nullable
 as DateTime,updated: null == updated ? _self.updated : updated // ignore: cast_nullable_to_non_nullable
 as DateTime,iri: freezed == iri ? _self.iri : iri // ignore: cast_nullable_to_non_nullable
+as String?,rating: freezed == rating ? _self.rating : rating // ignore: cast_nullable_to_non_nullable
+as int?,conditions: null == conditions ? _self._conditions : conditions // ignore: cast_nullable_to_non_nullable
+as List<String>,gpsVerified: null == gpsVerified ? _self.gpsVerified : gpsVerified // ignore: cast_nullable_to_non_nullable
+as bool,coverageRatio: freezed == coverageRatio ? _self.coverageRatio : coverageRatio // ignore: cast_nullable_to_non_nullable
+as double?,verifiedSummitLogId: freezed == verifiedSummitLogId ? _self.verifiedSummitLogId : verifiedSummitLogId // ignore: cast_nullable_to_non_nullable
 as String?,expand: freezed == expand ? _self.expand : expand // ignore: cast_nullable_to_non_nullable
 as CommentExpand?,
   ));

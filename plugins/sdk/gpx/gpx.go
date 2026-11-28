@@ -20,7 +20,7 @@ func Track(creator string, name string, points []Point) ([]byte, error) {
 		return nil, fmt.Errorf("track has no points")
 	}
 	if creator == "" {
-		creator = "wanderer plugin"
+		creator = "hiiko plugin"
 	}
 
 	var buf bytes.Buffer

@@ -155,7 +155,7 @@ func IsRemoteHandle(handle string) bool {
 }
 
 func isLocalHandleDomain(domain string) bool {
-	origin, err := url.Parse(os.Getenv("ORIGIN"))
+	origin, err := url.Parse(util.Origin())
 	if err != nil || origin.Hostname() == "" {
 		return false
 	}
@@ -185,7 +185,7 @@ func isLocalHandleDomain(domain string) bool {
 }
 
 func isLocalActorIRI(iri string) bool {
-	origin, err := url.Parse(os.Getenv("ORIGIN"))
+	origin, err := url.Parse(util.Origin())
 	if err != nil || origin.Hostname() == "" || (origin.Scheme != "http" && origin.Scheme != "https") {
 		return false
 	}
@@ -287,7 +287,7 @@ func iriFromHandle(ctx context.Context, domain string, username string) (string,
 }
 
 func assembleActor(app core.App, ctx context.Context, dbActor *core.Record, includeFollows bool) (*core.Record, error) {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return nil, fmt.Errorf("ORIGIN environment variable not set")
 	}
@@ -307,8 +307,8 @@ func assembleActor(app core.App, ctx context.Context, dbActor *core.Record, incl
 			return nil, err
 		}
 
-		if user.GetString("avatar") != "" {
-			dbActor.Set("icon", fmt.Sprintf("%s/api/v1/files/users/%s/%s", origin, user.Id, user.GetString("avatar")))
+		if icon := util.ActorIconURL(origin, user); icon != "" {
+			dbActor.Set("icon", icon)
 		}
 		dbActor.Set("summary", settings.GetString("bio"))
 		followerCount, err := app.CountRecords("follows", dbx.NewExp("followee={:user} AND status='accepted'", dbx.Params{"user": dbActor.Id}))
@@ -729,7 +729,7 @@ func FetchCollectionPage(app core.App, ctx context.Context, collectionURL string
 	}
 	total := page.TotalItems
 
-	// Older wanderer versions answer with the first page itself.
+	// Older hiiko versions answer with the first page itself.
 	link, i := page.First, 1
 	if page.OrderedItems != nil {
 		link, i = page.Next, 2
@@ -748,7 +748,7 @@ func FetchCollectionPage(app core.App, ctx context.Context, collectionURL string
 }
 
 // collectionLink resolves a first or next link. A link off the collection
-// falls back to ?page=n; older wanderer versions pointed followers' next at
+// falls back to ?page=n; older hiiko versions pointed followers' next at
 // the outbox.
 func collectionLink(collectionURL string, link pub.Item, n int) string {
 	fallback := fmt.Sprintf("%s?page=%d", collectionURL, n)

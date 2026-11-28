@@ -22,7 +22,7 @@ export interface SalvamontLayerOptions {
 }
 
 const BASE_BADGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <rect x="4" y="4" width="56" height="56" rx="16" fill="#242734" stroke="#ffffff" stroke-width="4.5"/>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="#142420" stroke="#ffffff" stroke-width="4.5"/>
   <path d="M28 17h8v11h11v8H36v11h-8V36H17v-8h11V17z" fill="#ffffff"/>
   <circle cx="50" cy="14" r="6" fill="#dc2626" stroke="#ffffff" stroke-width="2"/>
 </svg>`;
@@ -67,7 +67,7 @@ export function buildSalvamontPopupDom(
 	const root = document.createElement("div");
 	root.setAttribute("data-testid", "salvamont-map-popup");
 	root.style.cssText =
-		"padding:12px 13px;min-width:235px;max-width:295px;font-family:IBMPlexSans,system-ui,sans-serif;color:#242734;background:#ffffff;";
+		"padding:12px 13px;min-width:235px;max-width:295px;font-family:Figtree,system-ui,sans-serif;color:#142420;background:#ffffff;";
 
 	const topRow = document.createElement("div");
 	topRow.style.cssText = "display:flex;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;";
@@ -87,12 +87,12 @@ export function buildSalvamontPopupDom(
 					: "24/7 Rescue Base";
 	kindBadge.textContent = kindLabel;
 	kindBadge.style.cssText =
-		"padding:2px 7px;border-radius:9999px;font-size:10px;font-weight:700;background:#242734;color:#ffffff;";
+		"padding:2px 7px;border-radius:9999px;font-size:10px;font-weight:700;background:#142420;color:#ffffff;";
 	topRow.appendChild(kindBadge);
 	root.appendChild(topRow);
 
 	const titleEl = document.createElement("div");
-	titleEl.style.cssText = "font-weight:800;font-size:13.5px;line-height:1.25;color:#242734;";
+	titleEl.style.cssText = "font-weight:800;font-size:13.5px;line-height:1.25;color:#142420;";
 	titleEl.textContent = point.name;
 	root.appendChild(titleEl);
 
@@ -157,7 +157,7 @@ export function buildSalvamontPopupDom(
 
 	callGrid.appendChild(makeTelLink("tel:112", "📞 112", "#dc2626", "#ffffff"));
 	callGrid.appendChild(
-		makeTelLink(`tel:${ds.nationalDispatchPhone}`, "📞 0-SALVAMONT", "#242734", "#ffffff"),
+		makeTelLink(`tel:${ds.nationalDispatchPhone}`, "📞 0-SALVAMONT", "#142420", "#ffffff"),
 	);
 
 	if (directPhone && directPhone !== ds.nationalDispatchPhone) {
@@ -167,7 +167,7 @@ export function buildSalvamontPopupDom(
 				`tel:${directPhone}`,
 				`📞 ${shortSvc} (${formatRoPhoneDisplay(directPhone)})`,
 				"#f1f5f9",
-				"#242734",
+				"#142420",
 				true,
 			),
 		);
@@ -182,7 +182,7 @@ export function buildSalvamontPopupDom(
 			? "🧭 Rută spre Baza Salvamont"
 			: "🧭 Route to Salvamont Base";
 		routeBtn.style.cssText =
-			"margin-top:7px;width:100%;padding:7px 10px;border-radius:10px;background:#242734;color:#ffffff;font-size:11.5px;font-weight:700;border:none;cursor:pointer;";
+			"margin-top:7px;width:100%;padding:7px 10px;border-radius:10px;background:#142420;color:#ffffff;font-size:11.5px;font-weight:700;border:none;cursor:pointer;";
 		routeBtn.addEventListener("click", (ev) => {
 			ev.stopPropagation();
 			options.onRouteToPoint?.(point);
@@ -233,11 +233,11 @@ export class SalvamontLayer implements BaseLayer {
 					id: "salvamont-refuges",
 					type: "symbol",
 					source: "salvamont-ro",
-					minzoom: 9,
+					minzoom: 11,
 					filter: ["==", ["get", "isRefuge"], true],
 					layout: {
 						"icon-image": "salvamont-refuge-badge",
-						"icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.36, 13, 0.48],
+						"icon-size": ["interpolate", ["linear"], ["zoom"], 11, 0.2, 14, 0.3],
 						"icon-allow-overlap": ["step", ["zoom"], false, 12, true],
 					},
 				},
@@ -245,11 +245,11 @@ export class SalvamontLayer implements BaseLayer {
 					id: "salvamont-bases",
 					type: "symbol",
 					source: "salvamont-ro",
-					minzoom: 7,
+					minzoom: 9,
 					filter: ["==", ["get", "isRefuge"], false],
 					layout: {
 						"icon-image": "salvamont-base-badge",
-						"icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.34, 11, 0.44, 14, 0.52],
+						"icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.2, 12, 0.28, 15, 0.34],
 						"icon-allow-overlap": ["step", ["zoom"], false, 10, true],
 						"text-field": ["step", ["zoom"], "", 12, ["get", "name"]],
 						"text-font": ["Noto Sans Regular"],
@@ -259,7 +259,7 @@ export class SalvamontLayer implements BaseLayer {
 						"text-optional": true,
 					},
 					paint: {
-						"text-color": "#242734",
+						"text-color": "#142420",
 						"text-halo-color": "rgba(255,255,255,0.92)",
 						"text-halo-width": 1.6,
 					},

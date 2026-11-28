@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -433,7 +432,7 @@ func remoteListReferenceIsLocal(iri string) bool {
 	if util.IsLocalIRI(iri) {
 		return true
 	}
-	origin, err := url.Parse(os.Getenv("ORIGIN"))
+	origin, err := url.Parse(util.Origin())
 	if err != nil || origin.Hostname() == "" {
 		return false
 	}

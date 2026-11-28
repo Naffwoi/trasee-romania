@@ -20,7 +20,7 @@ import 'package:flutter/services.dart';
 
 /// Name must match `USER_CA_CHANNEL` in MainActivity.kt.
 const MethodChannel userCaChannel = MethodChannel(
-  'com.openwanderer.wanderer/user_ca',
+  'ro.hiiko.app/user_ca',
 );
 
 const String _getUserCaCertificatesMethod = 'getUserCaCertificates';

@@ -114,6 +114,14 @@ var defaultSubcategories = []defaultSubcategorySeed{
 		translations:   subcategoryTranslationsWithRo("Pilgrimage", "Pilgern", "Pelerinaj", "PILG", "PEL"),
 	},
 	{
+		parentCategory: "Hiking",
+		name:           "Via Ferrata",
+		shortName:      "VF",
+		badgeIcon:      "mountain",
+		aliases:        []string{"Via ferrata", "Klettersteig"},
+		translations:   subcategoryTranslationsWithRo("Via Ferrata", "Klettersteig", "Via Ferrata", "VF", "VF"),
+	},
+	{
 		parentCategory: "Running",
 		name:           "Trail",
 		shortName:      "TRAIL",

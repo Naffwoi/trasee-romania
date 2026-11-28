@@ -1,5 +1,5 @@
-import 'package:wanderer/models/record.dart';
-import 'package:wanderer/models/trail_summary.dart';
+import 'package:hiiko/models/record.dart';
+import 'package:hiiko/models/trail_summary.dart';
 
 abstract class ListSummary with RecordFunctions {
   String get name;

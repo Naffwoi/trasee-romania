@@ -1,12 +1,18 @@
 package routes
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +22,44 @@ import (
 
 	"pocketbase/services/regions"
 )
+
+const expectedZeroCopyCSP = "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; sandbox"
+
+func minimalPNGBytes(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatalf("png.Encode: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func minimalJPEGBytes(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1)), nil); err != nil {
+		t.Fatalf("jpeg.Encode: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func minimalWebPBytes() []byte {
+	// Valid 1x1 lossy WebP (RIFF header + VP8 chunk).
+	vp8Payload := []byte{
+		0x57, 0x45, 0x42, 0x50, // WEBP
+		0x56, 0x50, 0x38, 0x20, // VP8
+		0x1e, 0x00, 0x00, 0x00, // chunk size = 30
+		0x30, 0x01, 0x00, 0x9d, 0x01, 0x2a, 0x01, 0x00,
+		0x01, 0x00, 0x02, 0x00, 0x34, 0x25, 0xa4, 0x00,
+		0x03, 0x70, 0x00, 0xfe, 0xfb, 0xfd, 0x50, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	}
+	size := uint32(len(vp8Payload))
+	out := make([]byte, 0, 8+len(vp8Payload))
+	out = append(out, 'R', 'I', 'F', 'F', byte(size), byte(size>>8), byte(size>>16), byte(size>>24))
+	out = append(out, vp8Payload...)
+	return out
+}
 
 func addPbAuthCookie(req *http.Request, jwt string) {
 	raw, _ := json.Marshal(map[string]any{"token": jwt})
@@ -31,8 +75,8 @@ func TestPublicFilesRouteServesZeroCopyRangeETagAndEnforcesPrivateInstanceGate(t
 
 	user, _, jwt, _ := seedTestUserActorAndAPIToken(t, app)
 
-	avatarBytes := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>`)
-	f, err := filesystem.NewFileFromBytes(avatarBytes, "varf_omu.svg")
+	avatarBytes := minimalPNGBytes(t)
+	f, err := filesystem.NewFileFromBytes(avatarBytes, "varf_omu.png")
 	if err != nil {
 		t.Fatalf("NewFileFromBytes: %v", err)
 	}
@@ -86,8 +130,8 @@ func TestPublicFilesRouteServesZeroCopyRangeETagAndEnforcesPrivateInstanceGate(t
 	reqRange.Header.Set("If-Range", etag)
 	recRange := httptest.NewRecorder()
 	mux.ServeHTTP(recRange, reqRange)
-	if recRange.Code != http.StatusPartialContent || recRange.Body.String() != "<svg" {
-		t.Fatalf("expected 206 '<svg', got %d %q", recRange.Code, recRange.Body.String())
+	if recRange.Code != http.StatusPartialContent || !bytes.Equal(recRange.Body.Bytes(), avatarBytes[:4]) {
+		t.Fatalf("expected 206 %q, got %d %q", avatarBytes[:4], recRange.Code, recRange.Body.Bytes())
 	}
 
 	// 2. Private instance (PUBLIC_PRIVATE_INSTANCE=true): anonymous -> 401; pb_auth cookie -> 200 private Cache-Control
@@ -170,5 +214,245 @@ func TestPublicRegionsDownloadSupportsPbAuthCookieHeadAndRange(t *testing.T) {
 	mux.ServeHTTP(rangeRec, rangeReq)
 	if rangeRec.Code != http.StatusPartialContent || rangeRec.Body.String() != "-romania-vector-archive-bytes" {
 		t.Fatalf("expected 206 resumed body, got code=%d body=%q", rangeRec.Code, rangeRec.Body.String())
+	}
+}
+
+func TestZeroCopyFileServingSecurityHeaders(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	RegisterZeroCopyFileDownloadHook(app)
+	t.Setenv("PUBLIC_PRIVATE_INSTANCE", "false")
+
+	user, actorID, _, _ := seedTestUserActorAndAPIToken(t, app)
+
+	// 1. Pre-existing legacy SVG stored on users.avatar (saved via SaveNoValidate so it works even after SVG upload disallow migration).
+	svgBytes := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`)
+	svgFile, err := filesystem.NewFileFromBytes(svgBytes, "legacy_avatar.svg")
+	if err != nil {
+		t.Fatalf("NewFileFromBytes svg: %v", err)
+	}
+	user.Set("avatar", svgFile)
+	if err := app.SaveNoValidate(user); err != nil {
+		t.Fatalf("SaveNoValidate user svg: %v", err)
+	}
+	svgStored := user.GetString("avatar")
+
+	// 2. Trail with .gpx + .jpg + .webp files.
+	trailsCol, err := app.FindCollectionByNameOrId("trails")
+	if err != nil {
+		t.Fatalf("find trails: %v", err)
+	}
+	gpxBytes := []byte(`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1"><trk><trkseg><trkpt lat="45.5" lon="25.5"/></trkseg></trk></gpx>`)
+	gpxFile, err := filesystem.NewFileFromBytes(gpxBytes, "route.gpx")
+	if err != nil {
+		t.Fatalf("NewFileFromBytes gpx: %v", err)
+	}
+	jpgFile, err := filesystem.NewFileFromBytes(minimalJPEGBytes(t), "summit.jpg")
+	if err != nil {
+		t.Fatalf("NewFileFromBytes jpg: %v", err)
+	}
+	webpFile, err := filesystem.NewFileFromBytes(minimalWebPBytes(), "ridge.webp")
+	if err != nil {
+		t.Fatalf("NewFileFromBytes webp: %v", err)
+	}
+
+	trail := core.NewRecord(trailsCol)
+	trail.Set("name", "Bucegi Test Trail")
+	trail.Set("author", actorID)
+	trail.Set("public", true)
+	trail.Set("gpx", gpxFile)
+	trail.Set("photos", []any{jpgFile, webpFile})
+	if err := app.Save(trail); err != nil {
+		t.Fatalf("save trail: %v", err)
+	}
+	gpxStored := trail.GetString("gpx")
+	photosStored := trail.GetStringSlice("photos")
+	if len(photosStored) != 2 {
+		t.Fatalf("expected 2 stored photos, got %v", photosStored)
+	}
+	var jpgStored, webpStored string
+	for _, p := range photosStored {
+		switch {
+		case strings.HasSuffix(p, ".jpg"):
+			jpgStored = p
+		case strings.HasSuffix(p, ".webp"):
+			webpStored = p
+		}
+	}
+	if jpgStored == "" || webpStored == "" {
+		t.Fatalf("expected .jpg and .webp in stored photos, got %v", photosStored)
+	}
+
+	pbRouter, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+	se := &core.ServeEvent{App: app, Router: pbRouter}
+	RegisterPublicFilesAndRegionsRoutes(se)
+	mux, err := pbRouter.BuildMux()
+	if err != nil {
+		t.Fatalf("BuildMux: %v", err)
+	}
+
+	cases := []struct {
+		name           string
+		collection     string
+		recordID       string
+		filename       string
+		wantAttachment bool
+		wantMimePrefix string
+	}{
+		{
+			name:           "svg",
+			collection:     "users",
+			recordID:       user.Id,
+			filename:       svgStored,
+			wantAttachment: true,
+			wantMimePrefix: "image/svg+xml",
+		},
+		{
+			name:           "gpx",
+			collection:     "trails",
+			recordID:       trail.Id,
+			filename:       gpxStored,
+			wantAttachment: true,
+			wantMimePrefix: "application/gpx+xml",
+		},
+		{
+			name:           "jpg",
+			collection:     "trails",
+			recordID:       trail.Id,
+			filename:       jpgStored,
+			wantAttachment: false,
+			wantMimePrefix: "image/jpeg",
+		},
+		{
+			name:           "webp",
+			collection:     "trails",
+			recordID:       trail.Id,
+			filename:       webpStored,
+			wantAttachment: false,
+			wantMimePrefix: "image/webp",
+		},
+	}
+
+	endpoints := []struct {
+		label  string
+		prefix string
+	}{
+		{label: "pb_hook", prefix: "/api/files/"},
+		{label: "v1_public", prefix: "/api/v1/files/"},
+	}
+
+	for _, ep := range endpoints {
+		for _, tc := range cases {
+			t.Run(ep.label+"_"+tc.name, func(t *testing.T) {
+				target := ep.prefix + tc.collection + "/" + tc.recordID + "/" + tc.filename
+				req := httptest.NewRequest(http.MethodGet, target, nil)
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+
+				if rec.Code != http.StatusOK {
+					t.Fatalf("GET %s expected 200, got %d: %s", target, rec.Code, rec.Body.String())
+				}
+				if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+					t.Errorf("X-Content-Type-Options = %q, want %q", got, "nosniff")
+				}
+				if got := rec.Header().Get("Content-Security-Policy"); got != expectedZeroCopyCSP {
+					t.Errorf("Content-Security-Policy = %q, want %q", got, expectedZeroCopyCSP)
+				}
+				if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(strings.ToLower(ct), tc.wantMimePrefix) {
+					t.Errorf("Content-Type = %q, want prefix %q", ct, tc.wantMimePrefix)
+				}
+
+				disp := rec.Header().Get("Content-Disposition")
+				if tc.wantAttachment {
+					wantDisp := `attachment; filename="` + tc.filename + `"`
+					if disp != wantDisp {
+						t.Errorf("Content-Disposition = %q, want %q", disp, wantDisp)
+					}
+				} else {
+					if strings.Contains(strings.ToLower(disp), "attachment") {
+						t.Errorf("expected inline raster image without attachment disposition, got Content-Disposition=%q", disp)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestZeroCopyApplyFileHeadersSniffingAndSanitization(t *testing.T) {
+	dir := t.TempDir()
+
+	// 1. Unknown extension containing HTML/SVG payload -> sniffed, marked attachment, file offset rewound to 0.
+	htmlPayload := []byte("<html><body><script>alert(1)</script></body></html>")
+	unknownPath := filepath.Join(dir, "mystery_file")
+	if err := os.WriteFile(unknownPath, htmlPayload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f1, err := os.Open(unknownPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f1.Close()
+
+	rec1 := httptest.NewRecorder()
+	applyZeroCopyFileHeaders(rec1, `evil";\r\nname.unknownext`, f1)
+	if got := rec1.Header().Get("Content-Security-Policy"); got != expectedZeroCopyCSP {
+		t.Fatalf("CSP = %q, want %q", got, expectedZeroCopyCSP)
+	}
+	if got := rec1.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
+	}
+	if disp := rec1.Header().Get("Content-Disposition"); !strings.HasPrefix(disp, `attachment; filename="`) || strings.ContainsAny(disp, "\r\n") {
+		t.Fatalf("unexpected sanitized Content-Disposition: %q", disp)
+	}
+	pos, err := f1.Seek(0, io.SeekCurrent)
+	if err != nil || pos != 0 {
+		t.Fatalf("expected file offset rewound to 0 after sniffing, got pos=%d err=%v", pos, err)
+	}
+
+	// 2. Unknown extension containing valid PNG bytes -> sniffed as image/png, stays inline, offset rewound to 0.
+	pngPath := filepath.Join(dir, "raw_png_no_ext")
+	if err := os.WriteFile(pngPath, minimalPNGBytes(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f2, err := os.Open(pngPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f2.Close()
+
+	rec2 := httptest.NewRecorder()
+	applyZeroCopyFileHeaders(rec2, "raw_png_no_ext", f2)
+	if got := rec2.Header().Get("Content-Type"); got != "image/png" {
+		t.Fatalf("Content-Type = %q, want image/png", got)
+	}
+	if disp := rec2.Header().Get("Content-Disposition"); strings.Contains(strings.ToLower(disp), "attachment") {
+		t.Fatalf("expected sniffed PNG to stay inline, got Content-Disposition=%q", disp)
+	}
+	pos2, err := f2.Seek(0, io.SeekCurrent)
+	if err != nil || pos2 != 0 {
+		t.Fatalf("expected file offset rewound to 0 after PNG sniffing, got pos=%d err=%v", pos2, err)
+	}
+
+	// 3. .avif and .heic stay inline with explicit MIME resolution.
+	for _, extCase := range []struct {
+		fname string
+		want  string
+	}{
+		{"photo.avif", "image/avif"},
+		{"photo.heic", "image/heic"},
+	} {
+		rec := httptest.NewRecorder()
+		applyZeroCopyFileHeaders(rec, extCase.fname, nil)
+		if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(strings.ToLower(got), extCase.want) {
+			t.Errorf("%s Content-Type = %q, want %q", extCase.fname, got, extCase.want)
+		}
+		if disp := rec.Header().Get("Content-Disposition"); strings.Contains(strings.ToLower(disp), "attachment") {
+			t.Errorf("%s expected inline, got Content-Disposition=%q", extCase.fname, disp)
+		}
+		if got := rec.Header().Get("Content-Security-Policy"); got != expectedZeroCopyCSP {
+			t.Errorf("%s CSP = %q, want %q", extCase.fname, got, expectedZeroCopyCSP)
+		}
 	}
 }

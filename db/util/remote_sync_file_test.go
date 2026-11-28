@@ -56,7 +56,7 @@ func TestRemoteSyncFileStreamsToTemporaryStorageAndClosesResources(t *testing.T)
 				if err != nil || file == nil || string(attachmentReadAll(t, file)) != "route" {
 					t.Fatalf("file unavailable: %v %v", file, err)
 				}
-				matches, _ := filepath.Glob(filepath.Join(dir, "wanderer-sync-file-*"))
+				matches, _ := filepath.Glob(filepath.Join(dir, "hiiko-sync-file-*"))
 				if len(matches) != 1 {
 					t.Fatalf("temporary directories=%v", matches)
 				}

@@ -1,13 +1,14 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/models/region_download_state.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/download_notification_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/region/region_provider.dart';
-import 'package:wanderer/services/tile_repository_manager.dart';
-import 'package:wanderer/util/region/notification_id.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/models/region_download_state.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/download_notification_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/provider/region/region_provider.dart';
+import 'package:hiiko/provider/region/tile_proxy_provider.dart';
+import 'package:hiiko/services/tile_repository_manager.dart';
+import 'package:hiiko/util/region/notification_id.dart';
 
 part 'tile_repository_provider.g.dart';
 
@@ -20,6 +21,9 @@ TileRepositoryManager tileRepositoryManager(Ref ref) {
   return TileRepositoryManager(
     ref.watch(objectBoxProvider),
     ref.watch(apiProvider),
+    onArchiveChanged: (filePath) {
+      return ref.read(tileProxyServerProvider)?.invalidateRegion(filePath);
+    },
   );
 }
 

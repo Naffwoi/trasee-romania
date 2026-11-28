@@ -40,7 +40,7 @@ export class ClusterLayer implements BaseLayer {
         this.spec = {
             version: 8,
             name: "clusters",
-            glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+            glyphs: "/fonts/map/{fontstack}/{range}.pbf",
             sources: {
                 "cluster-trails": {
                     type: "geojson",
@@ -54,21 +54,21 @@ export class ClusterLayer implements BaseLayer {
                     source: "cluster-trails",
                     filter: ["all", ["!=", ["get", "is_large"], true], [">", ["get", "point_count"], 1]],
                     paint: {
-                        "circle-color": "#242734",
+                        "circle-color": "#1F5A4E",
                         "circle-radius": [
                             "step",
                             ["get", "point_count"],
-                            10,
+                            14,
                             5,
-                            12,
+                            16,
                             10,
-                            15,
-                            50,
                             18,
+                            50,
+                            21,
                             100,
-                            22,
+                            24,
                             500,
-                            25,
+                            27,
                         ],
                         "circle-stroke-width": 2,
                         "circle-stroke-color": "#fff",
@@ -93,8 +93,8 @@ export class ClusterLayer implements BaseLayer {
                     filter: ["all", ["!=", ["get", "is_large"], true], [">", ["get", "point_count"], 1]],
                     layout: {
                         "text-field": ["get", "point_count_abbreviated"],
-                        "text-font": ["Noto Sans Regular"],
-                        "text-size": 11,
+                        "text-font": ["Noto Sans Bold"],
+                        "text-size": 12,
                         "text-allow-overlap": true,
                         "text-ignore-placement": true,
                     },

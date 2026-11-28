@@ -1,6 +1,6 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/oauth_provider.dart';
-import 'package:wanderer/provider/api_provider.dart';
+import 'package:hiiko/models/oauth_provider.dart';
+import 'package:hiiko/provider/api_provider.dart';
 
 part 'auth_methods_provider.g.dart';
 
@@ -26,17 +26,12 @@ class AuthMethods {
   );
 }
 
-/// Fetches the sign-in options of the currently selected server.
+/// Fetches the sign-in options of the fixed backend server.
 ///
-/// Keyed by [serverUrl] so switching servers (and re-triggering a login after
-/// a failed/cancelled attempt) naturally refetches: `state`/`codeVerifier` are
-/// single-use PKCE values minted per request and must never be cached across
-/// login attempts.
-///
-/// Assumes [apiProvider]'s base URL has already been pointed at [serverUrl]
-/// (done by [ServerSelector]/server selection before this is watched).
+/// Auto-disposed so re-triggering a login after a failed/cancelled attempt
+/// refetches fresh single-use PKCE `state`/`codeVerifier` values.
 @riverpod
-Future<AuthMethods> authMethods(Ref ref, String serverUrl) async {
+Future<AuthMethods> authMethods(Ref ref) async {
   final response = await ref.read(apiProvider).get('/auth/oauth');
   return AuthMethods.fromJson(response.data as Map<String, dynamic>);
 }

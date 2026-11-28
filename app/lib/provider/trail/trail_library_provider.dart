@@ -1,19 +1,88 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/entities/waypoint_entity.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/store/current_account.dart';
-import 'package:wanderer/store/local_trail_store.dart';
-import 'package:wanderer/util/local/id.dart';
-import 'package:wanderer/util/local/library_membership.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/entities/waypoint_entity.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/store/current_account.dart';
+import 'package:hiiko/store/local_trail_store.dart';
+import 'package:hiiko/util/local/id.dart';
+import 'package:hiiko/util/local/library_membership.dart';
 import 'dart:io';
 
 part 'trail_library_provider.g.dart';
+
+/// Reactive change tick stream backed by ObjectBox's `TrailEntity` query
+/// watcher. Emits a strictly increasing integer whenever any [TrailEntity] row
+/// is inserted, edited, deleted, released to guest, or reassigned so
+/// [guestLocalTrailsProvider] refreshes automatically without relying solely on
+/// manual `ref.invalidate` calls.
+final guestTrailChangesProvider = StreamProvider<int>((ref) {
+  final store = ref.watch(objectBoxProvider);
+  var tick = 0;
+  return store
+      .box<TrailEntity>()
+      .query(
+        TrailEntity_.owner.isNull() &
+            TrailEntity_.localId.notNull() &
+            TrailEntity_.dbSyncState.notEquals(TrailSyncState.synced.index),
+      )
+      .watch(triggerImmediately: false)
+      .map((_) => ++tick);
+});
+
+/// Reader seam for [guestLocalTrailsProvider], defaulting to
+/// [readGuestLocalTrails]. Exposed so unit tests can drive reactive updates
+/// through [guestTrailChangesProvider] without opening a native ObjectBox
+/// store.
+final guestLocalTrailsReaderProvider = Provider<List<Trail> Function()>((ref) {
+  final store = ref.watch(objectBoxProvider);
+  return () => readGuestLocalTrails(store, includeGpx: false);
+});
+
+/// All unsynced local trails captured while signed out (`owner == null`),
+/// newest first.
+///
+/// Watches [guestTrailChangesProvider] so adding, editing, releasing, or
+/// reassigning guest trails updates this provider (and
+/// [signedInGuestTrailsProvider]) automatically.
+///
+/// Exposed separately from [trailLibraryProvider] so a signed-in user who
+/// tapped "Later" on the guest upload prompt can still see and upload their
+/// guest hikes in a dedicated "Ture fără cont" section without mixing
+/// device-local guest rows into [downloadedTrailIdsProvider].
+final guestLocalTrailsProvider = Provider<List<Trail>>((ref) {
+  ref.watch(guestTrailChangesProvider);
+  return ref.watch(guestLocalTrailsReaderProvider)();
+});
+
+/// Unsynced guest local trails to display in a dedicated "Ture fără cont"
+/// section when a user is signed in.
+///
+/// Returns `const []` while signed out because [trailLibraryProvider] already
+/// lists guest local trails as the primary library list in guest mode.
+final signedInGuestTrailsProvider = Provider<List<Trail>>((ref) {
+  final isSignedIn = ref.watch(authProvider.select((a) => a.value != null));
+  if (!isSignedIn) return const [];
+  return ref.watch(guestLocalTrailsProvider);
+});
+
+/// Local ids of the guest hikes shown in "Ture fără cont" that were released
+/// from ANOTHER account. They stay visible but must not offer an upload
+/// action to the signed-in account (its upload skips them anyway).
+final foreignGuestLocalIdsProvider = Provider<Set<String>>((ref) {
+  ref.watch(guestLocalTrailsProvider);
+  final accountId = ref.watch(authProvider.select((a) => a.value?.id));
+  if (accountId == null) return const {};
+  final store = ref.watch(objectBoxProvider);
+  return guestLocalIdsReleasedFromOtherAccount(store, accountId);
+});
 
 /// The set of trail ids currently in the signed-in account's downloaded
 /// library -- the single named id-set view other providers/utils inject into
@@ -91,10 +160,10 @@ class TrailLibraryNotifier extends _$TrailLibraryNotifier {
     final store = ref.watch(objectBoxProvider);
     final userId = currentAccountId(store);
 
-    // No signed-in account means an EMPTY library, never the whole box --
-    // an unfiltered read here is exactly the leak that let account B see
-    // account A's downloaded (including private) trails.
-    if (userId == null) return const [];
+    // No signed-in account means ONLY guest-captured local trails
+    // (`owner == null`, never any signed-in account's downloaded or private
+    // trails).
+    if (userId == null) return readGuestLocalTrails(store, includeGpx: false);
 
     final box = store.box<TrailEntity>();
     final query = box

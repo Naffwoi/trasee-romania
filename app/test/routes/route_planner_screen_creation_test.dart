@@ -18,15 +18,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart' as ml;
 import 'package:maplibre_platform_interface/maplibre_platform_interface.dart'
     as mpi;
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/map_style_json_provider.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
-import 'package:wanderer/routes/route_planner_screen.dart';
-import 'package:wanderer/util/geo/polyline.dart';
-import 'package:wanderer/util/route/segment.dart';
-import 'package:wanderer/provider/foreground_position_stream_provider.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/map_style_json_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
+import 'package:hiiko/routes/route_planner_screen.dart';
+import 'package:hiiko/util/geo/polyline.dart';
+import 'package:hiiko/util/route/segment.dart';
+import 'package:hiiko/provider/foreground_position_stream_provider.dart';
 
 import '../components/map/map_test_harness.dart';
 

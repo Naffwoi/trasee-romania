@@ -32,9 +32,9 @@ let gradientCounter = 0;
 
 /** Creates the Google Maps-style 88x88px SVG blue dot, pulse ring, and radial-gradient flashlight cone. */
 export function createPuckElement(): PuckElementHandle {
-    const gradId = `wanderer-gmaps-cone-grad-${++gradientCounter}`;
+    const gradId = `hiiko-gmaps-cone-grad-${++gradientCounter}`;
     const root = document.createElement("div");
-    root.className = "wanderer-gmaps-location-puck";
+    root.className = "hiiko-gmaps-location-puck";
     // Leave `position` unset so MapLibre's `.maplibregl-marker` (`position: absolute`) governs placement.
     root.style.cssText = `width:${SIZE}px;height:${SIZE}px;pointer-events:none;display:flex;align-items:center;justify-content:center;`;
 
@@ -47,11 +47,11 @@ export function createPuckElement(): PuckElementHandle {
     const defs = document.createElementNS(SVG_NS, "defs");
     const styleEl = document.createElementNS(SVG_NS, "style");
     styleEl.textContent = `
-        @keyframes wanderer-puck-pulse {
+        @keyframes hiiko-puck-pulse {
             0%, 100% { transform: scale(0.82); opacity: 0.55; }
             50% { transform: scale(1.36); opacity: 0.08; }
         }
-        .wanderer-puck-pulse-ring { transform-origin: ${CENTER}px ${CENTER}px; animation: wanderer-puck-pulse 2.5s ease-in-out infinite; will-change: transform, opacity; }
+        .hiiko-puck-pulse-ring { transform-origin: ${CENTER}px ${CENTER}px; animation: hiiko-puck-pulse 2.5s ease-in-out infinite; will-change: transform, opacity; }
     `;
     defs.appendChild(styleEl);
     const radial = document.createElementNS(SVG_NS, "radialGradient");
@@ -69,7 +69,7 @@ export function createPuckElement(): PuckElementHandle {
     for (const [offset, opacity] of stops) {
         const stop = document.createElementNS(SVG_NS, "stop");
         stop.setAttribute("offset", offset);
-        stop.setAttribute("stop-color", "#4285F4");
+        stop.setAttribute("stop-color", "#1F5A4E");
         stop.setAttribute("stop-opacity", opacity);
         radial.appendChild(stop);
     }
@@ -80,8 +80,8 @@ export function createPuckElement(): PuckElementHandle {
     pulseCircle.setAttribute("cx", String(CENTER));
     pulseCircle.setAttribute("cy", String(CENTER));
     pulseCircle.setAttribute("r", "11");
-    pulseCircle.setAttribute("fill", "rgba(66, 133, 244, 0.25)");
-    pulseCircle.setAttribute("class", "wanderer-puck-pulse-ring");
+    pulseCircle.setAttribute("fill", "rgba(31, 90, 78, 0.25)");
+    pulseCircle.setAttribute("class", "hiiko-puck-pulse-ring");
 
     const coneGroup = document.createElementNS(SVG_NS, "g");
     coneGroup.style.display = "none";
@@ -101,7 +101,7 @@ export function createPuckElement(): PuckElementHandle {
     dotCircle.setAttribute("cx", String(CENTER));
     dotCircle.setAttribute("cy", String(CENTER));
     dotCircle.setAttribute("r", "9");
-    dotCircle.setAttribute("fill", "#4285F4");
+    dotCircle.setAttribute("fill", "#1F5A4E");
     dotCircle.setAttribute("stroke", "#FFFFFF");
     dotCircle.setAttribute("stroke-width", "3");
 

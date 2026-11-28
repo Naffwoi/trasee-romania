@@ -1,13 +1,12 @@
 package routes
 
 import (
-	"fmt"
 	"os"
 	"slices"
-	"sort"
 	"sync"
 	"testing"
 
+	"pocketbase/internal/realschema"
 	_ "pocketbase/migrations"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -36,7 +35,7 @@ func TestMain(m *testing.M) {
 // Migrating the real schema takes seconds, so it runs once per test binary
 // into a template data directory that every fixture copies.
 func buildRealSchemaTemplate() (string, error) {
-	dir, err := os.MkdirTemp("", "wanderer-real-schema-")
+	dir, err := os.MkdirTemp("", "hiiko-real-schema-")
 	if err != nil {
 		return "", err
 	}
@@ -55,16 +54,8 @@ func buildRealSchemaTemplate() (string, error) {
 		return dir, err
 	}
 	defer app.ResetBootstrapState()
-	migrations := slices.Clone(remoteSchemaMigrations)
-	sort.Slice(migrations, func(i, j int) bool { return migrations[i].File < migrations[j].File })
-	for _, migration := range migrations {
-		switch migration.File {
-		case "1742167033_init_meilisearch.go", "1744651602_add_polyline.go", "1749831369_update_sortable_attributes.go":
-			continue
-		}
-		if err := app.RunInTransaction(migration.Up); err != nil {
-			return dir, fmt.Errorf("apply %s: %w", migration.File, err)
-		}
+	if err := realschema.Apply(app, remoteSchemaMigrations, ""); err != nil {
+		return dir, err
 	}
 	return dir, nil
 }

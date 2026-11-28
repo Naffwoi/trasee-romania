@@ -118,7 +118,7 @@
             }
 
             const blob = await zip.generateAsync({ type: "blob" });
-            saveAs(blob, `wanderer-export-${Date.now()}.zip`);
+            saveAs(blob, `hiiko-export-${Date.now()}.zip`);
         } catch (e) {
             console.error(e);
             show_toast({
@@ -131,7 +131,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("settings")} | wanderer</title>
+    <title>{$_("settings")} | hiiko</title>
 </svelte:head>
 
 <div class="space-y-6">
@@ -151,7 +151,7 @@
                 src={$theme === "light"
                     ? emptyStateUploadLight
                     : emptyStateUploadDark}
-                alt="Empty State showing a wanderer going into the distance"
+                alt=""
             />
             {$_("import-hint")}
         </div>

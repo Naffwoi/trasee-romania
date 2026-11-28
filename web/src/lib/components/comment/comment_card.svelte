@@ -6,6 +6,13 @@
     import { untrack } from "svelte";
     import { fade } from "svelte/transition";
     import { handleFromRecordWithIRI } from "#lib/util/activitypub_util.ts";
+    import {
+        blockedActorIds,
+        hiddenTargets,
+        moderationTargetKey,
+    } from "#lib/stores/moderation_store.ts";
+    import { currentUser } from "#lib/stores/user_store.ts";
+    import ModerationMenu from "../moderation/moderation_menu.svelte";
     import Editor from "../base/lazy_editor.svelte";
 
     interface Props {
@@ -33,6 +40,23 @@
 
     let timeSince = $derived(formatTimeSince(new Date(comment.created ?? "")));
 
+    let isModeratedHidden = $derived(
+        $blockedActorIds.has(comment.author) ||
+            (Boolean(comment.id) &&
+                $hiddenTargets.has(
+                    moderationTargetKey("comment", comment.id ?? ""),
+                )),
+    );
+
+    let canModerate = $derived(
+        Boolean(
+            $currentUser &&
+                mode !== "edit" &&
+                comment.id &&
+                comment.author !== $currentUser.actor,
+        ),
+    );
+
     function deleteComment() {
         ondelete?.(comment);
     }
@@ -45,6 +69,7 @@
     }
 </script>
 
+{#if !isModeratedHidden}
 <div
     class="flex gap-4 items-start"
     in:fade={{ duration: 150 }}
@@ -60,7 +85,7 @@
             alt="avatar"
         />
     </a>
-    <div>
+    <div class="flex-1 min-w-0">
         <div class="flex items-center">
             <p class="">
                 <a
@@ -99,6 +124,15 @@
                         }
                     }}><i class="fa {editing ? 'fa-close' : 'fa-trash'}"></i></button
                 >
+            {:else if canModerate}
+                <div class="ml-auto">
+                    <ModerationMenu
+                        targetType="comment"
+                        targetId={comment.id ?? ""}
+                        authorId={comment.author}
+                        authorLabel={handleFromRecordWithIRI(comment)}
+                    />
+                </div>
             {/if}
         </div>
         {#if editing}
@@ -108,3 +142,4 @@
         {/if}
     </div>
 </div>
+{/if}

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/map/raster_layer_composer.dart';
-import 'package:wanderer/util/region/proxy_style_rewriter.dart';
+import 'package:hiiko/util/map/raster_layer_composer.dart';
+import 'package:hiiko/util/region/proxy_style_rewriter.dart';
 
 void main() {
   test(
@@ -43,6 +43,7 @@ void main() {
         activeOverlays: {'snowCover', 'dailySatellite', 'weatherRadar'},
         rainViewerTileTemplate:
             'https://tilecache.rainviewer.com/v2/radar/abc/256/{z}/{x}/{y}/2/1_1.png',
+        satelliteDate: '2026-11-19',
       );
 
       final rewritten = rewriteStyleForProxy(

@@ -44,15 +44,15 @@ Future<void> addClusterLayers(ml.StyleController style, String geojson) async {
         ],
       ],
       paint: <String, Object>{
-        'circle-color': '#242734',
-        // Step ramp verbatim from cluster-layer.ts — radius by point_count.
+        'circle-color': '#1F5A4E',
+        // Bold forest cluster badge with 3 px white ring per VF2-1 canvas.
         // dart format off
         'circle-radius': <Object>[
           'step', <Object>['get', 'point_count'],
-          10, 5, 12, 10, 15, 50, 18, 100, 22, 500, 25,
+          16, 10, 19, 50, 22, 100, 25,
         ],
         // dart format on
-        'circle-stroke-width': 2,
+        'circle-stroke-width': 3,
         'circle-stroke-color': '#fff',
       },
     ),
@@ -78,7 +78,7 @@ Future<void> addClusterLayers(ml.StyleController style, String geojson) async {
       layout: <String, Object>{
         'text-field': <Object>['get', 'point_count_abbreviated'],
         'text-font': <Object>['Noto Sans Regular'],
-        'text-size': 11,
+        'text-size': 13,
         'text-allow-overlap': true,
         'text-ignore-placement': true,
       },

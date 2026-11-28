@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/trail/trail_filter_provider.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/trail/trail_filter_provider.dart';
 
 // ---------------------------------------------------------------------------
 // Regression test for `LateInitializationError: Field 'defaultFilter' has

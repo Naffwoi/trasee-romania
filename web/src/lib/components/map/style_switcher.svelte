@@ -81,17 +81,23 @@
 <div
     bind:this={container}
     style="overflow: visible !important;"
-    class="maplibregl-ctrl maplibregl-ctrl-group wanderer-style-switcher relative z-30"
+    class="maplibregl-ctrl maplibregl-ctrl-group hiiko-style-switcher relative z-30"
 >
     <button
         type="button"
         data-testid="style-switcher-btn"
+        class="hiiko-style-pill !inline-flex !items-center !justify-center !gap-1.5 !w-auto !h-10 !px-3.5 !rounded-full bg-menu-background text-content text-[13px] font-bold border border-input-border/70 shadow-md whitespace-nowrap cursor-pointer hover:bg-secondary-hover"
         aria-expanded={showSwitcher}
         onclick={toggleSwitcher}
         aria-label={$_("toggle-style-switcher")}
         title={$_("toggle-style-switcher")}
     >
-        <i class="fa fa-layer-group text-content" aria-hidden="true"></i>
+        <svg class="w-4 h-4 shrink-0 text-content" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+            <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+            <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+        </svg>
+        <span class="hiiko-style-label">{$_("map-layers", { default: "Straturi" })}</span>
     </button>
 
     <div
@@ -105,10 +111,15 @@
             >
             <button
                 type="button"
-                class="fa fa-close !w-7 !h-7 !rounded-full flex items-center justify-center hover:bg-secondary-hover text-content/75 cursor-pointer"
+                class="!w-7 !h-7 !rounded-full flex items-center justify-center hover:bg-secondary-hover text-content/75 cursor-pointer"
                 onclick={hideSwitcher}
                 aria-label={$_("close-style-switcher")}
-            ></button>
+            >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                </svg>
+            </button>
         </div>
         <RadioGroup
             name="completed"

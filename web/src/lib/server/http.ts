@@ -8,7 +8,17 @@ function safeJson(text: string): any {
     }
 }
 
-/** The address to send PocketBase as X-Forwarded-For, never a client-supplied header. */
+/**
+ * Headers that carry a client address. PocketBase trusts only X-Real-IP, so a
+ * client-supplied copy of any of these must never reach it.
+ */
+const CLIENT_ADDRESS_HEADERS = new Set(["x-real-ip", "x-forwarded-for", "cf-connecting-ip", "forwarded"]);
+
+export function isClientAddressHeader(name: string): boolean {
+    return CLIENT_ADDRESS_HEADERS.has(name.toLowerCase());
+}
+
+/** The address to send PocketBase as X-Real-IP, never a client-supplied header. */
 export function clientAddress(event: RequestEvent): string | undefined {
     try {
         return event.getClientAddress();
@@ -55,7 +65,7 @@ const NOT_FORWARDED = new Set([
 export function forwardableHeaders(headers: Headers): Record<string, string> {
     const result: Record<string, string> = {};
     headers.forEach((value, key) => {
-        if (!NOT_FORWARDED.has(key)) {
+        if (!NOT_FORWARDED.has(key) && !isClientAddressHeader(key)) {
             result[key] = value;
         }
     });

@@ -1,6 +1,7 @@
 import type { Trail } from "#lib/models/trail.ts";
 import { elevationFetch, withParseSlot } from "#lib/server/parse_slot.ts";
 import { Collection, handleError, uploadUpdate } from "#lib/util/api_util.ts";
+import { truncateTrailDates } from "#lib/util/date_util.ts";
 import { applyGpxToForm, trailGpxFields } from "#lib/util/gpx_util.ts";
 import { RecordIdSchema } from "#lib/models/api/base_schema.ts";
 import type { RequestEvent } from "@sveltejs/kit";
@@ -58,17 +59,9 @@ export async function POST(event: RequestEvent) {
             await withParseSlot(() => applyGpxToForm(data, trailGpxFields, true, elevationFetch(event.fetch)));
         }
         const r = await uploadUpdate<Trail>(event, Collection.trails, data)
-        enrichRecord(r);
+        truncateTrailDates(r);
         return Response.json(r);
     } catch (e) {
         return handleError(e)
-    }
-}
-
-
-function enrichRecord(r: Trail) {
-    r.date = r.date?.substring(0, 10) ?? "";
-    for (const log of r.expand?.summit_logs_via_trail ?? []) {
-        log.date = log.date.substring(0, 10);
     }
 }

@@ -136,7 +136,7 @@ func TestLegacyActorKeyStaysInternal(t *testing.T) {
 	}
 	readerActor := core.NewRecord(actors)
 	readerActor.Load(map[string]any{"username": "reader", "preferred_username": "reader", "is_local": true, "user": user.Id,
-		"iri": "https://wanderer.example/api/v1/activitypub/user/reader"})
+		"iri": "https://hiiko.example/api/v1/activitypub/user/reader"})
 	if err := app.SaveNoValidate(readerActor); err != nil {
 		t.Fatal(err)
 	}

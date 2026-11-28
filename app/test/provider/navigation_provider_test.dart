@@ -2,8 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/models/navigate_response.dart';
-import 'package:wanderer/provider/navigation_provider.dart';
+import 'package:hiiko/models/navigate_response.dart';
+import 'package:hiiko/provider/navigation_provider.dart';
 
 // ---------------------------------------------------------------------------
 // Helpers

@@ -7,25 +7,23 @@ import argparse
 from dataclasses import dataclass
 import json
 import math
+import os
 from pathlib import Path
 import re
 import ssl
 import sys
+import tempfile
 from typing import Any, Iterable
 import urllib.parse
 import urllib.request
 
 
-def _make_ssl_context() -> ssl.SSLContext:
-    try:
-        import certifi
-
-        return ssl.create_default_context(cafile=certifi.where())
-    except ImportError:
-        for ca_path in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"):
-            if Path(ca_path).exists():
-                return ssl.create_default_context(cafile=ca_path)
-        return ssl.create_default_context()
+from _geo_io import (
+    CARPATHIAN_SEED_SUMMITS,
+    haversine_m,
+    make_ssl_context as _make_ssl_context,
+    write_text_atomic as _write_text_atomic,
+)
 
 
 _SSL_CTX = _make_ssl_context()
@@ -43,16 +41,6 @@ class RawPeakNode:
     ele: float
     kind: str  # "peak" | "pass"
     prominence_override: float | None = None
-
-
-def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    r = 6371000.0
-    p1 = math.radians(lat1)
-    p2 = math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2.0) ** 2
-    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
 
 
 def parse_osm_elevation_meters(raw: str | None) -> float | None:
@@ -203,63 +191,7 @@ def build_columnar_catalog(nodes: Iterable[RawPeakNode], min_ele_m: float = 400.
 
 def curated_carpathian_seed_peaks() -> list[RawPeakNode]:
     """Verified reference summits & passes across major Romanian Carpathian massifs."""
-    rows = [
-        (1001, "Vârful Moldoveanu", 45.59950, 24.73620, 2544, "peak", 2046),
-        (1002, "Vârful Negoiu", 45.58478, 24.55864, 2535, "peak", 425),
-        (1003, "Vârful Viștea Mare", 45.60292, 24.73544, 2527, "peak", 40),
-        (1004, "Vârful Lespezi", 45.57661, 24.56817, 2517, "peak", 150),
-        (1005, "Vârful Parângul Mare", 45.34014, 23.54106, 2519, "peak", 2103),
-        (1006, "Vârful Peleaga", 45.36619, 22.89389, 2509, "peak", 1759),
-        (1007, "Vârful Păpușa (Retezat)", 45.37008, 22.90814, 2508, "peak", 210),
-        (1008, "Vârful Omu", 45.44572, 25.45628, 2505, "peak", 1460),
-        (1009, "Vârful Bucura", 45.36369, 22.86869, 2433, "peak", 185),
-        (1010, "Vârful Retezat", 45.38228, 22.85294, 2482, "peak", 260),
-        (1011, "Vârful Caraiman", 45.41614, 25.48789, 2384, "peak", 145),
-        (1012, "Vârful Coștila", 45.42925, 25.48836, 2490, "peak", 170),
-        (1013, "Vârful Bucșoiu", 45.45781, 25.46506, 2492, "peak", 160),
-        (1014, "Vârful Babele", 45.40669, 25.47169, 2292, "peak", 80),
-        (1015, "Vârful Piatra Mare", 45.54986, 25.64589, 1844, "peak", 680),
-        (1016, "Vârful Postăvaru", 45.56883, 25.56667, 1799, "peak", 740),
-        (1017, "Vârful La Om (Piscul Baciului)", 45.52453, 25.21453, 2238, "peak", 960),
-        (1018, "Vârful Ascuțit", 45.54531, 25.23192, 2150, "peak", 140),
-        (1019, "Vârful Ciucaș", 45.52108, 25.92703, 1954, "peak", 1040),
-        (1020, "Vârful Gropșoarele", 45.50214, 25.96136, 1883, "peak", 260),
-        (1021, "Vârful Roșu (Iezer-Păpușa)", 45.50919, 24.94889, 2469, "peak", 690),
-        (1022, "Vârful Păpușa (Iezer)", 45.48583, 25.00528, 2391, "peak", 460),
-        (1023, "Vârful Cozia (Ciuha Mare)", 45.32100, 24.33700, 1668, "peak", 910),
-        (1024, "Vârful Buila", 45.24211, 24.12281, 1849, "peak", 720),
-        (1025, "Vârful Godeanu", 45.22250, 22.63361, 2229, "peak", 620),
-        (1026, "Vârful Țarcu", 45.28139, 22.53389, 2190, "peak", 980),
-        (1027, "Vârful Pietrosul Rodnei", 47.59819, 24.63614, 2303, "peak", 1565),
-        (1028, "Vârful Ineu", 47.52556, 24.88389, 2279, "peak", 460),
-        (1029, "Vârful Toaca (Ceahlău)", 46.97744, 25.94983, 1904, "peak", 1090),
-        (1030, "Vârful Ocolașul Mare", 46.95314, 25.94558, 1907, "peak", 210),
-        (1031, "Vârful Pietrosul Călimanilor", 47.11972, 25.18250, 2100, "peak", 1230),
-        (1032, "Vârful Giumalău", 47.43500, 25.48361, 1857, "peak", 740),
-        (1033, "Vârful Rarău", 47.45194, 25.57472, 1651, "peak", 490),
-        (1034, "Vârful Hășmașul Mare", 46.69611, 25.81611, 1792, "peak", 670),
-        (1035, "Vârful Harghita-Mădăraș", 46.45611, 25.57667, 1801, "peak", 790),
-        (1036, "Vârful Bihorul Mare (Curcubăta Mare)", 46.44097, 22.68858, 1849, "peak", 1470),
-        (1037, "Vârful Vlădeasa", 46.75917, 22.79417, 1836, "peak", 520),
-        (1038, "Vârful Muntele Mare", 46.49111, 23.22917, 1826, "peak", 490),
-        (1039, "Șaua Caprei", 45.60080, 24.62850, 2315, "pass", 90),
-        (1040, "Curmătura Brătilei", 45.56800, 24.83900, 2122, "pass", 80),
-        (1041, "Vârful Vânătarea lui Buteanu", 45.60417, 24.63056, 2507, "peak", 170),
-        (1042, "Vârful Cornul Călțunului", 45.58139, 24.57361, 2505, "peak", 65),
-        (1043, "Vârful Dara", 45.58917, 24.82861, 2500, "peak", 220),
-        (1044, "Vârful Cindrel", 45.57972, 23.79444, 2244, "peak", 690),
-        (1045, "Vârful Șureanu", 45.58250, 23.50722, 2059, "peak", 410),
-        (1046, "Vârful Leaota", 45.32472, 25.30889, 2133, "peak", 700),
-        (1047, "Vârful Fărcău", 47.89806, 24.45556, 1957, "peak", 880),
-        (1048, "Vârful Pietrosul Maramureșului", 47.92194, 24.64611, 1850, "peak", 610),
-        (1049, "Vârful Gutâi", 47.70028, 23.84889, 1443, "peak", 720),
-        (1050, "Vârful Heniu Mare", 47.27389, 24.73528, 1611, "peak", 660),
-        (1051, "Vârful Penteleu", 45.60528, 26.41611, 1772, "peak", 730),
-        (1052, "Vârful Semenic", 45.18056, 22.05611, 1447, "peak", 580),
-        (1053, "Pasul Urdele", 45.33583, 23.65806, 2145, "pass", 95),
-        (1054, "Pasul Prislop", 47.60833, 24.85556, 1416, "pass", 110),
-    ]
-    return [RawPeakNode(*r) for r in rows]
+    return [RawPeakNode(*r) for r in CARPATHIAN_SEED_SUMMITS]
 
 
 def fetch_online_qlever_peaks(dem_dir: Path | None) -> list[RawPeakNode]:
@@ -289,7 +221,7 @@ def fetch_online_qlever_peaks(dem_dir: Path | None) -> list[RawPeakNode]:
         data=urllib.parse.urlencode({"query": query}).encode("utf-8"),
         headers={
             "Accept": "application/sparql-results+json",
-            "User-Agent": "WandererRO-PeaksBuilder/1.0",
+            "User-Agent": "HiikoRO-PeaksBuilder/1.0",
         },
     )
     with urllib.request.urlopen(req, timeout=45, context=_SSL_CTX) as resp:
@@ -401,6 +333,48 @@ def extract_from_pbf(pbf_path: Path, dem_dir: Path | None) -> list[RawPeakNode]:
     return extracted
 
 
+def _catalog_count(data: dict[str, Any]) -> int:
+    if isinstance(data.get("count"), int):
+        return data["count"]
+    if isinstance(data.get("ids"), list):
+        return len(data["ids"])
+    if isinstance(data.get("names"), list):
+        return len(data["names"])
+    return 0
+
+
+def _read_existing_peak_count(paths: Iterable[Path]) -> int:
+    max_count = 0
+    for path in paths:
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        max_count = max(max_count, _catalog_count(data))
+    return max_count
+
+
+def _validate_online_peak_count(fetched_count: int, out_paths: Iterable[Path]) -> None:
+    if fetched_count == 0:
+        print(
+            "[peaks] Error: online OSM query returned 0 peaks; refusing to overwrite existing data.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    existing_count = _read_existing_peak_count(out_paths)
+    if existing_count > 0 and fetched_count * 2 < existing_count:
+        print(
+            f"[peaks] Error: online OSM query returned {fetched_count} peaks, which is below 50% "
+            f"of existing output ({existing_count}); refusing to overwrite existing data.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pbf", type=Path, help="Path to romania-latest.osm.pbf")
@@ -418,27 +392,69 @@ def main() -> None:
     args = parser.parse_args()
 
     nodes = curated_carpathian_seed_peaks()
-    if args.pbf and args.pbf.exists():
-        pbf_nodes = extract_from_pbf(args.pbf, args.dem_dir)
-        nodes = nodes + pbf_nodes
+    pbf_loaded = False
+    pbf_seed_fallback = False
+    online_loaded = False
+    if args.pbf:
+        if not args.pbf.exists():
+            if not args.seed_curated:
+                print(f"[peaks] Error: PBF file not found: {args.pbf}", file=sys.stderr)
+                raise SystemExit(1)
+            pbf_seed_fallback = True
+        else:
+            pbf_nodes = extract_from_pbf(args.pbf, args.dem_dir)
+            nodes = nodes + pbf_nodes
+            pbf_loaded = True
     elif args.online:
         try:
             online_nodes = fetch_online_qlever_peaks(args.dem_dir)
+        except Exception as exc:  # noqa: BLE001
+            if not args.seed_curated:
+                print(
+                    f"[peaks] Error: online OSM query failed ({exc}). Pass --seed-curated to emit curated seed catalog.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1) from exc
+            existing_count = _read_existing_peak_count(args.out)
+            if existing_count > 0:
+                print(
+                    f"[peaks] Error: online OSM query failed ({exc}); refusing to overwrite existing data "
+                    f"({existing_count} peaks) with curated seed catalog.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1) from exc
+            print(
+                f"[peaks] Warning: online OSM query failed ({exc}); using curated Carpathian catalog.",
+                file=sys.stderr,
+            )
+        else:
+            _validate_online_peak_count(len(online_nodes), args.out)
             print(f"[peaks] Fetched {len(online_nodes)} Romania OSM peaks & saddles online.")
             nodes = nodes + online_nodes
-        except Exception as exc:  # noqa: BLE001
-            print(f"[peaks] Warning: online OSM query failed ({exc}); using curated Carpathian catalog.", file=sys.stderr)
-            if not args.seed_curated:
-                pass
+            online_loaded = True
     elif not args.seed_curated:
-        raise SystemExit("Pass an existing --pbf, --online, or --seed-curated")
+        print("[peaks] Error: pass an existing --pbf, --online, or --seed-curated.", file=sys.stderr)
+        raise SystemExit(1)
 
-    min_ele = 400.0 if (args.seed_curated and not args.online and not (args.pbf and args.pbf.exists())) else args.min_ele
+    min_ele = 400.0 if (args.seed_curated and not online_loaded and not pbf_loaded) else args.min_ele
     catalog = build_columnar_catalog(nodes, min_ele_m=min_ele)
+    if pbf_seed_fallback:
+        existing_count = _read_existing_peak_count(args.out)
+        seed_count = _catalog_count(catalog)
+        if existing_count > seed_count:
+            print(
+                f"[peaks] Error: PBF file not found ({args.pbf}); refusing to overwrite existing data "
+                f"({existing_count} peaks) with curated seed catalog ({seed_count} peaks).",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        print(
+            f"[peaks] Warning: PBF file not found ({args.pbf}); using curated Carpathian catalog.",
+            file=sys.stderr,
+        )
     payload = json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))
     for out_path in args.out:
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(payload, encoding="utf-8")
+        _write_text_atomic(out_path, payload)
         print(f"[peaks] Wrote {catalog['count']} entries ({len(payload.encode('utf-8'))} bytes) -> {out_path}")
 
 

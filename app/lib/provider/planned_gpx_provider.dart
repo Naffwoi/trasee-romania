@@ -1,6 +1,6 @@
 import 'package:gpx/gpx.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
 
 part 'planned_gpx_provider.g.dart';
 

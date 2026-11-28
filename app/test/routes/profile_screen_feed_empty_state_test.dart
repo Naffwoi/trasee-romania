@@ -12,19 +12,19 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/actor.dart';
-import 'package:wanderer/models/follow.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/profile/follow_provider.dart';
-import 'package:wanderer/provider/profile/profile_counts_provider.dart';
-import 'package:wanderer/provider/profile/profile_feed_provider.dart';
-import 'package:wanderer/provider/profile/profile_lists_provider.dart';
-import 'package:wanderer/provider/profile/profile_provider.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
-import 'package:wanderer/routes/profile_screen.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/actor.dart';
+import 'package:hiiko/models/follow.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/profile/follow_provider.dart';
+import 'package:hiiko/provider/profile/profile_counts_provider.dart';
+import 'package:hiiko/provider/profile/profile_feed_provider.dart';
+import 'package:hiiko/provider/profile/profile_lists_provider.dart';
+import 'package:hiiko/provider/profile/profile_provider.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/routes/profile_screen.dart';
 
 class _StubAuth extends Auth {
   @override

@@ -1,11 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/tag.dart';
-import 'package:wanderer/models/list_result.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/util/pb_filter.dart';
+import 'package:hiiko/models/tag.dart';
+import 'package:hiiko/models/list_result.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/util/pb_filter.dart';
 
 part 'tag_provider.g.dart';
 

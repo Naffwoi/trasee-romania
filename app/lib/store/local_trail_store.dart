@@ -20,14 +20,51 @@
 /// is exactly the leak that would show one account's captures to another.
 library;
 
+
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
-import 'package:wanderer/entities/actor_entity.dart';
-import 'package:wanderer/entities/trail_entity.dart';
-import 'package:wanderer/entities/waypoint_entity.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/util/local/id.dart';
+import 'package:hiiko/entities/actor_entity.dart';
+import 'package:hiiko/entities/trail_entity.dart';
+import 'package:hiiko/entities/waypoint_entity.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/util/local/id.dart';
+import 'package:hiiko/util/local/sync_backoff.dart';
+
+// ---------------------------------------------------------------------------
+// Guest local-capture helpers
+// ---------------------------------------------------------------------------
+
+/// Directory bucket under `<appDocs>/unsynced/` used for photos attached to
+/// trails captured while signed out (`owner == null`).
+///
+/// Leading underscore guarantees it can never collide with a PocketBase-issued
+/// user record id (`[a-z0-9]{15}`) while still satisfying `recordIdDirSegment`.
+const String kGuestPhotoBucket = '_guest';
+
+/// Returns [accountId] when signed in, or [kGuestPhotoBucket] for a guest
+/// local capture.
+String resolveGuestPhotoBucket(String? accountId) =>
+    (accountId != null && accountId.isNotEmpty) ? accountId : kGuestPhotoBucket;
+
+/// Whether [entity] is an unsynced trail recorded/saved locally while signed
+/// out (`owner == null`, device-minted `localId`, non-synced `syncState`).
+bool isGuestLocalTrailRow(TrailEntity entity) {
+  final localId = entity.localId;
+  return entity.owner == null &&
+      localId != null &&
+      isLocalId(localId) &&
+      isUnsyncedState(entity.syncState);
+}
+
+/// Whether [entity] is an unsynced draft recorded while signed out.
+bool isGuestDraft(TrailEntity? entity) {
+  return entity != null &&
+      isGuestLocalTrailRow(entity) &&
+      entity.syncState == TrailSyncState.draft;
+}
 
 // ---------------------------------------------------------------------------
 // Pure decisions (no Store, unit-testable)
@@ -258,18 +295,20 @@ bool isOwnDraft(TrailEntity? entity, {required String accountId}) {
 
 /// Whether [entity]'s upload is due to run now.
 ///
-/// True only for a row whose [TrailEntity.syncState] is [TrailSyncState.pending]
-/// or [TrailSyncState.uploading], AND whose [TrailEntity.syncNextAttemptAt]
-/// is either unset or not in the future relative to [now].
-///
-/// A [TrailSyncState.failed] row is deliberately NEVER due: a row that
-/// exhausted its retry budget is parked for manual retry only
-/// ([resetDrainBackoff]), not automatic pickup by the next drain pass.
-///
-/// A [TrailSyncState.draft] row is never due either: it waits for the user to
-/// save the edit form or tap Upload on the detail screen, either of which
-/// promotes it to pending.
-bool isDrainDue(TrailEntity entity, DateTime now) {
+/// - For [TrailSyncState.pending] / [TrailSyncState.uploading]: true when
+///   [TrailEntity.syncNextAttemptAt] is unset or `<= now`.
+/// - For parked [TrailSyncState.failed] rows (P2): true when [onWifi] is true
+///   OR when [TrailEntity.syncNextAttemptAt] (scheduled 24h after parking) is
+///   set and `<= now`. Legacy parked rows with `syncNextAttemptAt == null`
+///   remain skipped when `onWifi == false`.
+/// - For [TrailSyncState.synced] / [TrailSyncState.draft]: always false.
+bool isDrainDue(TrailEntity entity, DateTime now, {bool onWifi = false}) {
+  if (entity.syncState == TrailSyncState.failed) {
+    if (onWifi) return true;
+    final nextAttempt = entity.syncNextAttemptAt;
+    return nextAttempt != null && !nextAttempt.isAfter(now);
+  }
+
   final isUploadable =
       entity.syncState == TrailSyncState.pending ||
       entity.syncState == TrailSyncState.uploading;
@@ -313,23 +352,47 @@ typedef DrainFailureOutcome = ({
 /// Computes the next [TrailSyncState]/attempt-count/backoff-deadline after
 /// one more failed upload attempt.
 ///
-/// When the incremented attempt count reaches [maxAttempts], the row is
-/// parked as [TrailSyncState.failed] with no further scheduled retry.
-/// Otherwise it goes back to [TrailSyncState.pending] with its next attempt
-/// scheduled via [backoff].
+/// When [consumeAttempt] is `false` (transient network/timeout/502/503/504/
+/// 401/408/429 error per P2), the row returns to [TrailSyncState.pending] with
+/// `syncAttempts` unchanged and a short backoff so it never parks as failed.
+///
+/// When [consumeAttempt] is `true` (a 500 or other 4xx error) and the incremented
+/// attempt count reaches [maxAttempts], the row is parked as
+/// [TrailSyncState.failed] with its next automatic retry scheduled
+/// [parkedRetryInterval] later (default 24h; also retried on Wi-Fi).
 DrainFailureOutcome resolveDrainFailureOutcome({
   required int currentAttempts,
+  TrailSyncState currentState = TrailSyncState.pending,
   required DateTime now,
   required int maxAttempts,
   required Duration Function(int attempts) backoff,
+  bool consumeAttempt = true,
+  Duration parkedRetryInterval = kParkedSyncRetryInterval,
 }) {
+  if (!consumeAttempt) {
+    // A parked row hit by a network error must stay parked until its next
+    // daily / Wi-Fi window instead of being silently un-parked.
+    if (currentState == TrailSyncState.failed) {
+      return (
+        syncState: TrailSyncState.failed,
+        syncAttempts: currentAttempts,
+        syncNextAttemptAt: now.add(parkedRetryInterval),
+      );
+    }
+    return (
+      syncState: TrailSyncState.pending,
+      syncAttempts: currentAttempts,
+      syncNextAttemptAt: now.add(backoff(currentAttempts + 1)),
+    );
+  }
+
   final newAttempts = currentAttempts + 1;
 
   if (newAttempts >= maxAttempts) {
     return (
       syncState: TrailSyncState.failed,
       syncAttempts: newAttempts,
-      syncNextAttemptAt: null,
+      syncNextAttemptAt: now.add(parkedRetryInterval),
     );
   }
 
@@ -367,7 +430,7 @@ DrainFailureOutcome resolveDrainFailureOutcome({
 String saveNewLocalTrail(
   Store store, {
   required Trail trail,
-  required String ownerAccountId,
+  required String? ownerAccountId,
   String? authorActorId,
   required String localId,
   required List<String> trailLocalPhotos,
@@ -392,7 +455,7 @@ String saveNewLocalTrail(
       if (photos != null) waypointEntity.localPhotos = photos;
     }
 
-    if (authorActorId != null) {
+    if (authorActorId != null && authorActorId.isNotEmpty) {
       // The scalar is written unconditionally; only the relation is
       // best-effort. The relation is the part that breaks (a replace-on-
       // conflict `ActorEntity` put re-mints the row and orphans the ToOne),
@@ -576,6 +639,10 @@ LocalUpdateOutcome updateLocalTrail(
     entity.id = existing.id;
     entity.owner = existing.owner;
     entity.localId = existing.localId;
+    entity.pendingServerId = existing.pendingServerId;
+    // A released hike keeps the account marker, otherwise the edit would turn
+    // it into an anonymous capture offered to whoever signs in next.
+    entity.releasedFromAccountId = existing.releasedFromAccountId;
     entity.syncState = syncStateAfterLocalEdit(existing.syncState);
     _dropTrackOriginal(entity);
     entity.syncAttempts = existing.syncAttempts;
@@ -590,11 +657,17 @@ LocalUpdateOutcome updateLocalTrail(
     entity.photos = existing.photos;
     entity.localPhotos = trailLocalPhotos;
 
+    final existingPendingByKey = <String, String>{
+      for (final w in existing.waypoints)
+        if (w.localKey != null && w.pendingServerId != null)
+          w.localKey!: w.pendingServerId!,
+    };
     for (final waypointEntity in entity.waypoints) {
       final key = waypointEntity.localKey;
       if (key == null) continue;
       final photos = waypointLocalPhotosByKey[key];
       if (photos != null) waypointEntity.localPhotos = photos;
+      waypointEntity.pendingServerId ??= existingPendingByKey[key];
     }
 
     // Remove waypoint rows that belonged to the old trail but are absent
@@ -799,6 +872,7 @@ void applyServerTrailToLibraryRow(
     entity.id = existing.id;
     entity.owner = existing.owner;
     entity.localId = existing.localId;
+    entity.pendingServerId = existing.pendingServerId;
     entity.syncState = existing.syncState;
     entity.syncAttempts = existing.syncAttempts;
     entity.syncNextAttemptAt = existing.syncNextAttemptAt;
@@ -946,6 +1020,7 @@ LocalRowDeleteOutcome deleteLocalTrailRow(
       // part of the downloaded copy the other account still holds.
       entity.owner = null;
       entity.localId = null;
+      entity.pendingServerId = null;
       entity.syncState = TrailSyncState.synced;
       entity.syncAttempts = 0;
       entity.syncNextAttemptAt = null;
@@ -1041,6 +1116,7 @@ LocalRowDeleteOutcome deleteLocalTrailRow(
       // know it was ever a capture.
       entity.owner = null;
       entity.localId = null;
+      entity.pendingServerId = null;
       entity.syncState = TrailSyncState.synced;
       entity.syncAttempts = 0;
       entity.syncNextAttemptAt = null;
@@ -1333,14 +1409,13 @@ Set<String> unsyncedLocalIds(Store store) {
             TrailEntity_.dbSyncState.notEquals(TrailSyncState.synced.index),
       )
       .build();
-
-  final ids = <String>{};
-  for (final entity in query.find()) {
-    final localId = entity.localId;
-    if (localId != null) ids.add(localId);
+  final propQuery = query.property(TrailEntity_.localId);
+  try {
+    return propQuery.find().toSet();
+  } finally {
+    propQuery.close();
+    query.close();
   }
-  query.close();
-  return ids;
 }
 
 /// [accountId]'s local trails whose upload is due right now, oldest
@@ -1356,6 +1431,7 @@ List<TrailEntity> selectDrainCandidates(
   Store store, {
   required String accountId,
   required DateTime now,
+  bool onWifi = false,
 }) {
   final query = store
       .box<TrailEntity>()
@@ -1365,7 +1441,10 @@ List<TrailEntity> selectDrainCandidates(
             TrailEntity_.dbSyncState.notEquals(TrailSyncState.draft.index),
       )
       .build();
-  final candidates = query.find().where((e) => isDrainDue(e, now)).toList();
+  final candidates = query
+      .find()
+      .where((e) => isDrainDue(e, now, onWifi: onWifi))
+      .toList();
   query.close();
 
   candidates.sort((a, b) => a.created.compareTo(b.created));
@@ -1375,6 +1454,262 @@ List<TrailEntity> selectDrainCandidates(
 // ---------------------------------------------------------------------------
 // Drain bookkeeping -- each one its own small write transaction
 // ---------------------------------------------------------------------------
+
+/// Ensures the trail identified by [localId] and all of its child waypoints
+/// each carry a non-empty [TrailEntity.pendingServerId] /
+/// [WaypointEntity.pendingServerId], minting fresh [mintPocketBaseId] values
+/// in ONE write transaction without ever overwriting an existing id.
+///
+/// Returns the updated [TrailEntity], or `null` when no row matches [localId].
+TrailEntity? ensurePendingServerIds(
+  Store store,
+  String localId, {
+  Random? random,
+}) {
+  return store.runInTransaction(TxMode.write, () {
+    final trailBox = store.box<TrailEntity>();
+    final query = trailBox.query(TrailEntity_.localId.equals(localId)).build();
+    final entity = query.findFirst();
+    query.close();
+    if (entity == null) return null;
+
+    var trailChanged = false;
+    if (entity.pendingServerId == null || entity.pendingServerId!.isEmpty) {
+      entity.pendingServerId = mintPocketBaseId(random: random);
+      trailChanged = true;
+    }
+
+    final updatedWaypoints = <WaypointEntity>[];
+    for (final waypoint in entity.waypoints) {
+      if (waypoint.pendingServerId == null ||
+          waypoint.pendingServerId!.isEmpty) {
+        waypoint.pendingServerId = mintPocketBaseId(random: random);
+        updatedWaypoints.add(waypoint);
+      }
+    }
+
+    if (updatedWaypoints.isNotEmpty) {
+      store.box<WaypointEntity>().putMany(updatedWaypoints);
+    }
+    if (trailChanged || updatedWaypoints.isNotEmpty) {
+      trailBox.put(entity);
+    }
+    return entity;
+  });
+}
+
+/// Mints a fresh [TrailEntity.pendingServerId] for [localId] in one write
+/// transaction (used once when the server responds `409 id_taken`) and returns
+/// the newly minted id.
+String remintTrailPendingServerId(
+  Store store,
+  String localId, {
+  Random? random,
+}) {
+  final fresh = mintPocketBaseId(random: random);
+  store.runInTransaction(TxMode.write, () {
+    final trailBox = store.box<TrailEntity>();
+    final query = trailBox.query(TrailEntity_.localId.equals(localId)).build();
+    final entity = query.findFirst();
+    query.close();
+    if (entity == null) return;
+
+    entity.pendingServerId = fresh;
+    trailBox.put(entity);
+  });
+  return fresh;
+}
+
+/// Mints a fresh [WaypointEntity.pendingServerId] for [waypointLocalKey] under
+/// [localId] in one write transaction (used once when `PUT /waypoint` responds
+/// `409 id_taken`) and returns the newly minted id.
+String remintWaypointPendingServerId(
+  Store store, {
+  required String localId,
+  required String waypointLocalKey,
+  Random? random,
+}) {
+  final fresh = mintPocketBaseId(random: random);
+  store.runInTransaction(TxMode.write, () {
+    final trailQuery = store
+        .box<TrailEntity>()
+        .query(TrailEntity_.localId.equals(localId))
+        .build();
+    final trailEntity = trailQuery.findFirst();
+    trailQuery.close();
+    if (trailEntity == null) return;
+
+    for (final waypoint in trailEntity.waypoints) {
+      if (waypoint.localKey == waypointLocalKey) {
+        waypoint.pendingServerId = fresh;
+        store.box<WaypointEntity>().put(waypoint);
+        break;
+      }
+    }
+  });
+  return fresh;
+}
+
+List<String> _mergeServerPhotoNames(
+  List<String> existing,
+  List<String>? incoming,
+) {
+  if (incoming == null) return existing;
+  final merged = <String>[...existing];
+  for (final name in incoming) {
+    if (name.isNotEmpty && !merged.contains(name)) {
+      merged.add(name);
+    }
+  }
+  return merged;
+}
+
+/// Migrates a single uploaded trail photo ([uploadedLocalPath]) from
+/// [TrailEntity.localPhotos] to [TrailEntity.photos] in ONE write transaction.
+void markTrailPhotoUploaded(
+  Store store, {
+  required String localId,
+  required String uploadedLocalPath,
+  List<String>? serverPhotoFilenames,
+}) {
+  store.runInTransaction(TxMode.write, () {
+    final box = store.box<TrailEntity>();
+    final query = box.query(TrailEntity_.localId.equals(localId)).build();
+    final entity = query.findFirst();
+    query.close();
+    if (entity == null) return;
+
+    entity.localPhotos = entity.localPhotos
+        .where((p) => p != uploadedLocalPath)
+        .toList();
+    entity.photos = _mergeServerPhotoNames(
+      entity.photos,
+      serverPhotoFilenames,
+    );
+    box.put(entity);
+  });
+}
+
+/// Migrates a single uploaded waypoint photo ([uploadedLocalPath]) from
+/// [WaypointEntity.localPhotos] to [WaypointEntity.photos] in ONE write
+/// transaction.
+void markWaypointPhotoUploaded(
+  Store store, {
+  required String localId,
+  required String waypointLocalKey,
+  required String uploadedLocalPath,
+  List<String>? serverPhotoFilenames,
+}) {
+  store.runInTransaction(TxMode.write, () {
+    final trailQuery = store
+        .box<TrailEntity>()
+        .query(TrailEntity_.localId.equals(localId))
+        .build();
+    final trailEntity = trailQuery.findFirst();
+    trailQuery.close();
+    if (trailEntity == null) return;
+
+    WaypointEntity? target;
+    for (final waypoint in trailEntity.waypoints) {
+      if (waypoint.localKey == waypointLocalKey) {
+        target = waypoint;
+        break;
+      }
+    }
+    if (target == null) return;
+
+    target.localPhotos = target.localPhotos
+        .where((p) => p != uploadedLocalPath)
+        .toList();
+    target.photos = _mergeServerPhotoNames(
+      target.photos,
+      serverPhotoFilenames,
+    );
+    store.box<WaypointEntity>().put(target);
+  });
+}
+
+String _extractPocketBaseExtension(String name) {
+  final primaryDot = name.lastIndexOf('.');
+  if (primaryDot == -1) return '';
+  final secondaryDot = name.substring(0, primaryDot).lastIndexOf('.');
+  if (secondaryDot >= 0) {
+    return name.substring(secondaryDot);
+  }
+  return name.substring(primaryDot);
+}
+
+String _pocketBaseSnakecase(String str) {
+  final words = str.split(RegExp(r'[^A-Za-z0-9]+'));
+  final buffer = StringBuffer();
+  for (final word in words) {
+    if (word.isEmpty) continue;
+    if (buffer.isNotEmpty) {
+      buffer.write('_');
+    }
+    for (var i = 0; i < word.length; i++) {
+      final code = word.codeUnitAt(i);
+      final isUpper = code >= 65 && code <= 90;
+      if (isUpper && i > 0) {
+        final prevCode = word.codeUnitAt(i - 1);
+        final prevIsUpper = prevCode >= 65 && prevCode <= 90;
+        if (!prevIsUpper) {
+          buffer.write('_');
+        }
+      }
+      buffer.writeCharCode(code);
+    }
+  }
+  return buffer.toString().toLowerCase();
+}
+
+/// Computes PocketBase's sanitized file stem (`inflector.Snakecase` of the
+/// trimmed filename without extension, capped at 100 chars) used before
+/// PocketBase appends `_<random>`.
+String sanitizePocketBaseFileStem(String filePathOrName) {
+  var name = filePathOrName.split(RegExp(r'[\\/]')).last;
+  if (name.length > 300) {
+    name = name.substring(name.length - 300);
+  }
+  final ext = _extractPocketBaseExtension(name);
+  final rawStem = name
+      .substring(0, name.length - ext.length)
+      .replaceAll(RegExp(r'^\.+|\.+$'), '');
+  var clean = _pocketBaseSnakecase(rawStem);
+  if (clean.length > 100) {
+    clean = clean.substring(0, 100);
+  }
+  return clean;
+}
+
+/// Whether [localPath]'s sanitized base name already prefixes a filename in
+/// [serverFilenames] per PocketBase's `<cleanName>_<random>.<ext>` naming rule
+/// (D2).
+bool isLocalPhotoOnServer(
+  String localPath,
+  Iterable<String> serverFilenames,
+) {
+  final cleanStem = sanitizePocketBaseFileStem(localPath);
+  if (cleanStem.isEmpty) return false;
+
+  final escaped = RegExp.escape(cleanStem);
+  final directPattern = RegExp('^${escaped}_[a-z0-9]+\$');
+  final shortStemPattern = cleanStem.length < 3
+      ? RegExp('^$escaped[a-z0-9]{10}_[a-z0-9]+\$')
+      : null;
+
+  for (final serverFile in serverFilenames) {
+    final base = serverFile.split(RegExp(r'[\\/]')).last;
+    final ext = _extractPocketBaseExtension(base);
+    final serverStem = base.substring(0, base.length - ext.length).toLowerCase();
+    if (serverStem == cleanStem) return true;
+    if (directPattern.hasMatch(serverStem)) return true;
+    if (shortStemPattern != null && shortStemPattern.hasMatch(serverStem)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /// The load-bearing write: stamps the server-assigned [serverId] and
 /// [serverPhotoFilenames] onto the local row identified by [localId], leaving
@@ -1453,7 +1788,9 @@ void writeServerWaypointId(
     if (target == null) return;
 
     target.id = serverWaypointId;
-    target.photos = serverPhotoFilenames;
+    if (serverPhotoFilenames.isNotEmpty || target.photos.isEmpty) {
+      target.photos = serverPhotoFilenames;
+    }
     // localPhotos deliberately retained -- see this function's doc comment
     store.box<WaypointEntity>().put(target);
   });
@@ -1484,6 +1821,29 @@ void markTrailUploading(Store store, String localId) {
   });
 }
 
+/// Reverts a row that was transiently marked [TrailSyncState.uploading] back
+/// to [TrailSyncState.pending] WITHOUT incrementing `syncAttempts` or setting
+/// a backoff timestamp.
+///
+/// Used when the upload drain encounters HTTP 401 Unauthorized (an auth/session
+/// problem, not a trail upload failure), leaving the row intact for a future
+/// authenticated pass.
+void revertTrailUploadingToPending(Store store, String localId) {
+  store.runInTransaction(TxMode.write, () {
+    final box = store.box<TrailEntity>();
+    final query = box.query(TrailEntity_.localId.equals(localId)).build();
+    final entity = query.findFirst();
+    query.close();
+    if (entity == null) return;
+    if (entity.syncState != TrailSyncState.uploading) return;
+
+    entity.syncState = entity.syncAttempts >= kMaxSyncAttempts
+        ? TrailSyncState.failed
+        : TrailSyncState.pending;
+    box.put(entity);
+  });
+}
+
 /// Records one more failed upload attempt for the local row [localId].
 ///
 /// Delegates the attempt-count/backoff decision to
@@ -1495,6 +1855,8 @@ void recordDrainFailure(
   required DateTime now,
   required int maxAttempts,
   required Duration Function(int attempts) backoff,
+  bool consumeAttempt = true,
+  Duration parkedRetryInterval = kParkedSyncRetryInterval,
 }) {
   store.runInTransaction(TxMode.write, () {
     final box = store.box<TrailEntity>();
@@ -1505,9 +1867,16 @@ void recordDrainFailure(
 
     final outcome = resolveDrainFailureOutcome(
       currentAttempts: entity.syncAttempts,
+      // `markTrailUploading` overwrote `failed`, so a parked row is
+      // recognised by having already reached the attempt ceiling.
+      currentState: entity.syncAttempts >= maxAttempts
+          ? TrailSyncState.failed
+          : entity.syncState,
       now: now,
       maxAttempts: maxAttempts,
       backoff: backoff,
+      consumeAttempt: consumeAttempt,
+      parkedRetryInterval: parkedRetryInterval,
     );
 
     entity.syncState = outcome.syncState;
@@ -1551,5 +1920,369 @@ void resetDrainBackoff(
     entity.syncAttempts = 0;
     entity.syncNextAttemptAt = null;
     box.put(entity);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Guest local-capture reads & deletes (`owner == null`)
+// ---------------------------------------------------------------------------
+
+/// Whether a guest row [entity] is eligible to be offered to or claimed by
+/// [accountId]: either it was captured anonymously
+/// (`releasedFromAccountId == null`) or it was released from [accountId]
+/// itself (e.g. after that account's session expired).
+bool isGuestTrailEligibleForAccount(TrailEntity entity, String accountId) {
+  if (!isGuestLocalTrailRow(entity) || accountId.isEmpty) return false;
+  final releasedFrom = entity.releasedFromAccountId;
+  return releasedFrom == null || releasedFrom == accountId;
+}
+
+/// Local ids of guest rows that were released from an account other than
+/// [accountId]: they stay visible in "Ture fără cont" but must not offer an
+/// upload action to [accountId].
+Set<String> guestLocalIdsReleasedFromOtherAccount(
+  Store store,
+  String accountId,
+) {
+  final box = store.box<TrailEntity>();
+  final query = box
+      .query(
+        TrailEntity_.owner.isNull() &
+            TrailEntity_.localId.notNull() &
+            TrailEntity_.releasedFromAccountId.notNull(),
+      )
+      .build();
+  final rows = query.find();
+  query.close();
+  return {
+    for (final e in rows)
+      if (isGuestLocalTrailRow(e) && e.releasedFromAccountId != accountId)
+        e.localId!,
+  };
+}
+
+/// Reads all unsynced local trails captured while signed out (`owner == null`),
+/// newest [Trail.created] first (or oldest first when [oldestFirst] is true,
+/// e.g. for upload ordering).
+///
+/// When [forAccountId] is provided, narrows the result to rows eligible for
+/// that account (`releasedFromAccountId == null || == forAccountId`), keeping
+/// captures released from another expired account out of its upload prompt.
+List<Trail> readGuestLocalTrails(
+  Store store, {
+  bool includeGpx = false,
+  bool oldestFirst = false,
+  String? forAccountId,
+}) {
+  final box = store.box<TrailEntity>();
+  final query = box
+      .query(
+        TrailEntity_.owner.isNull() &
+            TrailEntity_.localId.notNull() &
+            TrailEntity_.dbSyncState.notEquals(TrailSyncState.synced.index),
+      )
+      .build();
+
+  final trails = <Trail>[];
+  for (final entity in query.find()) {
+    if (!isGuestLocalTrailRow(entity)) continue;
+    if (forAccountId != null &&
+        !isGuestTrailEligibleForAccount(entity, forAccountId)) {
+      continue;
+    }
+    try {
+      trails.add(entity.toModel(includeGpx: includeGpx));
+    } catch (e, st) {
+      debugPrint(
+        'local_trail_store: readGuestLocalTrails skipping "${entity.id}" -- '
+        'toModel() failed: $e\n$st',
+      );
+    }
+  }
+  query.close();
+
+  trails.sort(
+    (a, b) => oldestFirst
+        ? a.created.compareTo(b.created)
+        : b.created.compareTo(a.created),
+  );
+  return trails;
+}
+
+/// Single-row lookup of a guest-captured local trail (`owner == null`).
+Trail? readGuestLocalTrail(Store store, String localId) {
+  if (!isLocalId(localId)) return null;
+  final query = store
+      .box<TrailEntity>()
+      .query(TrailEntity_.localId.equals(localId) & TrailEntity_.owner.isNull())
+      .build();
+  final entity = query.findFirst();
+  query.close();
+  if (entity == null || !isGuestLocalTrailRow(entity)) return null;
+
+  try {
+    return entity.toModel();
+  } catch (e, st) {
+    debugPrint(
+      'local_trail_store: readGuestLocalTrail("$localId") failed to parse: '
+      '$e\n$st',
+    );
+    return null;
+  }
+}
+
+/// Whether [localId] identifies an unsynced local trail captured while signed
+/// out (`owner == null`). Does not call `toModel()`.
+bool isGuestLiveCapture(Store store, {required String? localId}) {
+  if (localId == null || !isLocalId(localId)) return false;
+  final query = store
+      .box<TrailEntity>()
+      .query(TrailEntity_.localId.equals(localId) & TrailEntity_.owner.isNull())
+      .build();
+  final entity = query.findFirst();
+  query.close();
+  return entity != null && isGuestLocalTrailRow(entity);
+}
+
+/// Whether [localId] identifies a draft row captured while signed out
+/// (`owner == null`). Does not call `toModel()`.
+bool isGuestDraftRow(Store store, {required String localId}) {
+  if (!isLocalId(localId)) return false;
+  final query = store
+      .box<TrailEntity>()
+      .query(TrailEntity_.localId.equals(localId) & TrailEntity_.owner.isNull())
+      .build();
+  final entity = query.findFirst();
+  query.close();
+  return isGuestDraft(entity);
+}
+
+/// Deletes the guest-owned (`owner == null`) local trail row for [localId]
+/// and its waypoint children.
+LocalRowDeleteOutcome deleteGuestLocalTrailRow(Store store, String localId) {
+  if (!isLocalId(localId)) return LocalRowDeleteOutcome.noMatch;
+  return store.runInTransaction(TxMode.write, () {
+    final trailBox = store.box<TrailEntity>();
+    final query = trailBox
+        .query(
+          TrailEntity_.localId.equals(localId) & TrailEntity_.owner.isNull(),
+        )
+        .build();
+    final entity = query.findFirst();
+    query.close();
+    if (entity == null || !isGuestLocalTrailRow(entity)) {
+      return LocalRowDeleteOutcome.noMatch;
+    }
+
+    final waypointBox = store.box<WaypointEntity>();
+    for (final waypoint in entity.waypoints) {
+      waypointBox.remove(waypoint.obxId);
+    }
+    trailBox.remove(entity.obxId);
+    return LocalRowDeleteOutcome.removed;
+  });
+}
+
+/// Whether [entity] is an unsynced local capture owned by [ownerAccountId]
+/// that should be released to guest (`owner = null`) when that account is
+/// reset (e.g. switching servers).
+bool shouldReleaseTrailToGuest(TrailEntity entity, String ownerAccountId) {
+  if (ownerAccountId.isEmpty) return false;
+  final localId = entity.localId;
+  return entity.owner == ownerAccountId &&
+      localId != null &&
+      isLocalId(localId) &&
+      isUnsyncedState(entity.syncState);
+}
+
+/// Pure core of [releaseUnsyncedTrailsToGuest]: sets `owner = null` and
+/// records `releasedFromAccountId = ownerAccountId` on each matching unsynced
+/// capture in [entities], invokes [onUpdate] for each mutated entity, and
+/// returns the count updated.
+int releaseUnsyncedTrailEntitiesToGuest(
+  Iterable<TrailEntity> entities,
+  String ownerAccountId, {
+  void Function(TrailEntity entity)? onUpdate,
+}) {
+  if (ownerAccountId.isEmpty) return 0;
+  var count = 0;
+  for (final entity in entities) {
+    if (!shouldReleaseTrailToGuest(entity, ownerAccountId)) continue;
+    entity.owner = null;
+    entity.releasedFromAccountId = ownerAccountId;
+    onUpdate?.call(entity);
+    count++;
+  }
+  return count;
+}
+
+/// Sets `owner = null` on all unsynced local captures owned by
+/// [ownerAccountId] in [store] and returns the number of rows updated.
+///
+/// Synced trails, trails owned by other accounts, and already-guest rows are
+/// left untouched.
+int releaseUnsyncedTrailsToGuest(Store store, String ownerAccountId) {
+  if (ownerAccountId.isEmpty) return 0;
+  return store.runInTransaction(TxMode.write, () {
+    final trailBox = store.box<TrailEntity>();
+    final query = trailBox
+        .query(
+          TrailEntity_.owner.equals(ownerAccountId) &
+              TrailEntity_.localId.notNull() &
+              TrailEntity_.dbSyncState.notEquals(TrailSyncState.synced.index),
+        )
+        .build();
+    final rows = query.find();
+    query.close();
+    return releaseUnsyncedTrailEntitiesToGuest(
+      rows,
+      ownerAccountId,
+      onUpdate: trailBox.put,
+    );
+  });
+}
+
+/// Pure core of [reassignGuestTrailsToAccount].
+///
+/// For each guest local-capture row in [entities] (optionally narrowed to
+/// [localIdFilter]):
+/// - sets `owner = accountId` and resets attempt bookkeeping;
+/// - keeps [TrailSyncState.draft] rows as drafts and preserves their
+///   `originalGpxData` / track transform flags, while promoting non-draft
+///   unsynced rows to [TrailSyncState.pending] and dropping `originalGpxData`;
+/// - resets any non-local server trail id (e.g. a row released from another
+///   server) back to `localId` and resets any non-local waypoint server ids to
+///   local sentinel ids with a non-null `localKey` so `TrailSync._drainOne`
+///   creates them cleanly on the new server;
+/// - stamps `authorRecordId` when [authorActorId] is supplied;
+/// - leaves `localPhotos` (and waypoint `localPhotos`) untouched;
+/// - invokes [onWaypointUpdate] for each mutated waypoint and [onUpdate] for
+///   each mutated trail.
+///
+/// Returns the reassigned `localId`s.
+List<String> reassignGuestTrailEntitiesToAccount(
+  Iterable<TrailEntity> entities, {
+  required String accountId,
+  String? authorActorId,
+  String? localIdFilter,
+  void Function(TrailEntity entity)? onUpdate,
+  void Function(WaypointEntity waypoint)? onWaypointUpdate,
+}) {
+  if (accountId.isEmpty) return const [];
+  final reassigned = <String>[];
+  for (final entity in entities) {
+    if (!isGuestTrailEligibleForAccount(entity, accountId)) continue;
+    final localId = entity.localId!;
+    if (localIdFilter != null && localId != localIdFilter) continue;
+
+    final sameReleasedAccount = entity.releasedFromAccountId == accountId;
+    final isDraft = entity.syncState == TrailSyncState.draft;
+    entity.owner = accountId;
+    entity.releasedFromAccountId = null;
+    if (!isDraft) {
+      entity.syncState = TrailSyncState.pending;
+      _dropTrackOriginal(entity);
+    }
+    entity.syncAttempts = 0;
+    entity.syncNextAttemptAt = null;
+    // Keep server trail/waypoint ids when the same account is reclaiming a
+    // half-uploaded row from this server so sync resumes instead of creating a
+    // duplicate trail; reset only otherwise (e.g. legacy foreign-server rows).
+    if (!sameReleasedAccount) {
+      entity.pendingServerId = null;
+      if (!isLocalId(entity.id)) {
+        entity.id = localId;
+        if (entity.savedByUserIds.isEmpty) {
+          entity.photos = const [];
+        }
+      }
+    }
+    if (authorActorId != null && authorActorId.isNotEmpty) {
+      entity.authorRecordId = authorActorId;
+    }
+
+    for (final waypoint in entity.waypoints) {
+      var waypointChanged = false;
+      if (!sameReleasedAccount && waypoint.pendingServerId != null) {
+        waypoint.pendingServerId = null;
+        waypointChanged = true;
+      }
+      if (!sameReleasedAccount && !isLocalId(waypoint.id)) {
+        final key =
+            (waypoint.localKey != null && isLocalId(waypoint.localKey!))
+                ? waypoint.localKey!
+                : mintLocalId();
+        waypoint.id = key;
+        waypoint.localKey = key;
+        waypoint.photos = const [];
+        waypointChanged = true;
+      } else if (isLocalId(waypoint.id) && waypoint.localKey == null) {
+        waypoint.localKey = waypoint.id;
+        waypointChanged = true;
+      }
+      if (waypointChanged) {
+        onWaypointUpdate?.call(waypoint);
+      }
+    }
+
+    onUpdate?.call(entity);
+    reassigned.add(localId);
+  }
+  return reassigned;
+}
+
+/// Reassigns unsynced guest local trails (`owner == null`) — or only the row
+/// matching [localId] when provided — to [accountId].
+///
+/// Draft rows remain [TrailSyncState.draft] with their `originalGpxData`
+/// preserved; non-draft unsynced rows become [TrailSyncState.pending] so
+/// `trailSyncProvider` uploads them through the standard queue.
+///
+/// Photo paths on the trail and its waypoints are left untouched, and no row
+/// is deleted. Returns the reassigned `localId`s.
+List<String> reassignGuestTrailsToAccount(
+  Store store, {
+  required String accountId,
+  String? authorActorId,
+  String? localId,
+}) {
+  if (accountId.isEmpty) return const [];
+  if (localId != null && !isLocalId(localId)) return const [];
+  return store.runInTransaction(TxMode.write, () {
+    final trailBox = store.box<TrailEntity>();
+    final waypointBox = store.box<WaypointEntity>();
+    final condition = localId != null
+        ? TrailEntity_.localId.equals(localId) & TrailEntity_.owner.isNull()
+        : TrailEntity_.owner.isNull() &
+              TrailEntity_.localId.notNull() &
+              TrailEntity_.dbSyncState.notEquals(TrailSyncState.synced.index);
+    final query = trailBox.query(condition).build();
+    final rows = query.find();
+    query.close();
+    if (rows.isEmpty) return const [];
+
+    ActorEntity? actor;
+    if (authorActorId != null && authorActorId.isNotEmpty) {
+      final actorQuery = store
+          .box<ActorEntity>()
+          .query(ActorEntity_.id.equals(authorActorId))
+          .build();
+      actor = actorQuery.findFirst();
+      actorQuery.close();
+    }
+
+    return reassignGuestTrailEntitiesToAccount(
+      rows,
+      accountId: accountId,
+      authorActorId: authorActorId,
+      localIdFilter: localId,
+      onWaypointUpdate: waypointBox.put,
+      onUpdate: (entity) {
+        if (actor != null) {
+          entity.author.target = actor;
+        }
+        trailBox.put(entity);
+      },
+    );
   });
 }

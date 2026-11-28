@@ -5,7 +5,16 @@ import GPXWaypoint, { hasRouteAnchor, routeAnchorElement } from "#lib/models/gpx
 // The route editor takes its anchors from the boundaries between track
 // segments. When a drawn route is saved or exported, the point where two
 // segments met is marked with this extension so the editor can split it again.
-export const routeAnchorNamespace = "https://wanderer.to/xmlns/gpx/1";
+export const routeAnchorNamespace = "https://trasee.skillfy.ro/xmlns/gpx/1";
+export const legacyRouteAnchorNamespace = "https://wanderer.to/xmlns/gpx/1";
+export const acceptedRouteAnchorNamespaces = [
+    routeAnchorNamespace,
+    legacyRouteAnchorNamespace,
+] as const;
+
+export function isAcceptedRouteAnchorNamespace(value: string | undefined): boolean {
+    return value !== undefined && (acceptedRouteAnchorNamespaces as readonly string[]).includes(value);
+}
 
 function markRouteAnchor(point: GPXWaypoint): boolean {
     const extensions = point.extensions as unknown;
@@ -20,16 +29,28 @@ function markRouteAnchor(point: GPXWaypoint): boolean {
     return false;
 }
 
-function unmarkRouteAnchor(point: GPXWaypoint): boolean {
-    if (!hasRouteAnchor(point)) {
+function unmarkRouteAnchor(point: GPXWaypoint, extraAnchorElements: readonly string[] = []): boolean {
+    const extensions = point.extensions as unknown;
+    if (typeof extensions !== "object" || extensions === null) {
         return false;
     }
-    const extensions = point.extensions as unknown as Record<string, unknown>;
-    delete extensions[routeAnchorElement];
-    if (Object.keys(extensions).length === 0) {
+    const extRecord = extensions as Record<string, unknown>;
+    let removed = false;
+
+    if (hasRouteAnchor(point)) {
+        delete extRecord[routeAnchorElement];
+        removed = true;
+    }
+    for (const elementName of extraAnchorElements) {
+        if (Object.prototype.hasOwnProperty.call(extRecord, elementName)) {
+            delete extRecord[elementName];
+            removed = true;
+        }
+    }
+    if (removed && Object.keys(extRecord).length === 0) {
         point.extensions = undefined;
     }
-    return true;
+    return removed;
 }
 
 export function joinContiguousTrackSegments(gpx: GPX) {
@@ -67,6 +88,21 @@ export function joinContiguousTrackSegments(gpx: GPX) {
 }
 
 export function splitTrackSegmentsAtAnchors(gpx: GPX) {
+    const attrs = (gpx.$ ?? {}) as Record<string, string>;
+    const matchedXmlnsAttrs: string[] = [];
+    const extraAnchorElements: string[] = [];
+
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key.startsWith("xmlns:") && isAcceptedRouteAnchorNamespace(value)) {
+            matchedXmlnsAttrs.push(key);
+            const prefix = key.slice("xmlns:".length);
+            const elementName = `${prefix}:anchor`;
+            if (elementName !== routeAnchorElement) {
+                extraAnchorElements.push(elementName);
+            }
+        }
+    }
+
     for (const track of gpx.trk ?? []) {
         const split: TrackSegment[] = [];
 
@@ -75,7 +111,7 @@ export function splitTrackSegmentsAtAnchors(gpx: GPX) {
             let start = 0;
 
             for (let i = 0; i < points.length; i++) {
-                if (!unmarkRouteAnchor(points[i]) || i === 0 || i === points.length - 1) {
+                if (!unmarkRouteAnchor(points[i], extraAnchorElements) || i === 0 || i === points.length - 1) {
                     continue;
                 }
                 const leg = new TrackSegment({ extensions: segment.extensions });
@@ -97,7 +133,10 @@ export function splitTrackSegmentsAtAnchors(gpx: GPX) {
         track.trkseg = split;
     }
 
-    delete (gpx.$ as Record<string, string>)["xmlns:wanderer"];
+    for (const attr of matchedXmlnsAttrs) {
+        delete attrs[attr];
+    }
+    delete attrs["xmlns:wanderer"];
 }
 
 export function routeToStoredGpx(gpx: GPX): string {

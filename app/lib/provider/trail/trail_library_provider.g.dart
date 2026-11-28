@@ -204,7 +204,7 @@ final class TrailLibraryNotifierProvider
 }
 
 String _$trailLibraryNotifierHash() =>
-    r'07b315f4acd377015a6a4f2a29833e86d6f55ff9';
+    r'036491898bbd2e3d5c4462effc6d40edbc56592a';
 
 abstract class _$TrailLibraryNotifier extends $Notifier<List<Trail>> {
   List<Trail> build();

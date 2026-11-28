@@ -64,7 +64,7 @@ function buildSampleTrailGpx(): string {
         .join("\n");
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-live-e2e" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-live-e2e" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     <name>Bucegi - Poteca Live E2E</name>
     <trkseg>
@@ -939,9 +939,9 @@ async function mountHikerPage(
             page.evaluate(() => {
                 const w = window as unknown as {
                     realMap?: { loaded: () => boolean };
-                    __wandererNavTest?: unknown;
+                    __hiikoNavTest?: unknown;
                 };
-                return Boolean(w.realMap?.loaded()) && Boolean(w.__wandererNavTest);
+                return Boolean(w.realMap?.loaded()) && Boolean(w.__hiikoNavTest);
             }),
         )
         .toBe(true);
@@ -975,10 +975,10 @@ test.describe("Multi-User Trail Live Community (Waze Alerts, Permanent Landmarks
 
             // Verify each hiker minted a distinct persistent 64-char hex device token
             const tokenA = await pageA.evaluate(() =>
-                window.localStorage.getItem("wanderer_device_token"),
+                window.localStorage.getItem("hiiko_device_token"),
             );
             const tokenB = await pageB.evaluate(() =>
-                window.localStorage.getItem("wanderer_device_token"),
+                window.localStorage.getItem("hiiko_device_token"),
             );
             expect(tokenA).toMatch(/^[0-9a-f]{64}$/);
             expect(tokenB).toMatch(/^[0-9a-f]{64}$/);
@@ -1021,11 +1021,11 @@ test.describe("Multi-User Trail Live Community (Waze Alerts, Permanent Landmarks
             // Hiker A starts ~300 m North along trail -> alone in area (0 OTHERS), so badge MUST STAY HIDDEN!
             await pageA.evaluate(() => {
                 const w = window as unknown as {
-                    __wandererNavTest: {
+                    __hiikoNavTest: {
                         pushFix: (f: Record<string, unknown>) => void;
                     };
                 };
-                w.__wandererNavTest.pushFix({
+                w.__hiikoNavTest.pushFix({
                     lat: 45.4427,
                     lon: 25.55,
                     ele: 962,
@@ -1041,11 +1041,11 @@ test.describe("Multi-User Trail Live Community (Waze Alerts, Permanent Landmarks
             // Hiker B starts at trailhead (45.4400, 25.5500) -> sees 1 OTHER active person in area ("1 persoană în zonă", NEVER "30 min")!
             await pageB.evaluate(() => {
                 const w = window as unknown as {
-                    __wandererNavTest: {
+                    __hiikoNavTest: {
                         pushFix: (f: Record<string, unknown>) => void;
                     };
                 };
-                w.__wandererNavTest.pushFix({
+                w.__hiikoNavTest.pushFix({
                     lat: 45.44,
                     lon: 25.55,
                     ele: 920,
@@ -1096,11 +1096,11 @@ test.describe("Multi-User Trail Live Community (Waze Alerts, Permanent Landmarks
             // 2. Hiker A hikes further North to (45.4463, 25.5500) and 1-tap adds permanent `spring`
             await pageA.evaluate(() => {
                 const w = window as unknown as {
-                    __wandererNavTest: {
+                    __hiikoNavTest: {
                         pushFix: (f: Record<string, unknown>) => void;
                     };
                 };
-                w.__wandererNavTest.pushFix({
+                w.__hiikoNavTest.pushFix({
                     lat: 45.4463,
                     lon: 25.55,
                     ele: 1018,
@@ -1134,11 +1134,11 @@ test.describe("Multi-User Trail Live Community (Waze Alerts, Permanent Landmarks
             liveServer.clockOffsetMs += 15 * 60_000;
             await pageB.evaluate(() => {
                 const w = window as unknown as {
-                    __wandererNavTest: {
+                    __hiikoNavTest: {
                         pushFix: (f: Record<string, unknown>) => void;
                     };
                 };
-                w.__wandererNavTest.pushFix({
+                w.__hiikoNavTest.pushFix({
                     lat: 45.4421,
                     lon: 25.55,
                     ele: 952,
@@ -1169,11 +1169,11 @@ test.describe("Multi-User Trail Live Community (Waze Alerts, Permanent Landmarks
             // 4. Hiker B continues North within <150 m (~55 m) of permanent `spring` landmark
             await pageB.evaluate(() => {
                 const w = window as unknown as {
-                    __wandererNavTest: {
+                    __hiikoNavTest: {
                         pushFix: (f: Record<string, unknown>) => void;
                     };
                 };
-                w.__wandererNavTest.pushFix({
+                w.__hiikoNavTest.pushFix({
                     lat: 45.4458,
                     lon: 25.55,
                     ele: 1010,
@@ -1212,13 +1212,13 @@ test.describe("Multi-User Trail Live Community (Waze Alerts, Permanent Landmarks
             // Configure synthetic mountain DEM on Hiker B with a steep knoll between B and A
             await pageB.evaluate(() => {
                 const w = window as unknown as {
-                    __wandererNavTest: {
+                    __hiikoNavTest: {
                         setCustomDemSampler: (
                             fn: (lat: number, lon: number) => number,
                         ) => void;
                     };
                 };
-                w.__wandererNavTest.setCustomDemSampler((lat: number, lon: number) => {
+                w.__hiikoNavTest.setCustomDemSampler((lat: number, lon: number) => {
                     const base = 1010 + ((lat - 45.4458) / 0.004) * 110;
                     const dLatM = (lat - 45.4476) * 111_132;
                     const dLonM = (lon - 25.5512) * 78_100;
@@ -1230,11 +1230,11 @@ test.describe("Multi-User Trail Live Community (Waze Alerts, Permanent Landmarks
             // Hiker A is off-trail on an upper slope ~455 m NE of Hiker B and triggers SOS
             await pageA.evaluate(() => {
                 const w = window as unknown as {
-                    __wandererNavTest: {
+                    __hiikoNavTest: {
                         pushFix: (f: Record<string, unknown>) => void;
                     };
                 };
-                w.__wandererNavTest.pushFix({
+                w.__hiikoNavTest.pushFix({
                     lat: 45.4495,
                     lon: 25.5525,
                     ele: 1125,

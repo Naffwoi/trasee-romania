@@ -1,8 +1,8 @@
-# wanderer Hammerhead WASM plugin
+# hiiko Hammerhead WASM plugin
 
-WASM/Extism version of the Hammerhead provider for wanderer.
+WASM/Extism version of the Hammerhead provider for hiiko.
 
-This plugin exports the wanderer plugin-system ABI:
+This plugin exports the hiiko plugin-system ABI:
 
 - `list_routes_v1`
 - `list_activities_v1`
@@ -25,7 +25,7 @@ install all bundled plugins locally.
 
 Version 0.1.2 fixes the elevation scale in new Dashboard activity imports and
 uses the existing manifest 1.0 contract.
-0.1.2 is tested with wanderer v0.21.0.
+0.1.2 is tested with hiiko v0.21.0.
 Download and extract the Hammerhead archive from the release assets, then
 replace the installed `data/plugins/hammerhead` bundle, including both
 `plugin.json` and `plugin.wasm`. Restart the backend and open Hammerhead's
@@ -36,6 +36,6 @@ imported GPX files are preserved.
 ## Development
 
 ```sh
-GOCACHE=/tmp/wanderer-go-cache go test ./...
+GOCACHE=/tmp/hiiko-go-cache go test ./...
 make manifest
 ```

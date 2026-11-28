@@ -5,10 +5,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"slices"
-	"sort"
 	"testing"
 
+	"pocketbase/internal/realschema"
 	_ "pocketbase/migrations"
 	"pocketbase/plugins/importer"
 	"pocketbase/pluginsystem"
@@ -160,27 +159,7 @@ func providerDifficultyRecordCount(t *testing.T, app core.App, collection string
 // Keep this fixture independent of the unknown-difficulty search-fix tests.
 func newProviderDifficultyApp(t *testing.T) (*core.BaseApp, importer.Options) {
 	t.Helper()
-	t.Setenv("ORIGIN", "https://example.com")
-	app := core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir()})
-	t.Cleanup(func() {
-		if err := app.ResetBootstrapState(); err != nil {
-			t.Error(err)
-		}
-	})
-	if err := app.Bootstrap(); err != nil {
-		t.Fatal(err)
-	}
-	migrations := slices.Clone(core.AppMigrations.Items())
-	sort.Slice(migrations, func(i, j int) bool { return migrations[i].File < migrations[j].File })
-	for _, migration := range migrations {
-		switch migration.File {
-		case "1742167033_init_meilisearch.go", "1744651602_add_polyline.go", "1749831369_update_sortable_attributes.go":
-			continue
-		}
-		if err := app.RunInTransaction(migration.Up); err != nil {
-			t.Fatalf("apply %s: %v", migration.File, err)
-		}
-	}
+	app := realschema.NewApp(t, core.AppMigrations.Items())
 	user := saveProviderDifficultyRecord(t, app, "users", map[string]any{
 		"username": "importer", "password": "test-password", "email": "importer@example.com",
 	})

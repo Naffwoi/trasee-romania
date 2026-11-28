@@ -5,11 +5,12 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:wanderer/components/base/wanderer_button.dart';
-import 'package:wanderer/components/welcome/topography_background.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_button.dart';
+import 'package:hiiko/components/welcome/topography_background.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
 
 class ProfileShareScreen extends ConsumerWidget {
   const ProfileShareScreen({super.key});
@@ -29,16 +30,10 @@ class ProfileShareScreen extends ConsumerWidget {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
+      appBar: HiikoPageHeader(
         backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        shadowColor: Colors.transparent,
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(AppLocalizations.of(context)!.share_profile),
+        onBack: () => context.pop(),
+        titleText: AppLocalizations.of(context)!.share_profile,
       ),
       body: Stack(
         children: [
@@ -81,7 +76,7 @@ class ProfileShareScreen extends ConsumerWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: WandererButton(
+                          child: HiikoButton(
                             secondary: true,
                             onPressed: () async {
                               await Clipboard.setData(
@@ -109,7 +104,7 @@ class ProfileShareScreen extends ConsumerWidget {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: WandererButton(
+                          child: HiikoButton(
                             primary: true,
                             onPressed: () {
                               SharePlus.instance.share(

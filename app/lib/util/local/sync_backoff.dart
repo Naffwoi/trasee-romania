@@ -1,21 +1,26 @@
 /// The backoff curve and attempt ceiling, expressed as pure, testable
 /// policy with no dependency beyond `dart:core`.
 ///
-/// Deliberately no retryable-vs-permanent error taxonomy: the
-/// app has no reliable way to classify a failure as "transient" vs
-/// "permanent" from a bare [DioException], and misreading a 401 raised
-/// mid-token-refresh as permanent would park a perfectly good trail after
-/// one unlucky attempt. The only escalation signal this policy uses is the
-/// attempt count itself -- every failure, whatever its cause, consumes one
-/// attempt, and the curve below decides how long to wait before the next
-/// one.
+/// Under the P2 retry policy:
+/// - Transient errors (connection errors, timeouts, 502/503/504, 401, 408,
+///   429) do NOT consume an attempt from [kMaxSyncAttempts]; the row stays
+///   pending with a short backoff.
+/// - Everything else consumes an attempt: a 500 and any other 4xx (validation
+///   or client error), i.e. all but 401/408/429; after
+///   [kMaxSyncAttempts] such failures the row is parked as
+///   [TrailSyncState.failed] and retried once per day ([kParkedSyncRetryInterval])
+///   and when connected to Wi-Fi (or immediately on manual retry).
 library;
 
-/// The number of failed upload attempts after which a trail's row is parked
-/// as [TrailSyncState.failed] and stops retrying automatically. Must
-/// stay greater than 1 -- a ceiling of 1 would park a trail after its very
-/// first failure, with no retry at all.
+/// The number of attempt-consuming failures (500, other 4xx) after which a trail's row is
+/// parked as [TrailSyncState.failed]. Must stay greater than 1 -- a ceiling of
+/// 1 would park a trail after its very first failure, with no retry at all.
 const int kMaxSyncAttempts = 4;
+
+/// Interval between automatic retry attempts for a parked
+/// ([TrailSyncState.failed]) row when not triggered by a fresh Wi-Fi session
+/// or manual tap.
+const Duration kParkedSyncRetryInterval = Duration(hours: 24);
 
 /// How long the drain should wait before retrying a trail that has already
 /// failed [attempts] times.

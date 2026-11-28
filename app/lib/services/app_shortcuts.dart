@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:quick_actions/quick_actions.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
 
 /// Launcher shortcuts: Android app shortcuts (long-press on the app icon,
 /// pinnable to the home screen) and iOS Home Screen Quick Actions.
@@ -16,7 +16,7 @@ const _library = 'library';
 /// (a shortcut pinned by an older or newer version).
 String? shortcutLocation(String type) => switch (type) {
   _newTrail => '/trail/create',
-  _library => '/library',
+  _library => '/saved',
   _ => null,
 };
 

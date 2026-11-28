@@ -1,10 +1,10 @@
 import 'package:objectbox/objectbox.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/entities/category_entity.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/list_result.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
+import 'package:hiiko/entities/category_entity.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/list_result.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
 
 part 'category_provider.g.dart';
 

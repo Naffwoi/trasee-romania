@@ -11,7 +11,7 @@ import (
 )
 
 func TestImportCompletedTrailSetsSummitLogIRI(t *testing.T) {
-	t.Setenv("ORIGIN", "https://wanderer.example.test")
+	t.Setenv("ORIGIN", "https://hiiko.example.test")
 	app, err := tests.NewTestApp(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestImportCompletedTrailSetsSummitLogIRI(t *testing.T) {
 		t.Fatalf("expected one imported summit log, got %d: %v", len(logs), err)
 	}
 	log := logs[0]
-	if got, want := log.GetString("iri"), "https://wanderer.example.test/api/v1/summit-log/"+log.Id; got != want {
+	if got, want := log.GetString("iri"), "https://hiiko.example.test/api/v1/summit-log/"+log.Id; got != want {
 		t.Errorf("summit log iri = %q, want %q", got, want)
 	}
 	if log.GetString("trail") != result.TrailID || log.GetString("author") != actor.Id {

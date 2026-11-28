@@ -8,9 +8,9 @@ library;
 
 import 'dart:convert';
 
-import 'package:wanderer/entities/local_settings_entity.dart';
-import 'package:wanderer/models/map_style_sources.dart';
-import 'package:wanderer/objectbox.g.dart';
+import 'package:hiiko/entities/local_settings_entity.dart';
+import 'package:hiiko/models/map_style_sources.dart';
+import 'package:hiiko/objectbox.g.dart';
 
 /// Reads the persisted `/map/style-sources` response from [store].
 ///
@@ -22,9 +22,7 @@ MapStyleSources? readPersistedMapStyleSources(Store store) {
   final raw = entity?.mapStyleSourcesJson;
   if (raw == null || raw.isEmpty) return null;
   try {
-    return MapStyleSources.fromJson(
-      jsonDecode(raw) as Map<String, dynamic>,
-    );
+    return MapStyleSources.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   } catch (_) {
     return null;
   }

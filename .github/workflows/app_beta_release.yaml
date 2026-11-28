@@ -26,7 +26,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.8'
-  PACKAGE_NAME: com.openwanderer.wanderer
+  PACKAGE_NAME: ro.hiiko.app
 
 jobs:
   prepare:
@@ -146,7 +146,7 @@ jobs:
           flutter build appbundle --release --build-number="$BUILD"
           flutter build apk --release --build-number="$BUILD"
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/wanderer-${VERSION}-beta.${BUILD}-android.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/hiiko-${VERSION}-beta.${BUILD}-android.apk"
 
       - name: Write Play release notes
         env:
@@ -251,7 +251,7 @@ jobs:
             --ipa "$IPA" \
             --changelog "$NOTES" \
             --distribute_external true \
-            --groups wanderer \
+            --groups hiiko \
             --notify_external_testers true
 
   release:
@@ -272,7 +272,7 @@ jobs:
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: wanderer app ${{ needs.prepare.outputs.version }} beta ${{ needs.prepare.outputs.build }}
+          name: hiiko app ${{ needs.prepare.outputs.version }} beta ${{ needs.prepare.outputs.build }}
           body: ${{ needs.prepare.outputs.notes }}
           files: dist/*.apk
           draft: true

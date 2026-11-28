@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/theme/sync_state_colors.dart';
-import 'package:wanderer/theme/theme.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/theme/sync_state_colors.dart';
+import 'package:hiiko/theme/theme.dart';
 
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance();

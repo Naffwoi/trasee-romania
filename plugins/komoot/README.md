@@ -1,6 +1,6 @@
-# wanderer Komoot WASM Plugin
+# hiiko Komoot WASM Plugin
 
-Komoot provider for the wanderer WASM plugin system.
+Komoot provider for the hiiko WASM plugin system.
 
 ```sh
 make build

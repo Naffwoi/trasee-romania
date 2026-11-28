@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wanderer/models/emergency/salvamont_models.dart';
+import 'package:hiiko/models/emergency/salvamont_models.dart';
 
 final salvamontDatasetProvider = FutureProvider<SalvamontDataset>((ref) async {
   ref.keepAlive();

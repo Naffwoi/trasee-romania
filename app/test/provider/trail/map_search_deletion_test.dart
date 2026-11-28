@@ -5,13 +5,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/trail/map_cluster_search_provider.dart';
-import 'package:wanderer/provider/trail/map_trail_search_provider.dart';
-import 'package:wanderer/provider/trail/trail_deletion_provider.dart';
-import 'package:wanderer/provider/trail/trail_filter_provider.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/trail/map_cluster_search_provider.dart';
+import 'package:hiiko/provider/trail/map_trail_search_provider.dart';
+import 'package:hiiko/provider/trail/trail_deletion_provider.dart';
+import 'package:hiiko/provider/trail/trail_filter_provider.dart';
 
 // ---------------------------------------------------------------------------
 // A trail deleted from the detail screen must leave the map's results
@@ -103,7 +103,8 @@ class _RoutingAdapter implements HttpClientAdapter {
       );
     }
 
-    if (path.endsWith('/search/trails/cluster')) {
+    if (path.endsWith('/search/trails/cluster') ||
+        path.contains('/trails/clusters/')) {
       return ResponseBody.fromString(
         jsonEncode({
           'type': 'FeatureCollection',

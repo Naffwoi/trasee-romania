@@ -112,7 +112,7 @@ func TestNodeInfoDiscoveryHref(t *testing.T) {
 	}
 }
 
-// TestNodeInfo21SoftwareName verifies software.name == "wanderer".
+// TestNodeInfo21SoftwareName verifies software.name == "hiiko".
 func TestNodeInfo21SoftwareName(t *testing.T) {
 	app := newNodeInfoTestApp(t)
 	defer app.ResetBootstrapState()
@@ -125,8 +125,8 @@ func TestNodeInfo21SoftwareName(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected software to be map[string]any, got %T", payload["software"])
 	}
-	if sw["name"] != "wanderer" {
-		t.Errorf("software.name = %q, want \"wanderer\"", sw["name"])
+	if sw["name"] != "hiiko" {
+		t.Errorf("software.name = %q, want \"hiiko\"", sw["name"])
 	}
 	if _, exists := sw["version"]; !exists {
 		t.Error("software.version key is missing")

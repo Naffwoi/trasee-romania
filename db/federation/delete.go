@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"pocketbase/util"
 	"time"
 
@@ -77,7 +76,7 @@ func CreateActorDeleteActivity(app core.App, actor *core.Record, recipients []st
 		return nil
 	}
 
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -130,7 +129,7 @@ func CreateTrailDeleteActivity(app core.App, r *core.Record, audience DeleteAudi
 	if !r.GetBool("public") && audience.Empty() {
 		return nil
 	}
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -198,7 +197,7 @@ func CreateCommentDeleteActivity(app core.App, client meilisearch.ServiceManager
 		return nil
 	}
 
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -297,7 +296,7 @@ func CreateSummitLogDeleteActivity(app core.App, r *core.Record) error {
 		return nil
 	}
 
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -415,7 +414,7 @@ func CreateListDeleteActivity(app core.App, r *core.Record, audience DeleteAudie
 	if !r.GetBool("public") && audience.Empty() {
 		return nil
 	}
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}

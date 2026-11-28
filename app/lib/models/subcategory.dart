@@ -3,8 +3,8 @@
 import 'dart:ui';
 
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/valhalla_profile.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/valhalla_profile.dart';
 
 part 'subcategory.freezed.dart';
 part 'subcategory.g.dart';

@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gpx/gpx.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/util/gpx/replace_elevations.dart';
-import 'package:wanderer/util/route/planner_handoff.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/util/gpx/replace_elevations.dart';
+import 'package:hiiko/util/route/planner_handoff.dart';
 
 /// A captured track after [applyTrackTransforms], with the transforms that
 /// actually took effect. Both transforms fall back silently when their

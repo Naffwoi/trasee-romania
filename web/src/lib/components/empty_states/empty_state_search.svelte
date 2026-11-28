@@ -16,7 +16,7 @@
         style="width: {width}px"
         class="rounded-full aspect-square"
         src={$theme === "light" ? emptyStateSearchLight : emptyStateSearchDark}
-        alt="Empty State showing a wanderer going into the distance"
+        alt=""
     />
 
     <h3 class="text-2xl font-semibold text-center text-gray-500">{$_("no-results")}</h3>

@@ -163,7 +163,7 @@
                     {#if u.status == "merging"}
                         <div
                             class="progress-bar my-1 rounded-md"
-                            style="height:2px; width:{u.progress * 100}%; background-color:#3549bb;transition: width 0.5s ease-in-out;"
+                            style="height:2px; width:{u.progress * 100}%; background-color:#1F5A4E;transition: width 0.5s ease-in-out;"
                         ></div>
                     {:else if u.error}
                         <p class="text-red-400 text-xs">

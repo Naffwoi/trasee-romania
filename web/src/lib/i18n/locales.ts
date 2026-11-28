@@ -22,9 +22,9 @@ export const LOCALE_LOADERS: Record<string, LocaleLoader> = Object.fromEntries(
 export const SUPPORTED_LOCALES = Object.keys(LOCALE_LOADERS).sort();
 export type SupportedLocale = string;
 
-export const defaultLocale: SupportedLocale = SUPPORTED_LOCALES.includes("en")
-  ? "en"
-  : (SUPPORTED_LOCALES[0] ?? "en");
+export const defaultLocale: SupportedLocale = SUPPORTED_LOCALES.includes("ro")
+  ? "ro"
+  : (SUPPORTED_LOCALES[0] ?? "ro");
 
 export function normalizeLocale(raw: string | null | undefined): SupportedLocale {
   if (!raw) return defaultLocale;

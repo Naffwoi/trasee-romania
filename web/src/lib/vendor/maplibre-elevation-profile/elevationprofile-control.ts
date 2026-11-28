@@ -4,6 +4,7 @@ import { ElevationProfile, type ElevationProfileOptions } from "./elevationprofi
 // @ts-ignore
 import type { GeoJsonObject, Position } from "geojson";
 import type { Waypoint } from "#lib/models/waypoint.ts";
+import { formatGroupedInt } from "#lib/util/format_util.ts";
 
 /**
  * Elevation profile control options
@@ -271,7 +272,7 @@ export class ElevationProfileControl implements IControl {
             const { minElevation, maxElevation, totalAscent, unit } = this.getSummary();
             const elevUnit = unit === "imperial" ? "ft" : "m";
             if (minElevation !== null && maxElevation !== null && Number.isFinite(maxElevation)) {
-                this.summaryEl.textContent = `▲ ${Math.round(minElevation)} ${elevUnit} – ${Math.round(maxElevation)} ${elevUnit}   •   ↑ ${Math.round(totalAscent)} ${elevUnit}`;
+                this.summaryEl.textContent = `▲ ${formatGroupedInt(minElevation)} ${elevUnit} – ${formatGroupedInt(maxElevation)} ${elevUnit}   •   ↑ ${formatGroupedInt(totalAscent)} ${elevUnit}`;
             } else {
                 this.summaryEl.textContent = "";
             }

@@ -408,7 +408,7 @@
  *           description: Duration in seconds
  *         moving_duration:
  *           type: number
- *           description: Moving time in seconds, excluding accumulated pause time. Present only for trails recorded in the Wanderer app; absent otherwise, in which case `duration` (GPX-derived elapsed time) is displayed instead.
+ *           description: Moving time in seconds, excluding accumulated pause time. Present only for trails recorded in the hiiko app; absent otherwise, in which case `duration` (GPX-derived elapsed time) is displayed instead.
  *         photos:
  *           type: array
  *           items:
@@ -491,7 +491,7 @@
  *           type: number
  *         moving_duration:
  *           type: number
- *           description: Moving time in seconds, excluding accumulated pause time. Present only for trails recorded in the Wanderer app; absent otherwise, in which case `duration` (GPX-derived elapsed time) is displayed instead.
+ *           description: Moving time in seconds, excluding accumulated pause time. Present only for trails recorded in the hiiko app; absent otherwise, in which case `duration` (GPX-derived elapsed time) is displayed instead.
  *         photos:
  *           type: array
  *           items:
@@ -554,7 +554,7 @@
  *           type: number
  *         moving_duration:
  *           type: number
- *           description: Moving time in seconds, excluding accumulated pause time. Present only for trails recorded in the Wanderer app; absent otherwise, in which case `duration` (GPX-derived elapsed time) is displayed instead.
+ *           description: Moving time in seconds, excluding accumulated pause time. Present only for trails recorded in the hiiko app; absent otherwise, in which case `duration` (GPX-derived elapsed time) is displayed instead.
  *         photos:
  *           type: array
  *           items:

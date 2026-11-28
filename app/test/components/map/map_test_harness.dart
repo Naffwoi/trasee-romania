@@ -13,6 +13,21 @@ import 'package:maplibre_platform_interface/src/widget/inherited_model.dart';
 class FakeMapController implements ml.MapController {
   int projections = 0;
   Offset shift = Offset.zero;
+  double? lastAnimatedZoom;
+
+  @override
+  Future<void> animateCamera({
+    ml.Geographic? center,
+    double? zoom,
+    double? bearing,
+    double? pitch,
+    Duration nativeDuration = const Duration(seconds: 2),
+    double webSpeed = 1.2,
+    Duration? webMaxDuration,
+    EdgeInsets padding = EdgeInsets.zero,
+  }) async {
+    lastAnimatedZoom = zoom;
+  }
 
   /// Geographic -> screen at "pitch 0": Web-Mercator on a 36000 px world,
   /// (lon 0, lat 0) at the middle of the default 800x600 test surface. About

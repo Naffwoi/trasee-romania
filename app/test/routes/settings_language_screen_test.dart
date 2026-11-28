@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/base/wanderer_select.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/settings.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/routes/settings_language_screen.dart';
+import 'package:hiiko/components/base/hiiko_select.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/settings.dart';
+import 'package:hiiko/provider/settings_provider.dart';
+import 'package:hiiko/routes/settings_language_screen.dart';
 
 void main() {
   testWidgets(
@@ -35,8 +35,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // One select option per Language enum value (15), preselected from settings.
-      final select = tester.widget<WandererSelect<Language>>(
-        find.byType(WandererSelect<Language>),
+      final select = tester.widget<HiikoSelect<Language>>(
+        find.byType(HiikoSelect<Language>),
       );
       expect(select.items.length, Language.values.length);
       expect(select.initialValue, Language.en);

@@ -2,24 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/components/async_loader.dart';
-import 'package:wanderer/components/base/wanderer_offline_state.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/category_preference.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/models/subcategory_preference.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/category_preference_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/subcategory_preference_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/provider/trail/trail_filter_provider.dart';
-import 'package:wanderer/components/category/category_icon.dart';
-import 'package:wanderer/util/category/preference_sort.dart';
-import 'package:wanderer/actions/guard_online.dart';
-import 'package:wanderer/util/category/own_trail_count.dart';
+import 'package:hiiko/components/async_loader.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_offline_state.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/category_preference.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/models/subcategory_preference.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/category_preference_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/subcategory_preference_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/provider/trail/subcategory_provider.dart';
+import 'package:hiiko/provider/trail/trail_filter_provider.dart';
+import 'package:hiiko/components/category/category_icon.dart';
+import 'package:hiiko/util/category/preference_sort.dart';
+import 'package:hiiko/actions/guard_online.dart';
+import 'package:hiiko/util/category/own_trail_count.dart';
 
 /// The leaf screen reached by tapping a
 /// category row. It shows a parent category's subcategories with priority sort,
@@ -117,14 +118,11 @@ class _SettingsSubcategoriesScreenState
     // Returns before those providers are watched so no doomed fetch starts.
     if (!ref.watch(onlineStatusProvider)) {
       return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const BackButtonIcon(),
-            onPressed: () => context.pop(),
-          ),
-          title: Text(widget.category.displayName(locale)),
+        appBar: HiikoPageHeader(
+          onBack: () => context.pop(),
+          titleText: widget.category.displayName(locale),
         ),
-        body: WandererOfflineState(
+        body: HiikoOfflineState(
           title: l10n.offline_title,
           body: l10n.offline_categories_body,
           retryLabel: l10n.offline_try_again,
@@ -190,13 +188,10 @@ class _SettingsSubcategoriesScreenState
           >.loading();
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-        ),
+      appBar: HiikoPageHeader(
+        onBack: () => context.pop(),
         // Parent category's localized name.
-        title: Text(widget.category.displayName(locale)),
+        titleText: widget.category.displayName(locale),
       ),
       body: Column(
         children: [
@@ -557,7 +552,7 @@ class _SettingsSubcategoriesScreenState
     }
     // `@`-prefixed handle, exactly as profile_screen.dart:38 and
     // own_trail_count.dart resolve it from authProvider's preferredUsername.
-    final handle = '@${ref.read(authProvider).value!.preferredUsername}';
+    final handle = '@$username';
 
     // Seed the destination screen's filter so the pushed list is pre-filtered.
     // profile_trail_screen keys its filter by exactly 'profile_trail_$handle'

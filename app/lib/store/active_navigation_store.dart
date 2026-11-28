@@ -1,6 +1,6 @@
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/entities/active_navigation_entity.dart';
-import 'package:wanderer/objectbox.g.dart';
+import 'package:hiiko/entities/active_navigation_entity.dart';
+import 'package:hiiko/objectbox.g.dart';
 
 /// Best-effort persistence helpers for the single "active session" row.
 ///

@@ -62,6 +62,12 @@ class LocalSettingsEntity {
   String mapBaseStyle;
   String mapOverlaysJson;
 
+  /// Last signed-in `UserEntity.id` on this device. Persisted on this
+  /// device-level row (survives session expiration / `UserEntity` removal) so
+  /// signing in as a *different* account later still purges account-scoped
+  /// local data. Cleared on explicit logout.
+  String? lastAccountId;
+
   LocalSettingsEntity({
     this.themeMode = 'system',
     this.backgroundLocationAsked = false,
@@ -77,5 +83,6 @@ class LocalSettingsEntity {
     this.mapBaseStyle = 'default',
     this.mapOverlaysJson =
         '{"snowCover":false,"dailySatellite":false,"weatherRadar":false,"forestDisturbance":false,"waymarkedHiking":false,"satelliteDate":"default"}',
+    this.lastAccountId,
   });
 }

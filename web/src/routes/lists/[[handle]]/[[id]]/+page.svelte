@@ -20,7 +20,7 @@
     } from "#lib/stores/list_store.ts";
     import { trails_show } from "#lib/stores/trail_store.ts";
     import { handleFromRecordWithIRI } from "#lib/util/activitypub_util.ts";
-    import * as M from "maplibre-gl";
+    import type * as M from "maplibre-gl";
 
     import { onMount, tick, untrack } from "svelte";
     import { _ } from "svelte-i18n";
@@ -243,7 +243,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("list", { values: { n: 2 } })} | wanderer</title>
+    <title>{$_("list", { values: { n: 2 } })} | hiiko</title>
 </svelte:head>
 <main class="lists-layout grid grid-cols-1 items-start gap-3 max-w-7xl" class:full-width={listsFullWidth}>
     <ListSearchBar bind:filter wide={listsFullWidth} onwidthtoggle={toggleWidth} onapply={() => updateFilter()} />

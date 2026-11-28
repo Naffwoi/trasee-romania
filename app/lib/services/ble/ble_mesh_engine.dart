@@ -5,27 +5,21 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
-    show ValueChanged, ValueListenable, ValueNotifier, debugPrint, kIsWeb;
+    show ValueListenable, ValueNotifier, debugPrint, kIsWeb;
 import 'package:flutter/services.dart'
     show EventChannel, MethodChannel, MissingPluginException, PlatformException;
-import 'package:wanderer/services/ble/ble_mesh_protocol.dart';
+import 'package:hiiko/services/ble/ble_mesh_protocol.dart';
+import 'package:hiiko/services/ble/nearby_peer_counter.dart';
 
 /// Shared platform channel names matching `BleProximityPlugin.kt` and
 /// `BleProximityPlugin.swift`.
 const MethodChannel bleProximityMethodChannel = MethodChannel(
-  'com.openwanderer.wanderer/ble_proximity',
+  'ro.hiiko.app/ble_proximity',
 );
 
 const EventChannel bleProximityEventChannel = EventChannel(
-  'com.openwanderer.wanderer/ble_proximity/events',
+  'ro.hiiko.app/ble_proximity/events',
 );
-
-/// Canonical GATT UUIDs & 16-bit ServiceData alias shared across Android, iOS, and Dart.
-const String kTraseeMeshServiceUuid = '7a4e0001-8c3b-4f2d-9e1a-5b6c7d8e9f00';
-const String kTraseeCharSyncReadUuid = '7a4e0002-8c3b-4f2d-9e1a-5b6c7d8e9f00';
-const String kTraseeCharMeshIngressUuid =
-    '7a4e0003-8c3b-4f2d-9e1a-5b6c7d8e9f00';
-const int kTraseeServiceDataUuid16 = 0x7A4E;
 
 /// Adaptive radio duty-cycle modes managed by [BleMeshEngine].
 enum BleRadioMode {
@@ -41,16 +35,12 @@ enum BleRadioMode {
 
   /// High-power emergency SOS broadcast: starts with a 3-minute `100 ms`
   /// `LOW_LATENCY` burst (re-triggered for 60s on peer detection) and steps down
-  /// automatically to `250 ms` sustained survival mode for 24h+ battery life.
+  /// automatically to `250 ms` high-power sustained survival mode (`sos_sustained`).
   sosEmergencyActive,
 }
 
 /// Sub-phase of [BleRadioMode.sosEmergencyActive].
-enum BleSosPowerPhase {
-  inactive,
-  burstLowLatency,
-  sustainedSurvival,
-}
+enum BleSosPowerPhase { inactive, burstLowLatency, sustainedSurvival }
 
 /// Snapshot returned by native `getState`.
 class BleNativeState {
@@ -59,6 +49,8 @@ class BleNativeState {
     required this.adapterOn,
     required this.permissionsGranted,
     required this.running,
+    this.advertising,
+    this.advertiseError,
   });
 
   static const BleNativeState unsupported = BleNativeState(
@@ -66,12 +58,22 @@ class BleNativeState {
     adapterOn: false,
     permissionsGranted: false,
     running: false,
+    advertising: false,
   );
 
   final bool supported;
   final bool adapterOn;
   final bool permissionsGranted;
   final bool running;
+
+  /// Whether the native advertiser is really on the air. `null` when the
+  /// native side predates this field (then only [running] can be checked).
+  final bool? advertising;
+
+  /// Last advertiser failure code the native side saw (Android
+  /// `AdvertiseCallback.ADVERTISE_FAILED_*`, iOS error code), or `null` when
+  /// the last start worked / none was reported.
+  final int? advertiseError;
 
   factory BleNativeState.fromMap(Map<Object?, Object?>? map) {
     if (map == null) return unsupported;
@@ -80,13 +82,43 @@ class BleNativeState {
       adapterOn: map['adapterOn'] == true,
       permissionsGranted: map['permissionsGranted'] == true,
       running: map['running'] == true,
+      advertising: map['advertising'] is bool
+          ? map['advertising'] as bool
+          : null,
+      advertiseError: map['advertiseError'] is num
+          ? (map['advertiseError'] as num).toInt()
+          : null,
     );
   }
 }
 
+/// A user of the one app-wide radio. Each feature that needs the radio
+/// retains it and releases it when done; the radio is switched off only when
+/// the last feature lets go, so one user can never stop another's.
+enum BleRadioFeature {
+  /// The phone's own SOS advert.
+  mySosAdvert,
+
+  /// The few minutes of broadcasting the cancel (`PKT_SOS_RESOLVED`).
+  cancelAdvert,
+
+  /// The navigation screen's group / relay mesh.
+  navigationMesh,
+
+  /// Passive scan while the full-screen SOS sheet is open.
+  sosScreenScan,
+
+  /// Passive scan while the app is in the foreground, so a nearby SOS is
+  /// heard without a hike (02-amendments AM-5).
+  appSosListen,
+}
+
+/// Whether the phone's Bluetooth is switched on (not the app's permission).
+enum AdapterPower { on, off, unknown, unsupported }
+
 /// Orchestrates dual-role BLE mesh transport, 4 adaptive radio power modes,
 /// 256-slot packet deduplication, and jittered multi-hop relaying over
-/// `com.openwanderer.wanderer/ble_proximity`.
+/// `ro.hiiko.app/ble_proximity`.
 class BleMeshEngine {
   BleMeshEngine({
     MethodChannel methodChannel = bleProximityMethodChannel,
@@ -97,13 +129,13 @@ class BleMeshEngine {
     String? Function(String clientSosId)? knownClaimHashLookup,
     math.Random? random,
     int Function()? nowEpochSec,
+    DateTime Function()? clock,
     this.sosBurstDuration = const Duration(minutes: 3),
     this.sosProximityReburstDuration = const Duration(seconds: 60),
+    this.peerSeenReburstThrottle = const Duration(seconds: 30),
     this.channelTimeout = const Duration(seconds: 5),
-    this.onGroupPosCallback,
-    this.onSosAlertCallback,
-    this.onSosAckCallback,
-    this.onSosResolvedCallback,
+    this.advertConfirmWait = const Duration(seconds: 6),
+    this.advertConfirmPoll = const Duration(milliseconds: 250),
   }) : _methodChannel = methodChannel,
        _eventChannel = eventChannel,
        _eventStreamOverride = eventStreamOverride,
@@ -114,7 +146,18 @@ class BleMeshEngine {
            deduplicator ?? BlePacketDeduplicator(nowEpochSec: nowEpochSec),
        _knownClaimHashLookup = knownClaimHashLookup,
        _random = random ?? math.Random(),
-       _nowEpochSec = nowEpochSec ?? _defaultNowSec;
+       _nowEpochSec = nowEpochSec ?? _defaultNowSec,
+       _clock = clock ?? DateTime.now,
+       _nearbyPeerCounter = NearbyPeerCounter(
+         clock:
+             clock ??
+             (nowEpochSec != null
+                 ? () => DateTime.fromMillisecondsSinceEpoch(
+                     nowEpochSec() * 1000,
+                     isUtc: true,
+                   )
+                 : null),
+       );
 
   static const int minSosRelayJitterMs = 80;
   static const int maxSosRelayJitterMs = 350;
@@ -130,15 +173,17 @@ class BleMeshEngine {
   final String? Function(String clientSosId)? _knownClaimHashLookup;
   final math.Random _random;
   final int Function() _nowEpochSec;
+  final DateTime Function() _clock;
 
   final Duration sosBurstDuration;
   final Duration sosProximityReburstDuration;
+  final Duration peerSeenReburstThrottle;
   final Duration channelTimeout;
 
-  final ValueChanged<BleGroupPosPacket>? onGroupPosCallback;
-  final ValueChanged<BleSosAlertPacket>? onSosAlertCallback;
-  final ValueChanged<BleSosAckPacket>? onSosAckCallback;
-  final ValueChanged<BleSosResolvedPacket>? onSosResolvedCallback;
+  /// How long [publishLocalSosAlert] waits for the native side to report the
+  /// advertiser as running before it answers `false`.
+  final Duration advertConfirmWait;
+  final Duration advertConfirmPoll;
 
   final StreamController<BleGroupPosPacket> _groupPosCtrl =
       StreamController<BleGroupPosPacket>.broadcast();
@@ -150,19 +195,37 @@ class BleMeshEngine {
       StreamController<BleSosResolvedPacket>.broadcast();
 
   final ValueNotifier<bool> _adapterOn = ValueNotifier<bool>(false);
+
+  /// Own-SOS air state: `false` when the adapter turned off or the native
+  /// advertiser failed, `true` when the adapter came back (the alert must be
+  /// advertised again). A successful advertiser start is not reported.
+  final StreamController<bool> _sosAirCtrl = StreamController<bool>.broadcast();
+  final StreamController<bool> _advertiseStateCtrl =
+      StreamController<bool>.broadcast();
+  final Set<String> _resolvedOwnIds = <String>{};
   final ValueNotifier<BleRadioMode> _radioMode = ValueNotifier<BleRadioMode>(
     BleRadioMode.idleOff,
   );
   final ValueNotifier<BleSosPowerPhase> _sosPowerPhase =
       ValueNotifier<BleSosPowerPhase>(BleSosPowerPhase.inactive);
+  final NearbyPeerCounter _nearbyPeerCounter;
 
   StreamSubscription<Object?>? _eventSubscription;
   Timer? _sosBurstTimer;
   Timer? _resolvedExpiryTimer;
+  DateTime? _sosResolvedBroadcastUntil;
+  BleRadioMode? _deferredRadioModeAfterResolved;
+  DateTime? _peerSeenReburstCooldownUntil;
+
+  /// `clientSosId` the current burst belongs to. A different id is a new SOS
+  /// and always starts with the full burst, even right after a cancel.
+  String? _burstClientSosId;
   final Set<Timer> _pendingRelayTimers = <Timer>{};
 
   bool _nativeRunning = false;
+  bool _nativeStartAttempted = false;
   bool _disposed = false;
+  final Map<BleRadioFeature, int> _featureHolds = <BleRadioFeature, int>{};
 
   GroupBleCipher? _groupCipher;
   String? _selfGroupMemberIdHex;
@@ -195,10 +258,9 @@ class BleMeshEngine {
 
   ValueListenable<bool> get adapterOnListenable => _adapterOn;
 
-  ValueListenable<BleRadioMode> get radioModeListenable => _radioMode;
+  ValueListenable<int> get nearbyPeerCount => _nearbyPeerCounter.count;
 
-  ValueListenable<BleSosPowerPhase> get sosPowerPhaseListenable =>
-      _sosPowerPhase;
+  Stream<bool> get sosAirStateStream => _sosAirCtrl.stream;
 
   Stream<BleGroupPosPacket> get onGroupPosReceived => _groupPosCtrl.stream;
 
@@ -220,7 +282,7 @@ class BleMeshEngine {
       case BleRadioMode.sosEmergencyActive:
         return _sosPowerPhase.value == BleSosPowerPhase.burstLowLatency
             ? 'sos_emergency'
-            : 'group_normal';
+            : 'sos_sustained';
     }
   }
 
@@ -257,14 +319,46 @@ class BleMeshEngine {
     }
   }
 
+  /// Reads the Bluetooth switch without showing any system dialog.
+  Future<AdapterPower> getAdapterPower() async {
+    if (!_isSupportedPlatform || _disposed) return AdapterPower.unsupported;
+    try {
+      final raw = await _methodChannel
+          .invokeMethod<String>('getAdapterPower')
+          .timeout(const Duration(seconds: 3));
+      return switch (raw) {
+        'on' => AdapterPower.on,
+        'off' => AdapterPower.off,
+        'unsupported' => AdapterPower.unsupported,
+        _ => AdapterPower.unknown,
+      };
+    } catch (e) {
+      debugPrint('BleMeshEngine.getAdapterPower failed: $e');
+      return AdapterPower.unknown;
+    }
+  }
+
+  /// Android: system "turn on Bluetooth" dialog, true when it is on after.
+  /// iOS: shows the system alert that leads to Settings; true when shown.
+  Future<bool> requestEnableAdapter() async {
+    if (!_isSupportedPlatform || _disposed) return false;
+    try {
+      final ok = await _methodChannel
+          .invokeMethod<bool>('requestEnableAdapter')
+          .timeout(const Duration(seconds: 60));
+      return ok ?? false;
+    } catch (e) {
+      debugPrint('BleMeshEngine.requestEnableAdapter failed: $e');
+      return false;
+    }
+  }
+
   /// Requests runtime Bluetooth permissions on Android 12+ / iOS CoreBluetooth.
   Future<bool> requestPermissions() async {
     if (!_isSupportedPlatform || _disposed) return false;
     try {
       final granted = await _methodChannel
-          .invokeMethod<bool>(
-            'requestPermissions',
-          )
+          .invokeMethod<bool>('requestPermissions')
           .timeout(const Duration(seconds: 30));
       return granted ?? false;
     } catch (e) {
@@ -275,10 +369,7 @@ class BleMeshEngine {
 
   /// Configures or clears the active group cipher (`HKDF-SHA256` from 6-char code)
   /// and self `memberId` (`12` hex chars) for `PKT_GROUP_POS` encryption/decryption.
-  void configureGroupSession({
-    String? groupCode,
-    String? selfMemberIdHex,
-  }) {
+  void configureGroupSession({String? groupCode, String? selfMemberIdHex}) {
     final trimmed = groupCode?.trim().toUpperCase();
     if (trimmed == null || trimmed.isEmpty) {
       _groupCipher = null;
@@ -304,6 +395,20 @@ class BleMeshEngine {
       return true;
     }
 
+    // While a cancel/resolved frame is still being broadcast at high power,
+    // defer any downgrade to a lower radio mode until the broadcast ends.
+    final resolvedUntil = _sosResolvedBroadcastUntil;
+    if (resolvedUntil != null &&
+        _clock().isBefore(resolvedUntil) &&
+        mode.index < _radioMode.value.index) {
+      _deferredRadioModeAfterResolved = mode;
+      return true;
+    }
+
+    if (mode == BleRadioMode.sosEmergencyActive) {
+      _deferredRadioModeAfterResolved = null;
+    }
+
     final previousMode = _radioMode.value;
     _radioMode.value = mode;
 
@@ -314,6 +419,7 @@ class BleMeshEngine {
       }
     } else {
       _cancelSosBurstTimer();
+      _peerSeenReburstCooldownUntil = null;
       _sosPowerPhase.value = BleSosPowerPhase.inactive;
     }
 
@@ -321,13 +427,64 @@ class BleMeshEngine {
     return _syncOrStartNative();
   }
 
+  /// Whether [feature] currently holds the radio.
+  bool isFeatureHeld(BleRadioFeature feature) =>
+      (_featureHolds[feature] ?? 0) > 0;
+
+  /// Marks the radio as needed by [feature]. Counted: every call needs one
+  /// [releaseFeature].
+  void retainFeature(BleRadioFeature feature) {
+    if (_disposed) return;
+    _featureHolds[feature] = (_featureHolds[feature] ?? 0) + 1;
+    if ((feature == BleRadioFeature.sosScreenScan ||
+            feature == BleRadioFeature.appSosListen) &&
+        _radioMode.value == BleRadioMode.idleOff &&
+        _isSupportedPlatform) {
+      unawaited(setRadioMode(BleRadioMode.passiveTrailGuard));
+    }
+  }
+
+  /// Lets go of one hold of [feature]. The radio is switched off only when no
+  /// feature holds it any more, and drops back to [_restingMode] when
+  /// remaining holders do not need the current non-emergency mode.
+  Future<void> releaseFeature(BleRadioFeature feature) async {
+    final held = _featureHolds[feature] ?? 0;
+    if (held <= 0) return;
+    if (held == 1) {
+      _featureHolds.remove(feature);
+    } else {
+      _featureHolds[feature] = held - 1;
+    }
+    if (_disposed) return;
+    if (_featureHolds.isEmpty) {
+      await stop();
+    } else if (_radioMode.value != BleRadioMode.sosEmergencyActive) {
+      final target = _restingMode;
+      if (target.index < _radioMode.value.index) {
+        await setRadioMode(target);
+      }
+    }
+  }
+
+  /// Where the radio rests when the emergency broadcast ends: the group mesh
+  /// while navigation runs a group, otherwise the passive guard.
+  BleRadioMode get _restingMode =>
+      isFeatureHeld(BleRadioFeature.navigationMesh) && _groupCipher != null
+      ? BleRadioMode.groupMeshNormal
+      : BleRadioMode.passiveTrailGuard;
+
   /// Stops scanning, advertising, and GATT server, returning to [BleRadioMode.idleOff].
   Future<void> stop() async {
+    if (_disposed) return;
     _cancelAllTimers();
     _radioMode.value = BleRadioMode.idleOff;
     _sosPowerPhase.value = BleSosPowerPhase.inactive;
-    final wasRunning = _nativeRunning;
+    if (!_advertiseStateCtrl.isClosed) {
+      _advertiseStateCtrl.add(false);
+    }
+    final wasRunning = _nativeRunning || _nativeStartAttempted;
     _nativeRunning = false;
+    _nativeStartAttempted = false;
 
     final sub = _eventSubscription;
     _eventSubscription = null;
@@ -369,11 +526,19 @@ class BleMeshEngine {
 
   /// Publishes an active `PKT_SOS_ALERT` (`0x02`) and optionally switches
   /// immediately to [BleRadioMode.sosEmergencyActive].
-  Future<void> publishLocalSosAlert(
+  /// Returns `true` only when the alert is really on the air: the native
+  /// advertiser started (or was updated) and the Bluetooth adapter is on.
+  Future<bool> publishLocalSosAlert(
     BleSosAlertPacket alert, {
     bool activateEmergencyMode = true,
   }) async {
-    if (_disposed) return;
+    if (_disposed) return false;
+    // A cancelled alert is never put back on the air: a position republish
+    // that lost the race with the cancel must not swap the cancel frame for
+    // the alert again.
+    if (_resolvedOwnIds.contains(alert.clientSosId.trim().toLowerCase())) {
+      return false;
+    }
     _deduplicator.registerKnownSosCommitment(
       clientSosId: alert.clientSosId,
       sosClaimHash: alert.sosClaimHash,
@@ -391,28 +556,156 @@ class BleMeshEngine {
     _localSosAlert = alert;
     _localSosAlertFrame = encoded;
 
-    if (!_isSupportedPlatform) return;
+    if (!_isSupportedPlatform) return false;
 
-    if (activateEmergencyMode &&
-        _radioMode.value != BleRadioMode.sosEmergencyActive) {
-      _radioMode.value = BleRadioMode.sosEmergencyActive;
-      _enterSosBurstPhase(sosBurstDuration);
-      _ensureEventSubscription();
+    _deferredRadioModeAfterResolved = null;
+    final alertId = alert.clientSosId.trim().toLowerCase();
+    final isNewSos = _burstClientSosId != alertId;
+    if (activateEmergencyMode) {
+      if (isNewSos) {
+        // A new SOS (e.g. sent shortly after a cancel) must not inherit the
+        // sustained phase, the cancel broadcast or the re-burst cooldown of
+        // the previous alert.
+        _burstClientSosId = alertId;
+        _sosResolvedBroadcastUntil = null;
+        _peerSeenReburstCooldownUntil = null;
+        _radioMode.value = BleRadioMode.sosEmergencyActive;
+        _enterSosBurstPhase(sosBurstDuration);
+      } else if (_radioMode.value != BleRadioMode.sosEmergencyActive) {
+        _radioMode.value = BleRadioMode.sosEmergencyActive;
+        _enterSosBurstPhase(sosBurstDuration);
+      }
     }
+    var started = false;
     if (_radioMode.value != BleRadioMode.idleOff) {
-      await _syncOrStartNative(pushFrame: encoded);
+      _ensureEventSubscription();
+      started = await _syncOrStartNative(pushFrame: encoded);
+    }
+    if (!started) return false;
+    return _confirmAdvertising(encoded, alert.clientSosId.trim().toLowerCase());
+  }
+
+  /// Asks the native side whether the advertiser is really on the air, waiting
+  /// up to [advertConfirmWait] (CoreBluetooth and the Android advertiser start
+  /// asynchronously). Also completes immediately when a native `advertiseState`
+  /// or `error` event arrives. A native side that reports the radio as not
+  /// running while this engine thinks it runs is started again once.
+  Future<bool> _confirmAdvertising(Uint8List frame, String ownId) async {
+    final completer = Completer<bool>();
+    Timer? pollTimer;
+
+    void finish(bool value) {
+      if (!completer.isCompleted) completer.complete(value);
+    }
+
+    final timeoutTimer = Timer(advertConfirmWait, () => finish(false));
+    final eventSub = _advertiseStateCtrl.stream.listen((advertising) {
+      if (_disposed ||
+          _radioMode.value == BleRadioMode.idleOff ||
+          _resolvedOwnIds.contains(ownId)) {
+        finish(false);
+        return;
+      }
+      finish(advertising);
+    });
+
+    Future<void> poll() async {
+      var restarted = false;
+      while (!completer.isCompleted) {
+        if (_disposed || _radioMode.value == BleRadioMode.idleOff) {
+          finish(false);
+          return;
+        }
+        if (_resolvedOwnIds.contains(ownId)) {
+          finish(false);
+          return;
+        }
+        final state = await getState();
+        if (completer.isCompleted) return;
+        if (!state.supported || !state.permissionsGranted) {
+          finish(false);
+          return;
+        }
+        if (!state.adapterOn) {
+          finish(false);
+          return;
+        }
+        if (!state.running) {
+          if (!restarted) {
+            restarted = true;
+            _nativeRunning = false;
+            if (!await _syncOrStartNative(pushFrame: frame)) {
+              finish(false);
+              return;
+            }
+            continue;
+          }
+        } else if (state.advertising == true) {
+          // Unknown (`null`, an older native side) counts as NOT advertising: a
+          // silent radio must never be reported as a working one.
+          finish(true);
+          return;
+        }
+        final nextPoll = Completer<void>();
+        pollTimer = Timer(advertConfirmPoll, () {
+          if (!nextPoll.isCompleted) nextPoll.complete();
+        });
+        await Future.any<void>(<Future<void>>[
+          nextPoll.future,
+          completer.future.then<void>((_) {}),
+        ]);
+        pollTimer?.cancel();
+        pollTimer = null;
+      }
+    }
+
+    unawaited(poll());
+    try {
+      return await completer.future;
+    } finally {
+      timeoutTimer.cancel();
+      pollTimer?.cancel();
+      await eventSub.cancel();
     }
   }
 
-  /// Clears the locally originated active SOS alert without emitting `0x04`.
-  Future<void> clearLocalSosAlert() async {
+  /// Whether the phone's own SOS [clientSosId] was cancelled: the engine never
+  /// puts such an alert on the air again.
+  bool isOwnSosResolved(String clientSosId) =>
+      _resolvedOwnIds.contains(clientSosId.trim().toLowerCase());
+
+  /// Whether an own-SOS alert frame is currently queued for advertising.
+  bool get hasLocalSosAlertFrame => _localSosAlertFrame != null;
+
+  /// Stops advertising the phone's own SOS without a cancel packet (the
+  /// server resolved it, or it expired): the alert frame is dropped, and when
+  /// nothing else needs the emergency radio mode the radio returns to
+  /// [fallbackMode] (default: the group mesh while navigation runs a group,
+  /// else the passive guard). A different SOS than [clientSosId] is left alone.
+  /// Returns whether no own alert frame remains afterwards.
+  Future<bool> stopLocalSosAlert({
+    String? clientSosId,
+    BleRadioMode? fallbackMode,
+  }) async {
+    if (_disposed) return true;
+    final current = _localSosAlert;
+    if (current == null && _localSosAlertFrame == null) return true;
+    if (clientSosId != null &&
+        current != null &&
+        current.clientSosId.trim().toLowerCase() !=
+            clientSosId.trim().toLowerCase()) {
+      return false;
+    }
     _localSosAlert = null;
     _localSosAlertFrame = null;
-    if (!_disposed &&
-        _isSupportedPlatform &&
-        _radioMode.value != BleRadioMode.idleOff) {
+    if (!_isSupportedPlatform) return true;
+    if (_radioMode.value == BleRadioMode.sosEmergencyActive &&
+        _localSosResolved == null) {
+      await setRadioMode(fallbackMode ?? _restingMode);
+    } else if (_radioMode.value != BleRadioMode.idleOff) {
       await _syncOrStartNative();
     }
+    return true;
   }
 
   /// Publishes a responder confirmation (`PKT_SOS_ACK`, `0x03`) back toward the victim.
@@ -436,10 +729,11 @@ class BleMeshEngine {
   Future<void> publishLocalSosResolved(
     BleSosResolvedPacket resolved, {
     Duration broadcastDuration = const Duration(minutes: 3),
-    BleRadioMode fallbackModeAfterBroadcast = BleRadioMode.passiveTrailGuard,
+    BleRadioMode? fallbackModeAfterBroadcast,
   }) async {
     if (_disposed) return;
     final id = resolved.clientSosId.trim().toLowerCase();
+    _resolvedOwnIds.add(id);
 
     final currentAlert = _localSosAlert;
     if (currentAlert != null &&
@@ -455,9 +749,21 @@ class BleMeshEngine {
     final encoded = resolved.encode();
     _localSosResolved = resolved;
     _localSosResolvedFrame = encoded;
+    _sosResolvedBroadcastUntil = _clock().add(broadcastDuration);
+    _deferredRadioModeAfterResolved = null;
+
+    if (_radioMode.value == BleRadioMode.sosEmergencyActive &&
+        _localSosAlert == null) {
+      _cancelSosBurstTimer();
+      _sosPowerPhase.value = BleSosPowerPhase.sustainedSurvival;
+    }
 
     _resolvedExpiryTimer?.cancel();
     _resolvedExpiryTimer = Timer(broadcastDuration, () {
+      _resolvedExpiryTimer = null;
+      _sosResolvedBroadcastUntil = null;
+      final deferredMode = _deferredRadioModeAfterResolved;
+      _deferredRadioModeAfterResolved = null;
       if (_disposed) return;
       final stillSame = _localSosResolved;
       if (stillSame != null &&
@@ -467,7 +773,15 @@ class BleMeshEngine {
       }
       if (_localSosAlert == null &&
           _radioMode.value == BleRadioMode.sosEmergencyActive) {
-        unawaited(setRadioMode(fallbackModeAfterBroadcast));
+        unawaited(
+          setRadioMode(
+            deferredMode ?? fallbackModeAfterBroadcast ?? _restingMode,
+          ),
+        );
+      } else if (_localSosAlert == null &&
+          deferredMode != null &&
+          deferredMode != _radioMode.value) {
+        unawaited(setRadioMode(deferredMode));
       } else if (_radioMode.value != BleRadioMode.idleOff) {
         unawaited(_syncOrStartNative());
       }
@@ -475,7 +789,7 @@ class BleMeshEngine {
 
     if (!_isSupportedPlatform) return;
     if (_radioMode.value == BleRadioMode.idleOff) {
-      await setRadioMode(fallbackModeAfterBroadcast);
+      await setRadioMode(fallbackModeAfterBroadcast ?? _restingMode);
     }
     await _syncOrStartNative(pushFrame: encoded);
   }
@@ -528,10 +842,25 @@ class BleMeshEngine {
 
     try {
       if (!_nativeRunning) {
+        // The native side may finish (or already have finished) starting even
+        // if this call times out, so a later stop() must still send
+        // stopDualRole.
+        _nativeStartAttempted = true;
         final ok = await _methodChannel
             .invokeMethod<bool>('startDualRole', args)
             .timeout(channelTimeout);
+        if (_disposed || _radioMode.value == BleRadioMode.idleOff) {
+          if (ok ?? true) {
+            try {
+              await _methodChannel
+                  .invokeMethod<Object?>('stopDualRole')
+                  .timeout(channelTimeout);
+            } catch (_) {}
+          }
+          return false;
+        }
         _nativeRunning = ok ?? true;
+        if (!_nativeRunning) _nativeStartAttempted = false;
         return _nativeRunning;
       } else {
         await _methodChannel
@@ -578,6 +907,9 @@ class BleMeshEngine {
     _cancelSosBurstTimer();
     _resolvedExpiryTimer?.cancel();
     _resolvedExpiryTimer = null;
+    _sosResolvedBroadcastUntil = null;
+    _deferredRadioModeAfterResolved = null;
+    _peerSeenReburstCooldownUntil = null;
     for (final t in _pendingRelayTimers) {
       t.cancel();
     }
@@ -613,6 +945,28 @@ class BleMeshEngine {
       case 'adapterState':
         final isOn = event['adapterOn'] == true;
         _adapterOn.value = isOn;
+        if (!_sosAirCtrl.isClosed) _sosAirCtrl.add(isOn);
+        if (!isOn && !_advertiseStateCtrl.isClosed) {
+          _advertiseStateCtrl.add(false);
+        }
+
+      case 'advertiseState':
+        if (event['advertising'] == true) {
+          if (!_advertiseStateCtrl.isClosed) _advertiseStateCtrl.add(true);
+        } else if (event['advertising'] == false) {
+          debugPrint(
+            'BleMeshEngine: advertiser failed (${event['errorCode']})',
+          );
+          if (!_sosAirCtrl.isClosed) _sosAirCtrl.add(false);
+          if (!_advertiseStateCtrl.isClosed) _advertiseStateCtrl.add(false);
+        }
+
+      case 'peerSeen':
+        final peerId = event['peerId']?.toString();
+        if (peerId != null && peerId.isNotEmpty) {
+          _nearbyPeerCounter.record(peerId);
+        }
+        _onPeerSeenActivity();
 
       case 'frame':
       case 'packet':
@@ -620,6 +974,9 @@ class BleMeshEngine {
         if (bytes == null || bytes.isEmpty) return;
         final rssi = _extractInt(event['rssi']);
         final peerId = event['peerId']?.toString();
+        if (peerId != null && peerId.isNotEmpty) {
+          _nearbyPeerCounter.record(peerId);
+        }
         _onPeerActivityDetected();
         _processIncomingFrame(bytes, rssi: rssi, peerId: peerId);
 
@@ -628,6 +985,9 @@ class BleMeshEngine {
         if (bytes == null || bytes.isEmpty) return;
         final rssi = _extractInt(event['rssi']);
         final peerId = event['peerId']?.toString();
+        if (peerId != null && peerId.isNotEmpty) {
+          _nearbyPeerCounter.record(peerId);
+        }
         final frames = unpackSyncBuffer(bytes);
         if (frames.isNotEmpty) {
           _onPeerActivityDetected();
@@ -638,7 +998,27 @@ class BleMeshEngine {
 
       case 'error':
         debugPrint('BleMeshEngine native BLE error: ${event['message']}');
+        if (!_advertiseStateCtrl.isClosed) _advertiseStateCtrl.add(false);
     }
+  }
+
+  void _onPeerSeenActivity() {
+    if (_radioMode.value != BleRadioMode.sosEmergencyActive ||
+        _sosPowerPhase.value != BleSosPowerPhase.sustainedSurvival) {
+      return;
+    }
+    if (_localSosResolved != null && _localSosAlert == null) {
+      return;
+    }
+    final now = _clock();
+    final blockedUntil = _peerSeenReburstCooldownUntil;
+    if (blockedUntil != null && now.isBefore(blockedUntil)) {
+      return;
+    }
+    _peerSeenReburstCooldownUntil = now
+        .add(sosProximityReburstDuration)
+        .add(peerSeenReburstThrottle);
+    _onPeerActivityDetected();
   }
 
   void _onPeerActivityDetected() {
@@ -648,11 +1028,7 @@ class BleMeshEngine {
     }
   }
 
-  void _processIncomingFrame(
-    Uint8List raw, {
-    int? rssi,
-    String? peerId,
-  }) {
+  void _processIncomingFrame(Uint8List raw, {int? rssi, String? peerId}) {
     final pktType = inspectBleFrameType(raw);
     if (pktType == null) return;
 
@@ -668,11 +1044,7 @@ class BleMeshEngine {
     }
   }
 
-  void _handleIncomingGroupPos(
-    Uint8List raw, {
-    int? rssi,
-    String? peerId,
-  }) {
+  void _handleIncomingGroupPos(Uint8List raw, {int? rssi, String? peerId}) {
     final cipher = _groupCipher;
     if (cipher != null) {
       final decoded = BleGroupPosPacket.decode(
@@ -695,7 +1067,6 @@ class BleMeshEngine {
         if (!_groupPosCtrl.isClosed) {
           _groupPosCtrl.add(decoded);
         }
-        onGroupPosCallback?.call(decoded);
 
         if (decision.shouldRelay) {
           final relayed = decrementTtlForRelay(raw);
@@ -727,11 +1098,7 @@ class BleMeshEngine {
     }
   }
 
-  void _handleIncomingSosAlert(
-    Uint8List raw, {
-    int? rssi,
-    String? peerId,
-  }) {
+  void _handleIncomingSosAlert(Uint8List raw, {int? rssi, String? peerId}) {
     final decoded = BleSosAlertPacket.decode(raw, rssi: rssi, peerId: peerId);
     if (decoded == null) return;
 
@@ -749,7 +1116,6 @@ class BleMeshEngine {
     if (!_sosAlertCtrl.isClosed) {
       _sosAlertCtrl.add(decoded);
     }
-    onSosAlertCallback?.call(decoded);
 
     if (decision.shouldRelay) {
       final relayed = decrementTtlForRelay(raw);
@@ -764,11 +1130,7 @@ class BleMeshEngine {
     }
   }
 
-  void _handleIncomingSosAck(
-    Uint8List raw, {
-    int? rssi,
-    String? peerId,
-  }) {
+  void _handleIncomingSosAck(Uint8List raw, {int? rssi, String? peerId}) {
     final decoded = BleSosAckPacket.decode(raw, rssi: rssi, peerId: peerId);
     if (decoded == null) return;
 
@@ -789,7 +1151,6 @@ class BleMeshEngine {
     if (!_sosAckCtrl.isClosed) {
       _sosAckCtrl.add(decoded);
     }
-    onSosAckCallback?.call(decoded);
 
     final mySos = _localSosAlert;
     final reachedDestinationVictim =
@@ -808,11 +1169,7 @@ class BleMeshEngine {
     }
   }
 
-  void _handleIncomingSosResolved(
-    Uint8List raw, {
-    int? rssi,
-    String? peerId,
-  }) {
+  void _handleIncomingSosResolved(Uint8List raw, {int? rssi, String? peerId}) {
     final decoded = BleSosResolvedPacket.decode(
       raw,
       rssi: rssi,
@@ -842,7 +1199,6 @@ class BleMeshEngine {
     if (!_sosResolvedCtrl.isClosed) {
       _sosResolvedCtrl.add(decoded);
     }
-    onSosResolvedCallback?.call(decoded);
 
     if (decision.shouldRelay) {
       final relayed = decrementTtlForRelay(raw);
@@ -905,6 +1261,9 @@ class BleMeshEngine {
     await _sosAlertCtrl.close();
     await _sosAckCtrl.close();
     await _sosResolvedCtrl.close();
+    await _sosAirCtrl.close();
+    await _advertiseStateCtrl.close();
+    _nearbyPeerCounter.dispose();
     _adapterOn.dispose();
     _radioMode.dispose();
     _sosPowerPhase.dispose();

@@ -4,8 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:wanderer/models/live/trail_live_models.dart' show SosReason;
-import 'package:wanderer/services/ble/sos_crypto_and_outbox.dart'
+import 'package:hiiko/models/live/trail_live_models.dart' show SosReason;
+import 'package:hiiko/services/ble/sos_crypto_and_outbox.dart'
     show
         bytesToHexLower,
         computeSosClaimHashBytes,
@@ -565,8 +565,9 @@ class BleSosAlertPacket {
     this.reason = SosReason.other,
     this.batteryCritical = false,
     this.isStationary = false,
-    required this.lat,
-    required this.lon,
+    this.hasLocation = true,
+    this.lat = 0.0,
+    this.lon = 0.0,
     this.eleM = 0,
     required this.createdEpochSec,
     this.shortMsg = '',
@@ -582,12 +583,14 @@ class BleSosAlertPacket {
 
   static const int flagBatteryCritical = 0x10;
   static const int flagIsStationary = 0x20;
+  static const int flagNoLocation = 0x40;
 
   final String clientSosId;
   final String sosClaimHash;
   final SosReason reason;
   final bool batteryCritical;
   final bool isStationary;
+  final bool hasLocation;
   final double lat;
   final double lon;
   final int eleM;
@@ -608,6 +611,7 @@ class BleSosAlertPacket {
     var out = nibble;
     if (batteryCritical) out |= flagBatteryCritical;
     if (isStationary) out |= flagIsStationary;
+    if (!hasLocation) out |= flagNoLocation;
     return out;
   }
 
@@ -695,11 +699,7 @@ class BleSosAlertPacket {
     return frame;
   }
 
-  static BleSosAlertPacket? decode(
-    Uint8List raw, {
-    int? rssi,
-    String? peerId,
-  }) {
+  static BleSosAlertPacket? decode(Uint8List raw, {int? rssi, String? peerId}) {
     if (raw.length < minWireByteLength || raw.length > maxWireByteLength) {
       return null;
     }
@@ -755,6 +755,7 @@ class BleSosAlertPacket {
       reason: reason,
       batteryCritical: (rf & flagBatteryCritical) != 0,
       isStationary: (rf & flagIsStationary) != 0,
+      hasLocation: (rf & flagNoLocation) == 0 && !(lat == 0.0 && lon == 0.0),
       lat: lat,
       lon: lon,
       eleM: eleM,
@@ -859,11 +860,7 @@ class BleSosAckPacket {
     return frame;
   }
 
-  static BleSosAckPacket? decode(
-    Uint8List raw, {
-    int? rssi,
-    String? peerId,
-  }) {
+  static BleSosAckPacket? decode(Uint8List raw, {int? rssi, String? peerId}) {
     if (raw.length != wireByteLength) return null;
     if (raw[0] != kBleProtocolMagicVer ||
         raw[1] != BlePacketType.sosAck.wireValue ||
@@ -964,7 +961,6 @@ class BleSosResolvedPacket {
   static const int bodyByteLength = 33;
 
   static const int statusResolved = 0x01;
-  static const int statusCancelled = 0x02;
 
   final String clientSosId;
   final int status;
@@ -988,11 +984,11 @@ class BleSosResolvedPacket {
         'Must be 16 hex characters (8 bytes)',
       );
     }
-    if (status != statusResolved && status != statusCancelled) {
+    if (status != statusResolved) {
       throw ArgumentError.value(
         status,
         'status',
-        'Must be statusResolved (0x01) or statusCancelled (0x02)',
+        'Must be statusResolved (0x01)',
       );
     }
 
@@ -1030,7 +1026,7 @@ class BleSosResolvedPacket {
       return null;
     }
     final wireStatus = raw[12];
-    if (wireStatus != statusResolved && wireStatus != statusCancelled) {
+    if (wireStatus != statusResolved) {
       return null;
     }
 
@@ -1143,11 +1139,9 @@ class _DedupSlot {
 /// 256-slot LRU ring buffer deduplicator with `+30s` superseding and 6-hour
 /// preimage-verified tombstoning for `PKT_SOS_RESOLVED`.
 class BlePacketDeduplicator {
-  BlePacketDeduplicator({
-    this.maxSlots = 256,
-    int Function()? nowEpochSec,
-  }) : assert(maxSlots > 0),
-       _nowEpochSec = nowEpochSec ?? _defaultNowSec;
+  BlePacketDeduplicator({this.maxSlots = 256, int Function()? nowEpochSec})
+    : assert(maxSlots > 0),
+      _nowEpochSec = nowEpochSec ?? _defaultNowSec;
 
   final int maxSlots;
   final int Function() _nowEpochSec;
@@ -1252,19 +1246,13 @@ class BlePacketDeduplicator {
     if (_touchLru(key) != null) {
       return false;
     }
-    _putLru(
-      key,
-      _DedupSlot(originEpochSec: nowEpochSec ?? _nowEpochSec()),
-    );
+    _putLru(key, _DedupSlot(originEpochSec: nowEpochSec ?? _nowEpochSec()));
     return true;
   }
 
   /// Deduplicates a decrypted `PKT_GROUP_POS` by `memberIdHex`, requiring strictly
   /// newer `timestampSec` and rejecting timestamps `> now + 120s`.
-  BleDedupDecision evaluateGroupPos(
-    BleGroupPosPacket pkt, {
-    int? nowEpochSec,
-  }) {
+  BleDedupDecision evaluateGroupPos(BleGroupPosPacket pkt, {int? nowEpochSec}) {
     final nowSec = nowEpochSec ?? _nowEpochSec();
     if (pkt.timestampSec > nowSec + kBleMaxFutureSkewSec) {
       return BleDedupDecision.futureSkew;
@@ -1276,7 +1264,9 @@ class BlePacketDeduplicator {
     }
     _putLru(key, _DedupSlot(originEpochSec: pkt.timestampSec));
     return BleDedupDecision(
-      status: prev == null ? BleDedupStatus.acceptNew : BleDedupStatus.superseded,
+      status: prev == null
+          ? BleDedupStatus.acceptNew
+          : BleDedupStatus.superseded,
       accepted: true,
       shouldRelay: pkt.ttlRemaining > 0,
     );
@@ -1284,10 +1274,7 @@ class BlePacketDeduplicator {
 
   /// Evaluates `PKT_SOS_ALERT` (`0x02`): rejects 6h tombstones and mismatched
   /// `sosClaimHash`, drops duplicates within `< +30s`, and supersedes at `>= +30s`.
-  BleDedupDecision evaluateSosAlert(
-    BleSosAlertPacket pkt, {
-    int? nowEpochSec,
-  }) {
+  BleDedupDecision evaluateSosAlert(BleSosAlertPacket pkt, {int? nowEpochSec}) {
     final nowSec = nowEpochSec ?? _nowEpochSec();
     final id = pkt.clientSosId.trim().toLowerCase();
     final hash = pkt.sosClaimHash.trim().toLowerCase();
@@ -1329,10 +1316,7 @@ class BlePacketDeduplicator {
 
   /// Evaluates `PKT_SOS_ACK` (`0x03`): deduplicates per `(clientSosId, responderIdHex)`,
   /// superseding at `>= +30s` or when `ackFlags` transitions (e.g. `uploadedToServer`).
-  BleDedupDecision evaluateSosAck(
-    BleSosAckPacket pkt, {
-    int? nowEpochSec,
-  }) {
+  BleDedupDecision evaluateSosAck(BleSosAckPacket pkt, {int? nowEpochSec}) {
     final nowSec = nowEpochSec ?? _nowEpochSec();
     final id = pkt.clientSosId.trim().toLowerCase();
     if (isSosTombstoned(id, nowEpochSec: nowSec)) {

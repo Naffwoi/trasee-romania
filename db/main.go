@@ -45,7 +45,7 @@ func verifySettings() {
 	if len(encryptionKey) != 32 {
 		// terminate if the encryption key is not set or is not exactly 32 bytes long,
 		// as this is a requirement for PocketBase to function properly.
-		log.Fatal("POCKETBASE_ENCRYPTION_KEY must be exactly 32 bytes long- See https://wanderer.to/run/installation/docker#prerequisites for more information")
+		log.Fatal("POCKETBASE_ENCRYPTION_KEY must be exactly 32 bytes long (see .env.example / deploy/docker-compose.prod.yml)")
 	}
 
 	if encryptionKey == defaultPocketBaseEncryptionKey {
@@ -222,8 +222,17 @@ func setupEventHandlers(app *pocketbase.PocketBase, client meilisearch.ServiceMa
 	app.OnRecordCreateRequest("user_subcategory_preferences").BindFunc(hooks.ValidateUserSubcategoryPreferenceHandler())
 	app.OnRecordUpdateRequest("user_subcategory_preferences").BindFunc(hooks.ValidateUserSubcategoryPreferenceHandler())
 
+	app.OnRecordCreateRequest().BindFunc(hooks.ConsentWriteGuard())
+	app.OnRecordUpdateRequest().BindFunc(hooks.ConsentWriteGuard())
+	app.OnRecordDeleteRequest().BindFunc(hooks.ConsentWriteGuard())
+	app.OnRecordAfterCreateSuccess("consents").BindFunc(hooks.ConsentCacheInvalidateHook())
+	app.OnRecordCreateRequest("trails", "waypoints", "summit_logs", "comments").BindFunc(hooks.ClientIDCreateGuard())
+	app.OnRecordUpdateRequest("trails", "waypoints", "summit_logs", "lists").BindFunc(hooks.UpdatePreconditionGuard())
+
 	app.OnRecordCreateRequest("trails", "lists").BindFunc(hooks.PreserveLocalObjectSyncState())
 	app.OnRecordUpdateRequest("trails", "lists").BindFunc(hooks.PreserveLocalObjectSyncState())
+	app.OnRecordCreateRequest("trails").BindFunc(hooks.GuardTrailServerFields())
+	app.OnRecordUpdateRequest("trails").BindFunc(hooks.GuardTrailServerFields())
 	app.OnRecordCreateRequest("trails").BindFunc(hooks.ValidateTrailSubcategoryHandler())
 	app.OnRecordUpdateRequest("trails").BindFunc(hooks.ValidateTrailSubcategoryHandler())
 	app.OnRecordCreate("trails").BindFunc(hooks.SetTrailCompletedAtHandler())
@@ -237,21 +246,34 @@ func setupEventHandlers(app *pocketbase.PocketBase, client meilisearch.ServiceMa
 
 	app.OnRecordCreateRequest("comments", "summit_logs", "waypoints").BindFunc(hooks.PreserveLocalObjectSyncState("iri"))
 	app.OnRecordUpdateRequest("comments", "summit_logs", "waypoints").BindFunc(hooks.PreserveLocalObjectSyncState("iri"))
+	app.OnRecordCreateRequest("summit_logs", "comments").BindFunc(hooks.StripUploadExifHook())
+	app.OnRecordUpdateRequest("summit_logs", "comments").BindFunc(hooks.StripUploadExifHook())
 	app.OnRecordCreateRequest("summit_logs").BindFunc(hooks.PreserveSummitLogFederationSuppression())
 	app.OnRecordUpdateRequest("summit_logs").BindFunc(hooks.PreserveSummitLogFederationSuppression())
+	app.OnRecordCreateRequest("summit_logs").BindFunc(hooks.GuardSummitLogAscentFields())
+	app.OnRecordUpdateRequest("summit_logs").BindFunc(hooks.GuardSummitLogAscentFields())
 	app.OnRecordCreateRequest("summit_logs").BindFunc(hooks.CreateSummitLogHandler(client))
 	app.OnRecordUpdateRequest("summit_logs").BindFunc(hooks.UpdateSummitLogHandler())
+	app.OnRecordAfterCreateSuccess("summit_logs").BindFunc(hooks.UpdateSummitLogAscentHandler())
+	app.OnRecordAfterUpdateSuccess("summit_logs").BindFunc(hooks.UpdateSummitLogAscentHandler())
+	app.OnRecordAfterDeleteSuccess("summit_logs").BindFunc(hooks.DeleteSummitLogAscentHandler())
 	app.OnRecordAfterDeleteSuccess("summit_logs").BindFunc(hooks.DeleteSummitLogHandler(client))
 
 	for _, collection := range []string{"trails", "summit_logs"} {
 		app.OnRecordCreate(collection).BindFunc(hooks.RoutePlaceholderHandler())
 		app.OnRecordUpdate(collection).BindFunc(hooks.RoutePlaceholderHandler())
+		app.OnRecordValidate(collection).BindFunc(hooks.RoutePlaceholderValidateHandler())
 	}
 
 	app.OnRecordCreateRequest("waypoints").BindFunc(hooks.CreateWaypointHandler())
 
+	app.OnRecordCreateRequest("comments").BindFunc(hooks.GuardCommentVerificationFields())
+	app.OnRecordUpdateRequest("comments").BindFunc(hooks.GuardCommentVerificationFields())
 	app.OnRecordCreateRequest("comments").BindFunc(hooks.CreateCommentHandler())
 	app.OnRecordUpdateRequest("comments").BindFunc(hooks.UpdateCommentHandler())
+	app.OnRecordAfterCreateSuccess("comments").BindFunc(hooks.UpdateTrailRatingOnCommentHandler(client))
+	app.OnRecordAfterUpdateSuccess("comments").BindFunc(hooks.UpdateTrailRatingOnCommentHandler(client))
+	app.OnRecordAfterDeleteSuccess("comments").BindFunc(hooks.UpdateTrailRatingOnCommentHandler(client))
 	app.OnRecordAfterDeleteSuccess("comments").BindFunc(hooks.DeleteCommentHandler(client))
 
 	app.OnRecordCreateRequest("trail_share").BindFunc(hooks.CreateTrailShareHandler())
@@ -291,6 +313,9 @@ func setupEventHandlers(app *pocketbase.PocketBase, client meilisearch.ServiceMa
 	app.OnRecordAfterUpdateSuccess("plugin_instances").BindFunc(hooks.CreateUpdatePluginInstanceSuccessHandler())
 
 	app.OnRecordsListRequest("feed", "profile_feed").BindFunc(hooks.ListFeedHandler())
+	app.OnRecordsListRequest("comments").BindFunc(hooks.FilterModeratedCommentsHandler())
+	app.OnRecordCreateRequest("content_reports").BindFunc(hooks.CreateContentReportGuard())
+	app.OnRecordCreateRequest("user_blocks").BindFunc(hooks.CreateUserBlockGuard())
 
 	app.OnRecordCreate("api_tokens").BindFunc(hooks.CreateAPITokenHandler())
 
@@ -322,8 +347,38 @@ func setupCommands(app *pocketbase.PocketBase) {
 	app.RootCmd.AddCommand(commands.SeedRegions())
 }
 
+// ensureTrustedProxyDefaults configures PocketBase's TrustedProxy settings on serve
+// when no trusted proxy headers are configured yet.
+//
+// SECURITY INVARIANT: PocketBase MUST only be reachable through Caddy (bound to
+// 127.0.0.1:8090 in docker-compose.yml and deploy/docker-compose.prod.yml, never
+// published publicly). Caddy trusts only Cloudflare, resolves the real client with
+// CF-Connecting-IP and forwards it as X-Real-IP, which PocketBase reads here.
+// The former default ["X-Forwarded-For"] (which saw the Cloudflare edge IP) is
+// upgraded; any other operator-chosen value is left untouched.
+func ensureTrustedProxyDefaults(app core.App) {
+	settings := app.Settings()
+	legacyDefault := len(settings.TrustedProxy.Headers) == 1 && settings.TrustedProxy.Headers[0] == "X-Forwarded-For"
+	if len(settings.TrustedProxy.Headers) != 0 && !legacyDefault {
+		return
+	}
+	settings.TrustedProxy.Headers = []string{"X-Real-IP"}
+	settings.TrustedProxy.UseLeftmostIP = false
+	if err := app.Save(settings); err != nil {
+		app.Logger().Warn("failed to save default TrustedProxy settings", "error", err)
+	}
+	app.Logger().Info(
+		"configured default TrustedProxy settings",
+		"headers", settings.TrustedProxy.Headers,
+		"useLeftmostIP", settings.TrustedProxy.UseLeftmostIP,
+	)
+}
+
 func onBeforeServeHandler(client meilisearch.ServiceManager) func(se *core.ServeEvent) error {
 	return func(se *core.ServeEvent) error {
+		ensureTrustedProxyDefaults(se.App)
+		se.Router.BindFunc(routes.ErrorEnvelopeMiddleware)
+
 		stopLiveSnapshot := startLiveMemoryLifecycle(se.App, live.DefaultMemoryStore())
 		se.App.OnTerminate().BindFunc(func(te *core.TerminateEvent) error {
 			stopLiveSnapshot()
@@ -355,6 +410,10 @@ func registerRoutes(se *core.ServeEvent, client meilisearch.ServiceManager) {
 
 	se.Router.POST("/auth/token", routes.AuthToken)
 	se.Router.POST("/user/email", routes.UserEmailChange)
+	routes.RegisterAccountRoutes(se)
+	routes.RegisterDeviceSessionRoutes(se)
+	routes.RegisterLegalRoutes(se)
+	routes.RegisterModerationRoutes(se)
 	se.Router.POST("/waypoint/cluster", routes.WaypointCluster)
 	se.Router.POST("/tags/lookup", routes.TagLookup)
 	se.Router.POST("/category-preferences/reorder", routes.CategoryPreferencesReorder)
@@ -404,7 +463,7 @@ func registerRoutes(se *core.ServeEvent, client meilisearch.ServiceManager) {
 	// Adds a "Federation" link to the PocketBase admin header (experimental
 	// PocketBase API).
 	se.UIExtensions = append(se.UIExtensions, core.UIExtension{
-		Name: "wanderer-federation",
+		Name: "hiiko-federation",
 		FS:   routes.FederationExtFS(),
 	})
 
@@ -431,7 +490,7 @@ func registerRoutes(se *core.ServeEvent, client meilisearch.ServiceManager) {
 	se.Router.GET("/region-catalog/sync", routes.RegionSyncStatus).Bind(apis.RequireSuperuserAuth())
 
 	se.UIExtensions = append(se.UIExtensions, core.UIExtension{
-		Name: "wanderer-region-catalog",
+		Name: "hiiko-region-catalog",
 		FS:   routes.RegionsExtFS(),
 	})
 
@@ -463,6 +522,9 @@ func registerRoutes(se *core.ServeEvent, client meilisearch.ServiceManager) {
 	// auth + sharded rate limiter + native Go VAPID push) alongside internal /live/*.
 	routes.RegisterTrailLiveRoutes(se, live.DefaultHub())
 	routes.RegisterMapEnvRoutes(se)
+	routes.RegisterTrailStartPhotoRoutes(se)
+	routes.RegisterTrailGooglePhotosRoutes(se)
+	routes.RegisterCommunityFeedRoutes(se)
 }
 
 func registerCronJobs(app core.App, client meilisearch.ServiceManager) {
@@ -617,18 +679,16 @@ func backfillPolylines(app core.App) []string {
 }
 
 func initCategories(app core.App) error {
-	query := app.RecordQuery("categories")
-	records := []*core.Record{}
-
-	if err := query.All(&records); err != nil {
-		return err
-	}
-	collection, err := app.FindCollectionByNameOrId("categories")
+	count, err := app.CountRecords("categories")
 	if err != nil {
 		return err
 	}
 
-	if len(records) == 0 {
+	if count == 0 {
+		collection, err := app.FindCollectionByNameOrId("categories")
+		if err != nil {
+			return err
+		}
 		for _, element := range util.DefaultCategoryNames() {
 			record := core.NewRecord(collection)
 			record.Set("name", element)
@@ -655,18 +715,19 @@ func initCategories(app core.App) error {
 func searchIndexSettings() map[string]meilisearch.Settings {
 	return map[string]meilisearch.Settings{
 		"trails": {
-			Pagination:           &meilisearch.Pagination{MaxTotalHits: 1_000},
+			Pagination:           &meilisearch.Pagination{MaxTotalHits: 100_000},
 			SearchableAttributes: []string{"author_name", "name", "description", "location", "tags"},
 			FilterableAttributes: []string{
 				"id", "_geo", "author", "category_id", "subcategory_id",
 				"is_federated", "completed", "date", "difficulty", "distance",
-				"elevation_gain", "elevation_loss", "likes", "public", "shares",
-				"tags", "train_accessible", "min_lat", "max_lat", "min_lon", "max_lon", "bounding_box_diagonal",
+				"duration", "elevation_gain", "elevation_loss", "likes", "public",
+				"shares", "tags", "train_accessible", "is_loop", "min_lat", "max_lat",
+				"min_lon", "max_lon", "bounding_box_diagonal",
 			},
 			SortableAttributes: []string{
-				"author", "created", "date", "difficulty", "distance",
-				"duration", "elevation_gain", "elevation_loss", "like_count", "name",
-				"min_lat", "max_lat", "min_lon", "max_lon",
+				"_geo", "author", "created", "date", "difficulty",
+				"distance", "duration", "elevation_gain", "elevation_loss", "like_count",
+				"name", "min_lat", "max_lat", "min_lon", "max_lon",
 			},
 			RankingRules: []string{"words", "typo", "proximity", "attribute", "sort", "exactness"},
 		},

@@ -4,12 +4,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/models/actor.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/store/avatar_cache.dart';
-import 'package:wanderer/util/image_cache.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/models/actor.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/store/avatar_cache.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/util/image_cache.dart';
 
 // ---------------------------------------------------------------------------
 // Actor avatar — the single avatar widget for every surface that shows who
@@ -39,7 +40,7 @@ ImageProvider Function(String url)? debugAvatarImageProviderFactory;
 
 ImageProvider _avatarImage(String url) =>
     debugAvatarImageProviderFactory?.call(url) ??
-    wandererImageProvider(url);
+    hiikoImageProvider(url);
 
 /// Dispatches to the disk-cached avatar chain when the author is the
 /// signed-in user (so the avatar survives offline), and to the plain network
@@ -95,19 +96,51 @@ class ActorAvatar extends ConsumerWidget {
       return _NetworkAvatar(url: imageUrl!, radius: radius);
     }
 
-    // The initials fallback is gated on a resolved author: with no actorId
-    // the display name is a placeholder ("Unknown"), and seeding the remote
-    // service with it would just be one more network fetch that fails
-    // wherever this matters most — offline, on a trail that has not synced.
+    // Local initials circle when no uploaded avatar is present — never call
+    // a third-party avatar host.
     if (actorId != null && nameSeed?.isNotEmpty == true) {
-      return _NetworkAvatar(
-        url:
-            'https://api.dicebear.com/7.x/initials/png?seed=$nameSeed&backgroundType=gradientLinear',
-        radius: radius,
-      );
+      return _InitialsAvatar(name: nameSeed!, radius: radius);
     }
 
     return _AvatarGlyph(radius: radius);
+  }
+}
+
+/// Local forest circle displaying the actor's initials without network calls.
+class _InitialsAvatar extends StatelessWidget {
+  final String name;
+  final double radius;
+
+  const _InitialsAvatar({required this.name, required this.radius});
+
+  String _initials(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '?';
+    final parts = trimmed
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.length >= 2) {
+      return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
+    }
+    return trimmed[0].toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: HiikoTokens.forest,
+      child: Text(
+        _initials(name),
+        style: TextStyle(
+          fontFamily: HiikoTokens.fontFamily,
+          fontSize: radius * 0.85,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
+      ),
+    );
   }
 }
 
@@ -169,7 +202,7 @@ class _NetworkAvatarState extends State<_NetworkAvatar> {
 }
 
 /// Cached avatar — same cached-file / network / glyph fallback chain as the
-/// bottom-nav avatar (`wanderer_layout.dart`'s `_NavAvatar`).
+/// bottom-nav avatar (`hiiko_layout.dart`'s `_NavAvatar`).
 class _CachedAvatar extends StatefulWidget {
   final UserEntity user;
   final bool isOnline;
@@ -225,18 +258,23 @@ class _CachedAvatarState extends State<_CachedAvatar> {
           );
         }
 
-        if (widget.isOnline && !_networkFailed) {
+        final uploadedUrl = user.getFileUrl(user.serverUrl, user.avatar);
+        if (uploadedUrl != null && widget.isOnline && !_networkFailed) {
           return CircleAvatar(
             radius: widget.radius,
-            backgroundColor: Colors.grey.shade300,
-            backgroundImage: _avatarImage(
-              user.getFileUrl(user.serverUrl, user.avatar) ??
-                  "https://api.dicebear.com/7.x/initials/png?seed=${user.preferredUsername}&backgroundType=gradientLinear",
-            ),
+            backgroundColor: HiikoTokens.forest,
+            backgroundImage: _avatarImage(uploadedUrl),
             onBackgroundImageError: (_, _) {
               if (mounted) setState(() => _networkFailed = true);
             },
           );
+        }
+
+        final seed = user.preferredUsername.isNotEmpty
+            ? user.preferredUsername
+            : user.username;
+        if (seed.isNotEmpty) {
+          return _InitialsAvatar(name: seed, radius: widget.radius);
         }
 
         return _AvatarGlyph(radius: widget.radius);

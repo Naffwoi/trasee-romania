@@ -3,10 +3,14 @@
     import { page } from "$app/state";
     import { oauth_login } from "#lib/stores/user_store.ts";
     import { appCallbackUrl, httpUrlOrNull } from "#lib/util/oauth_app_util.ts";
-    import type { AuthProviderInfo } from "pocketbase";
     import { onMount } from "svelte";
     import { _ } from "svelte-i18n";
     import type { PageProps } from "./$types";
+    import {
+        buildPostLoginRedirect,
+        sanitizeNextPath,
+    } from "#lib/util/consent_util.ts";
+    import { loadOAuthProviderState } from "../oauth_state.ts";
 
     let { data }: PageProps = $props();
 
@@ -54,30 +58,24 @@
             return;
         }
 
-        const providerData = localStorage.getItem("provider");
-        if (!providerData) {
-            error = "missing_provider";
-            errorDescription =
-                "No OAuth provider was specified in local storage.";
+        const storedProvider = loadOAuthProviderState(localStorage, oauthState);
+        if (!storedProvider.ok) {
+            error = storedProvider.error;
+            errorDescription = storedProvider.errorDescription;
             return;
         }
 
-        const provider: AuthProviderInfo = JSON.parse(providerData);
-
-        if (provider.state !== oauthState) {
-            error = "mismacthed_provider";
-            errorDescription =
-                "OAuth provider does not match the one defined in local storage.";
-            return;
-        }
+        const { provider, next } = storedProvider;
 
         oauth_login({
             name: provider.name,
             code: code,
             codeVerifier: provider.codeVerifier,
         })
-            .then(() => {
-                window.location.replace("/");
+            .then(({ consentRequired }) => {
+                window.location.replace(
+                    buildPostLoginRedirect(consentRequired, sanitizeNextPath(next)),
+                );
             })
             .catch((e) => {
                 error = "oauth_error";

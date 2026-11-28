@@ -2,6 +2,7 @@ import { toblerHikingSpeedKmh } from "./eta_calculator";
 import {
 	bearingDegrees,
 	cardinalDirection,
+	EARTH_RADIUS_M,
 	haversineMeters,
 	interpolateTrackAtDistance,
 	projectOntoSegment,
@@ -18,7 +19,6 @@ import {
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
-const EARTH_RADIUS_M = 6371000;
 const METERS_PER_DEG_LAT = DEG_TO_RAD * EARTH_RADIUS_M;
 
 const MIN_CELL_SIZE_M = 15;
@@ -766,6 +766,200 @@ function smoothOffTrailPath(
 	return pts;
 }
 
+function computeSafeSmoothThreshold(
+	rawCoords: readonly { lat: number; lon: number }[],
+	evalEle: (lat: number, lon: number) => number,
+): number {
+	let rawMaxAbsSlope = 0;
+	for (let i = 0; i < rawCoords.length - 1; i++) {
+		const seg = segmentMaxSlopeRatio(
+			rawCoords[i].lat,
+			rawCoords[i].lon,
+			rawCoords[i + 1].lat,
+			rawCoords[i + 1].lon,
+			evalEle,
+			12,
+		);
+		if (seg.maxAbsSlope > rawMaxAbsSlope) rawMaxAbsSlope = seg.maxAbsSlope;
+	}
+	return rawMaxAbsSlope <= CLIFF_SLOPE_THRESHOLD
+		? Math.min(CLIFF_SLOPE_THRESHOLD, Math.max(0.45, rawMaxAbsSlope + 0.05))
+		: rawMaxAbsSlope + 0.05;
+}
+
+interface SmoothedRouteSummary {
+	points: OffTrailPoint[];
+	endEleM: number;
+	distanceM: number;
+	estimatedSeconds: number;
+	ascentM: number;
+	descentM: number;
+	maxSlopeDeg: number;
+	avoidedSteepHazard: boolean;
+	initialBearingDeg: number;
+	instruction: string;
+	slopeAdvice: string;
+}
+
+function buildSmoothedRouteSummary(params: {
+	smoothedCoords: readonly { lat: number; lon: number }[];
+	eles: readonly number[];
+	evalEle: (lat: number, lon: number) => number;
+	originLat: number;
+	originLon: number;
+	targetLat: number;
+	targetLon: number;
+	nearestTarget?: { lat: number; lon: number };
+	isRo: boolean;
+	destination: "trail" | "sos";
+}): SmoothedRouteSummary {
+	const { smoothedCoords, eles, evalEle, originLat, originLon, targetLat, targetLon, isRo, destination } = params;
+	const outPoints: OffTrailPoint[] = [];
+	let cumDist = 0;
+	let ascentM = 0;
+	let descentM = 0;
+	let estimatedSeconds = 0;
+	let maxAbsSlope = 0;
+
+	for (let i = 0; i < smoothedCoords.length; i++) {
+		const c = smoothedCoords[i];
+		if (i > 0) {
+			const prev = smoothedCoords[i - 1];
+			const d = haversineMeters(prev.lat, prev.lon, c.lat, c.lon);
+			cumDist += d;
+			const dEle = eles[i] - eles[i - 1];
+			if (dEle > 0) ascentM += dEle;
+			else if (dEle < 0) descentM += -dEle;
+
+			const s = d > 0.1 ? dEle / d : 0;
+			const absS = Math.abs(s);
+			if (absS > maxAbsSlope) maxAbsSlope = absS;
+
+			if (d > 20) {
+				const sub = segmentMaxSlopeRatio(prev.lat, prev.lon, c.lat, c.lon, evalEle, 15);
+				if (sub.maxAbsSlope > maxAbsSlope) maxAbsSlope = sub.maxAbsSlope;
+			}
+
+			const v = toblerHikingSpeedKmh(s, false);
+			estimatedSeconds += d > 0 ? d / ((0.6 * v) / 3.6) : 0;
+		}
+
+		let gradePct = 0;
+		if (smoothedCoords.length >= 2) {
+			if (i === 0) {
+				const d = haversineMeters(c.lat, c.lon, smoothedCoords[1].lat, smoothedCoords[1].lon);
+				gradePct = d > 0.1 ? ((eles[1] - eles[0]) / d) * 100 : 0;
+			} else {
+				const prev = smoothedCoords[i - 1];
+				const d = haversineMeters(prev.lat, prev.lon, c.lat, c.lon);
+				gradePct = d > 0.1 ? ((eles[i] - eles[i - 1]) / d) * 100 : 0;
+			}
+		}
+
+		outPoints.push({
+			lat: c.lat,
+			lon: c.lon,
+			ele: eles[i],
+			distanceM: cumDist,
+			gradePct,
+		});
+	}
+
+	const maxSlopeDeg = Math.atan(maxAbsSlope) * RAD_TO_DEG;
+
+	const directCheck = segmentMaxSlopeRatio(
+		originLat,
+		originLon,
+		targetLat,
+		targetLon,
+		evalEle,
+		12,
+	);
+	const nearestDirectHazard = params.nearestTarget
+		? segmentMaxSlopeRatio(
+				originLat,
+				originLon,
+				params.nearestTarget.lat,
+				params.nearestTarget.lon,
+				evalEle,
+				12,
+			).maxAbsSlope > CLIFF_SLOPE_THRESHOLD
+		: false;
+	const avoidedSteepHazard =
+		(directCheck.maxAbsSlope > CLIFF_SLOPE_THRESHOLD || nearestDirectHazard) &&
+		maxAbsSlope <= CLIFF_SLOPE_THRESHOLD;
+
+	let initialBearingDeg = 0;
+	if (outPoints.length >= 2) {
+		const targetDist = Math.min(35, cumDist);
+		let lookLat = outPoints[outPoints.length - 1].lat;
+		let lookLon = outPoints[outPoints.length - 1].lon;
+		for (let i = 1; i < outPoints.length; i++) {
+			if (outPoints[i].distanceM >= targetDist) {
+				const segSpan = outPoints[i].distanceM - outPoints[i - 1].distanceM;
+				const frac =
+					segSpan > 1e-6
+						? Math.min(1, Math.max(0, (targetDist - outPoints[i - 1].distanceM) / segSpan))
+						: 1;
+				lookLat = outPoints[i - 1].lat + frac * (outPoints[i].lat - outPoints[i - 1].lat);
+				lookLon = outPoints[i - 1].lon + frac * (outPoints[i].lon - outPoints[i - 1].lon);
+				break;
+			}
+		}
+		initialBearingDeg = bearingDegrees(originLat, originLon, lookLat, lookLon);
+	}
+
+	const dir = cardinalDirection(initialBearingDeg, isRo ? "ro" : "en");
+	const distRounded = Math.round(cumDist);
+	const climbRounded = Math.round(ascentM);
+	const slopeRounded = Math.round(maxSlopeDeg);
+
+	const destLabelRo = destination === "sos" ? "SOS" : "potecă";
+	const destLabelEn = destination === "sos" ? "SOS" : "trail";
+	const normalVerbRo = destination === "sos" ? "Mergi spre" : "Urmează direcția";
+
+	const instruction = isRo
+		? avoidedSteepHazard
+			? `Ocolește panta abruptă spre ${dir} (${distRounded} m până la ${destLabelRo})`
+			: `${normalVerbRo} ${dir} (${distRounded} m până la ${destLabelRo})`
+		: avoidedSteepHazard
+			? `Contour around steep slope heading ${dir} (${distRounded} m to ${destLabelEn})`
+			: `Head ${dir} (${distRounded} m to ${destLabelEn})`;
+
+	let slopeAdvice: string;
+	if (isRo) {
+		if (avoidedSteepHazard) {
+			slopeAdvice = `Evită zona abruptă · urcare +${climbRounded} m · pantă max ${slopeRounded}°`;
+		} else if (ascentM > 10) {
+			slopeAdvice = `Urcare +${climbRounded} m · pantă max ${slopeRounded}°`;
+		} else {
+			slopeAdvice = `Pantă ușoară · max ${slopeRounded}°`;
+		}
+	} else {
+		if (avoidedSteepHazard) {
+			slopeAdvice = `Steep hazard avoided · +${climbRounded} m climb · max slope ${slopeRounded}°`;
+		} else if (ascentM > 10) {
+			slopeAdvice = `Climb +${climbRounded} m · max slope ${slopeRounded}°`;
+		} else {
+			slopeAdvice = `Gentle slope · max ${slopeRounded}°`;
+		}
+	}
+
+	return {
+		points: outPoints,
+		endEleM: eles[eles.length - 1],
+		distanceM: cumDist,
+		estimatedSeconds,
+		ascentM,
+		descentM,
+		maxSlopeDeg,
+		avoidedSteepHazard,
+		initialBearingDeg,
+		instruction,
+		slopeAdvice,
+	};
+}
+
 /**
  * Multi-Target 16-neighbor A* off-trail router with building/water obstacle avoidance,
  * preferred footpath weighting, strictly forward rejoin selection, Chaikin curved geometry,
@@ -1154,22 +1348,7 @@ export function computeOffTrailReroute(params: {
 		}
 	}
 
-	let rawMaxAbsSlope = 0;
-	for (let i = 0; i < rawCoords.length - 1; i++) {
-		const seg = segmentMaxSlopeRatio(
-			rawCoords[i].lat,
-			rawCoords[i].lon,
-			rawCoords[i + 1].lat,
-			rawCoords[i + 1].lon,
-			evalEle,
-			12,
-		);
-		if (seg.maxAbsSlope > rawMaxAbsSlope) rawMaxAbsSlope = seg.maxAbsSlope;
-	}
-	const safeSmoothThreshold =
-		rawMaxAbsSlope <= CLIFF_SLOPE_THRESHOLD
-			? Math.min(CLIFF_SLOPE_THRESHOLD, Math.max(0.45, rawMaxAbsSlope + 0.05))
-			: rawMaxAbsSlope + 0.05;
+	const safeSmoothThreshold = computeSafeSmoothThreshold(rawCoords, evalEle);
 
 	const segmentHitsBlockedFn =
 		localPolys.length > 0
@@ -1189,151 +1368,36 @@ export function computeOffTrailReroute(params: {
 		hasPreferredPaths,
 	);
 
-	// Build final OffTrailPoint array and metrics.
-	const outPoints: OffTrailPoint[] = [];
-	let cumDist = 0;
-	let ascentM = 0;
-	let descentM = 0;
-	let estimatedSeconds = 0;
-	let maxAbsSlope = 0;
-
 	const eles = smoothedCoords.map((c) => evalEle(c.lat, c.lon));
-
-	for (let i = 0; i < smoothedCoords.length; i++) {
-		const c = smoothedCoords[i];
-		if (i > 0) {
-			const prev = smoothedCoords[i - 1];
-			const d = haversineMeters(prev.lat, prev.lon, c.lat, c.lon);
-			cumDist += d;
-			const dEle = eles[i] - eles[i - 1];
-			if (dEle > 0) ascentM += dEle;
-			else if (dEle < 0) descentM += -dEle;
-
-			const s = d > 0.1 ? dEle / d : 0;
-			const absS = Math.abs(s);
-			if (absS > maxAbsSlope) maxAbsSlope = absS;
-
-			if (d > 20) {
-				const sub = segmentMaxSlopeRatio(prev.lat, prev.lon, c.lat, c.lon, evalEle, 15);
-				if (sub.maxAbsSlope > maxAbsSlope) maxAbsSlope = sub.maxAbsSlope;
-			}
-
-			const v = toblerHikingSpeedKmh(s, false);
-			estimatedSeconds += d > 0 ? d / ((0.6 * v) / 3.6) : 0;
-		}
-
-		let gradePct = 0;
-		if (smoothedCoords.length >= 2) {
-			if (i === 0) {
-				const d = haversineMeters(c.lat, c.lon, smoothedCoords[1].lat, smoothedCoords[1].lon);
-				gradePct = d > 0.1 ? ((eles[1] - eles[0]) / d) * 100 : 0;
-			} else {
-				const prev = smoothedCoords[i - 1];
-				const d = haversineMeters(prev.lat, prev.lon, c.lat, c.lon);
-				gradePct = d > 0.1 ? ((eles[i] - eles[i - 1]) / d) * 100 : 0;
-			}
-		}
-
-		outPoints.push({
-			lat: c.lat,
-			lon: c.lon,
-			ele: eles[i],
-			distanceM: cumDist,
-			gradePct,
-		});
-	}
-
-	const maxSlopeDeg = Math.atan(maxAbsSlope) * RAD_TO_DEG;
-
-	const directCheck = segmentMaxSlopeRatio(
-		params.userLat,
-		params.userLon,
-		winningTarget.lat,
-		winningTarget.lon,
+	const summary = buildSmoothedRouteSummary({
+		smoothedCoords,
+		eles,
 		evalEle,
-		12,
-	);
-	const nearestDirectCheck = segmentMaxSlopeRatio(
-		params.userLat,
-		params.userLon,
-		nearestLat,
-		nearestLon,
-		evalEle,
-		12,
-	);
-	const avoidedSteepHazard =
-		(directCheck.maxAbsSlope > CLIFF_SLOPE_THRESHOLD ||
-			nearestDirectCheck.maxAbsSlope > CLIFF_SLOPE_THRESHOLD) &&
-		maxAbsSlope <= CLIFF_SLOPE_THRESHOLD;
-
-	let initialBearingDeg = 0;
-	if (outPoints.length >= 2) {
-		const targetDist = Math.min(35, cumDist);
-		let lookLat = outPoints[outPoints.length - 1].lat;
-		let lookLon = outPoints[outPoints.length - 1].lon;
-		for (let i = 1; i < outPoints.length; i++) {
-			if (outPoints[i].distanceM >= targetDist) {
-				const segSpan = outPoints[i].distanceM - outPoints[i - 1].distanceM;
-				const frac =
-					segSpan > 1e-6
-						? Math.min(1, Math.max(0, (targetDist - outPoints[i - 1].distanceM) / segSpan))
-						: 1;
-				lookLat = outPoints[i - 1].lat + frac * (outPoints[i].lat - outPoints[i - 1].lat);
-				lookLon = outPoints[i - 1].lon + frac * (outPoints[i].lon - outPoints[i - 1].lon);
-				break;
-			}
-		}
-		initialBearingDeg = bearingDegrees(params.userLat, params.userLon, lookLat, lookLon);
-	}
-
-	const dir = cardinalDirection(initialBearingDeg, isRo ? "ro" : "en");
-	const distRounded = Math.round(cumDist);
-	const climbRounded = Math.round(ascentM);
-	const slopeRounded = Math.round(maxSlopeDeg);
-
-	const instruction = isRo
-		? avoidedSteepHazard
-			? `Ocolește panta abruptă spre ${dir} (${distRounded} m până la potecă)`
-			: `Urmează direcția ${dir} (${distRounded} m până la potecă)`
-		: avoidedSteepHazard
-			? `Contour around steep slope heading ${dir} (${distRounded} m to trail)`
-			: `Head ${dir} (${distRounded} m to trail)`;
-
-	let slopeAdvice: string;
-	if (isRo) {
-		if (avoidedSteepHazard) {
-			slopeAdvice = `Evită zona abruptă · urcare +${climbRounded} m · pantă max ${slopeRounded}°`;
-		} else if (ascentM > 10) {
-			slopeAdvice = `Urcare +${climbRounded} m · pantă max ${slopeRounded}°`;
-		} else {
-			slopeAdvice = `Pantă ușoară · max ${slopeRounded}°`;
-		}
-	} else {
-		if (avoidedSteepHazard) {
-			slopeAdvice = `Steep hazard avoided · +${climbRounded} m climb · max slope ${slopeRounded}°`;
-		} else if (ascentM > 10) {
-			slopeAdvice = `Climb +${climbRounded} m · max slope ${slopeRounded}°`;
-		} else {
-			slopeAdvice = `Gentle slope · max ${slopeRounded}°`;
-		}
-	}
+		originLat: params.userLat,
+		originLon: params.userLon,
+		targetLat: winningTarget.lat,
+		targetLon: winningTarget.lon,
+		nearestTarget: { lat: nearestLat, lon: nearestLon },
+		isRo,
+		destination: "trail",
+	});
 
 	return {
 		mode,
-		points: outPoints,
+		points: summary.points,
 		rejoinLat: winningTarget.lat,
 		rejoinLon: winningTarget.lon,
 		rejoinAlongTrackM: winningTarget.alongTrackM,
-		rejoinEleM: eles[eles.length - 1],
-		distanceM: cumDist,
-		estimatedSeconds,
-		ascentM,
-		descentM,
-		maxSlopeDeg,
-		avoidedSteepHazard,
-		initialBearingDeg,
-		instruction,
-		slopeAdvice,
+		rejoinEleM: summary.endEleM,
+		distanceM: summary.distanceM,
+		estimatedSeconds: summary.estimatedSeconds,
+		ascentM: summary.ascentM,
+		descentM: summary.descentM,
+		maxSlopeDeg: summary.maxSlopeDeg,
+		avoidedSteepHazard: summary.avoidedSteepHazard,
+		initialBearingDeg: summary.initialBearingDeg,
+		instruction: summary.instruction,
+		slopeAdvice: summary.slopeAdvice,
 	};
 }
 
@@ -1649,22 +1713,7 @@ export function computeDirectRescueRoute(params: {
 		}
 	}
 
-	let rawMaxAbsSlope = 0;
-	for (let i = 0; i < rawCoords.length - 1; i++) {
-		const seg = segmentMaxSlopeRatio(
-			rawCoords[i].lat,
-			rawCoords[i].lon,
-			rawCoords[i + 1].lat,
-			rawCoords[i + 1].lon,
-			evalEle,
-			12,
-		);
-		if (seg.maxAbsSlope > rawMaxAbsSlope) rawMaxAbsSlope = seg.maxAbsSlope;
-	}
-	const safeSmoothThreshold =
-		rawMaxAbsSlope <= CLIFF_SLOPE_THRESHOLD
-			? Math.min(CLIFF_SLOPE_THRESHOLD, Math.max(0.45, rawMaxAbsSlope + 0.05))
-			: rawMaxAbsSlope + 0.05;
+	const safeSmoothThreshold = computeSafeSmoothThreshold(rawCoords, evalEle);
 
 	const smoothedCoords = smoothOffTrailPath(rawCoords, mode, evalEle, safeSmoothThreshold);
 
@@ -1688,136 +1737,32 @@ export function computeDirectRescueRoute(params: {
 		return evalEle(c.lat, c.lon);
 	});
 
-	const outPoints: OffTrailPoint[] = [];
-	let cumDist = 0;
-	let ascentM = 0;
-	let descentM = 0;
-	let estimatedSeconds = 0;
-	let maxAbsSlope = 0;
-
-	for (let i = 0; i < smoothedCoords.length; i++) {
-		const c = smoothedCoords[i];
-		if (i > 0) {
-			const prev = smoothedCoords[i - 1];
-			const d = haversineMeters(prev.lat, prev.lon, c.lat, c.lon);
-			cumDist += d;
-			const dEle = eles[i] - eles[i - 1];
-			if (dEle > 0) ascentM += dEle;
-			else if (dEle < 0) descentM += -dEle;
-
-			const s = d > 0.1 ? dEle / d : 0;
-			const absS = Math.abs(s);
-			if (absS > maxAbsSlope) maxAbsSlope = absS;
-
-			if (d > 20) {
-				const sub = segmentMaxSlopeRatio(prev.lat, prev.lon, c.lat, c.lon, evalEle, 15);
-				if (sub.maxAbsSlope > maxAbsSlope) maxAbsSlope = sub.maxAbsSlope;
-			}
-
-			const v = toblerHikingSpeedKmh(s, false);
-			estimatedSeconds += d > 0 ? d / ((0.6 * v) / 3.6) : 0;
-		}
-
-		let gradePct = 0;
-		if (smoothedCoords.length >= 2) {
-			if (i === 0) {
-				const d = haversineMeters(c.lat, c.lon, smoothedCoords[1].lat, smoothedCoords[1].lon);
-				gradePct = d > 0.1 ? ((eles[1] - eles[0]) / d) * 100 : 0;
-			} else {
-				const prev = smoothedCoords[i - 1];
-				const d = haversineMeters(prev.lat, prev.lon, c.lat, c.lon);
-				gradePct = d > 0.1 ? ((eles[i] - eles[i - 1]) / d) * 100 : 0;
-			}
-		}
-
-		outPoints.push({
-			lat: c.lat,
-			lon: c.lon,
-			ele: eles[i],
-			distanceM: cumDist,
-			gradePct,
-		});
-	}
-
-	const maxSlopeDeg = Math.atan(maxAbsSlope) * RAD_TO_DEG;
-	const directCheck = segmentMaxSlopeRatio(
-		params.fromLat,
-		params.fromLon,
-		params.targetLat,
-		params.targetLon,
+	const summary = buildSmoothedRouteSummary({
+		smoothedCoords,
+		eles,
 		evalEle,
-		12,
-	);
-	const avoidedSteepHazard =
-		directCheck.maxAbsSlope > CLIFF_SLOPE_THRESHOLD &&
-		maxAbsSlope <= CLIFF_SLOPE_THRESHOLD;
-
-	let initialBearingDeg = 0;
-	if (outPoints.length >= 2) {
-		const targetDist = Math.min(35, cumDist);
-		let lookLat = outPoints[outPoints.length - 1].lat;
-		let lookLon = outPoints[outPoints.length - 1].lon;
-		for (let i = 1; i < outPoints.length; i++) {
-			if (outPoints[i].distanceM >= targetDist) {
-				const segSpan = outPoints[i].distanceM - outPoints[i - 1].distanceM;
-				const frac =
-					segSpan > 1e-6
-						? Math.min(1, Math.max(0, (targetDist - outPoints[i - 1].distanceM) / segSpan))
-						: 1;
-				lookLat = outPoints[i - 1].lat + frac * (outPoints[i].lat - outPoints[i - 1].lat);
-				lookLon = outPoints[i - 1].lon + frac * (outPoints[i].lon - outPoints[i - 1].lon);
-				break;
-			}
-		}
-		initialBearingDeg = bearingDegrees(params.fromLat, params.fromLon, lookLat, lookLon);
-	}
-
-	const dir = cardinalDirection(initialBearingDeg, isRo ? "ro" : "en");
-	const distRounded = Math.round(cumDist);
-	const climbRounded = Math.round(ascentM);
-	const slopeRounded = Math.round(maxSlopeDeg);
-
-	const instruction = isRo
-		? avoidedSteepHazard
-			? `Ocolește panta abruptă spre ${dir} (${distRounded} m până la SOS)`
-			: `Mergi spre ${dir} (${distRounded} m până la SOS)`
-		: avoidedSteepHazard
-			? `Contour around steep slope heading ${dir} (${distRounded} m to SOS)`
-			: `Head ${dir} (${distRounded} m to SOS)`;
-
-	let slopeAdvice: string;
-	if (isRo) {
-		if (avoidedSteepHazard) {
-			slopeAdvice = `Evită zona abruptă · urcare +${climbRounded} m · pantă max ${slopeRounded}°`;
-		} else if (ascentM > 10) {
-			slopeAdvice = `Urcare +${climbRounded} m · pantă max ${slopeRounded}°`;
-		} else {
-			slopeAdvice = `Pantă ușoară · max ${slopeRounded}°`;
-		}
-	} else {
-		if (avoidedSteepHazard) {
-			slopeAdvice = `Steep hazard avoided · +${climbRounded} m climb · max slope ${slopeRounded}°`;
-		} else if (ascentM > 10) {
-			slopeAdvice = `Climb +${climbRounded} m · max slope ${slopeRounded}°`;
-		} else {
-			slopeAdvice = `Gentle slope · max ${slopeRounded}°`;
-		}
-	}
+		originLat: params.fromLat,
+		originLon: params.fromLon,
+		targetLat: params.targetLat,
+		targetLon: params.targetLon,
+		isRo,
+		destination: "sos",
+	});
 
 	return {
 		mode,
-		points: outPoints,
+		points: summary.points,
 		targetLat: params.targetLat,
 		targetLon: params.targetLon,
-		targetEleM: eles[eles.length - 1],
-		distanceM: cumDist,
-		estimatedSeconds,
-		ascentM,
-		descentM,
-		maxSlopeDeg,
-		avoidedSteepHazard,
-		initialBearingDeg,
-		instruction,
-		slopeAdvice,
+		targetEleM: summary.endEleM,
+		distanceM: summary.distanceM,
+		estimatedSeconds: summary.estimatedSeconds,
+		ascentM: summary.ascentM,
+		descentM: summary.descentM,
+		maxSlopeDeg: summary.maxSlopeDeg,
+		avoidedSteepHazard: summary.avoidedSteepHazard,
+		initialBearingDeg: summary.initialBearingDeg,
+		instruction: summary.instruction,
+		slopeAdvice: summary.slopeAdvice,
 	};
 }

@@ -14,10 +14,10 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/store/current_account.dart';
-import 'package:wanderer/store/local_trail_store.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/store/current_account.dart';
+import 'package:hiiko/store/local_trail_store.dart';
 
 /// Whether a sign-out warning should be shown for [unsyncedCount] pending
 /// trails.

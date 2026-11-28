@@ -1,4 +1,5 @@
 import * as M from "maplibre-gl";
+import { haversineMeters } from "#lib/navigation/geo_math.ts";
 import {
 	formatConfirmedAgo,
 	getReportCategoryMeta,
@@ -9,6 +10,7 @@ import {
 	type SosAlertDto,
 	type TrailReportDto,
 } from "./live_client.ts";
+import { formatSosLastSeen } from "./sos_last_seen.ts";
 
 function buildReportPopupDom(
 	report: TrailReportDto,
@@ -288,7 +290,7 @@ export function syncSosMapMarkers(
 		if (sos.status !== "active" || !Number.isFinite(sos.lat) || !Number.isFinite(sos.lon)) {
 			continue;
 		}
-		const sig = `${sos.reason}|${sos.amResponding}|${sos.message}|${sos.requesterName}`;
+		const sig = `${sos.reason}|${sos.amResponding}|${sos.message}|${sos.requesterName}|${sos.lastSeenAt}|${Math.floor(Date.now() / 300_000)}`;
 		const prev = prevById.get(sos.id);
 		const prevMeta = prev ? markerMetaMap.get(prev) : undefined;
 		if (prev && prevMeta && prevMeta.signature === sig) {
@@ -346,6 +348,17 @@ export function syncSosMapMarkers(
 			who.style.cssText = "font-size:11.5px;font-weight:600;color:#334155;margin-top:2px;";
 			who.textContent = sos.requesterName;
 			popupRoot.appendChild(who);
+		}
+
+		const lastSeenText = formatSosLastSeen(sos.lastSeenAt);
+		if (lastSeenText) {
+			const seen = document.createElement("div");
+			seen.setAttribute("data-testid", "sos-last-seen");
+			seen.style.cssText = lastSeenText.stale
+				? "margin-top:4px;font-size:11.5px;font-weight:800;color:#b91c1c;background:#fee2e2;padding:2px 6px;border-radius:6px;display:inline-block;"
+				: "margin-top:4px;font-size:11.5px;font-weight:600;color:#475569;";
+			seen.textContent = lastSeenText.text;
+			popupRoot.appendChild(seen);
 		}
 
 		if (sos.message) {
@@ -422,15 +435,7 @@ function formatCompactDistance(meters: number): string {
 }
 
 function haversineDistanceM(lat1: number, lon1: number, lat2: number, lon2: number): number {
-	const R = 6_371_000;
-	const dLat = ((lat2 - lat1) * Math.PI) / 180;
-	const dLon = ((lon2 - lon1) * Math.PI) / 180;
-	const a =
-		Math.sin(dLat / 2) ** 2 +
-		Math.cos((lat1 * Math.PI) / 180) *
-			Math.cos((lat2 * Math.PI) / 180) *
-			Math.sin(dLon / 2) ** 2;
-	return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+	return haversineMeters(lat1, lon1, lat2, lon2);
 }
 
 function formatGroupMemberSubtitle(
@@ -523,7 +528,7 @@ export function syncGroupMapMarkers(
 		if (member.lat === 0 && member.lon === 0) continue;
 
 		const rawColor = (member.colorHex ?? "").trim();
-		const bg = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : "#242734";
+		const bg = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : "#142420";
 		const initials = getGroupMemberInitials(member.displayName);
 		const subtitle = formatGroupMemberSubtitle(member, options);
 		const sig = `${member.displayName}|${bg}`;
@@ -563,7 +568,7 @@ export function syncGroupMapMarkers(
 			background:${bg};
 			color:#ffffff;
 			border:2px solid #ffffff;
-			box-shadow:0 3px 10px rgba(36,39,52,0.28);
+			box-shadow:0 3px 10px rgba(15, 26, 23, 0.28);
 			display:flex;
 			align-items:center;
 			justify-content:center;
@@ -580,10 +585,10 @@ export function syncGroupMapMarkers(
 
 		const popupRoot = document.createElement("div");
 		popupRoot.style.cssText =
-			"padding:8px 11px;min-width:140px;max-width:220px;font-family:system-ui,-apple-system,sans-serif;color:#242734;background:#ffffff;";
+			"padding:8px 11px;min-width:140px;max-width:220px;font-family:system-ui,-apple-system,sans-serif;color:#142420;background:#ffffff;";
 
 		const header = document.createElement("div");
-		header.style.cssText = "display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;color:#242734;";
+		header.style.cssText = "display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;color:#142420;";
 
 		const dot = document.createElement("span");
 		dot.style.cssText = `width:8px;height:8px;border-radius:9999px;background:${bg};flex-shrink:0;`;

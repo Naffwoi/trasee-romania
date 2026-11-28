@@ -1,15 +1,81 @@
+class WeatherAtArrival {
+  final String time;
+  final double temperatureC;
+  final double ridgeWindKmh;
+  final double ridgeGustKmh;
+  final int precipProbability;
+  final int weatherCode;
+
+  const WeatherAtArrival({
+    required this.time,
+    required this.temperatureC,
+    required this.ridgeWindKmh,
+    this.ridgeGustKmh = 0,
+    required this.precipProbability,
+    required this.weatherCode,
+  });
+
+  factory WeatherAtArrival.fromJson(Map<String, dynamic> j) {
+    return WeatherAtArrival(
+      time: (j['time'] as String?) ?? '',
+      temperatureC: (j['temperatureC'] as num?)?.toDouble() ?? 0,
+      ridgeWindKmh: (j['ridgeWindKmh'] as num?)?.toDouble() ?? 0,
+      ridgeGustKmh: (j['ridgeGustKmh'] as num?)?.toDouble() ?? 0,
+      precipProbability: (j['precipProbability'] as num?)?.toInt() ?? 0,
+      weatherCode: (j['weatherCode'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class DailyWeatherForecast {
+  final String date;
+  final int weatherCode;
+  final double tMaxC;
+  final double tMinC;
+  final bool hasMinTemp;
+  final double precipMm;
+
+  const DailyWeatherForecast({
+    required this.date,
+    required this.weatherCode,
+    required this.tMaxC,
+    required this.tMinC,
+    this.hasMinTemp = true,
+    required this.precipMm,
+  });
+
+  factory DailyWeatherForecast.fromJson(Map<String, dynamic> j) {
+    final rawMin = j['tMinC'];
+    return DailyWeatherForecast(
+      date: (j['date'] as String?) ?? '',
+      weatherCode: (j['weatherCode'] as num?)?.toInt() ?? 0,
+      tMaxC: (j['tMaxC'] as num?)?.toDouble() ?? 0,
+      tMinC: (rawMin as num?)?.toDouble() ?? 0,
+      hasMinTemp: rawMin is num && rawMin.isFinite,
+      precipMm: (j['precipMm'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
 class MountainWeatherSummary {
   final double elevationM;
   final double temperatureC;
   final double apparentTempC;
   final double windGustsKmh;
   final double ridgeWindPeakKmh;
+  final double ridgeWindNowKmh;
+  final double ridgeGustNowKmh;
+  final String ridgeWindPeakTime;
   final String ridgeWindSeverity;
   final double freezingLevelM;
   final bool freezingOnTrail;
   final double snowDepthCm;
   final bool thunderstormRisk;
   final String attribution;
+  final WeatherAtArrival? atArrival;
+  final List<DailyWeatherForecast> daily;
+  final double? rain3dMm;
+  final String? sunset;
 
   const MountainWeatherSummary({
     required this.elevationM,
@@ -17,12 +83,19 @@ class MountainWeatherSummary {
     required this.apparentTempC,
     required this.windGustsKmh,
     required this.ridgeWindPeakKmh,
+    this.ridgeWindNowKmh = 0,
+    this.ridgeGustNowKmh = 0,
+    this.ridgeWindPeakTime = '',
     required this.ridgeWindSeverity,
     required this.freezingLevelM,
     required this.freezingOnTrail,
     required this.snowDepthCm,
     required this.thunderstormRisk,
     required this.attribution,
+    this.atArrival,
+    this.daily = const [],
+    this.rain3dMm,
+    this.sunset,
   });
 
   factory MountainWeatherSummary.fromJson(Map<String, dynamic> j) {
@@ -32,12 +105,24 @@ class MountainWeatherSummary {
       apparentTempC: (j['apparentTempC'] as num?)?.toDouble() ?? 0,
       windGustsKmh: (j['windGustsKmh'] as num?)?.toDouble() ?? 0,
       ridgeWindPeakKmh: (j['ridgeWindPeakKmh'] as num?)?.toDouble() ?? 0,
+      ridgeWindNowKmh: (j['ridgeWindNowKmh'] as num?)?.toDouble() ?? 0,
+      ridgeGustNowKmh: (j['ridgeGustNowKmh'] as num?)?.toDouble() ?? 0,
+      ridgeWindPeakTime: (j['ridgeWindPeakTime'] as String?) ?? '',
       ridgeWindSeverity: (j['ridgeWindSeverity'] as String?) ?? 'none',
       freezingLevelM: (j['freezingLevelM'] as num?)?.toDouble() ?? 0,
       freezingOnTrail: j['freezingOnTrail'] == true,
       snowDepthCm: (j['snowDepthCm'] as num?)?.toDouble() ?? 0,
       thunderstormRisk: j['thunderstormRisk'] == true,
       attribution: (j['attribution'] as String?) ?? '',
+      atArrival: j['atArrival'] is Map<String, dynamic>
+          ? WeatherAtArrival.fromJson(j['atArrival'] as Map<String, dynamic>)
+          : null,
+      daily: (j['daily'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(DailyWeatherForecast.fromJson)
+          .toList(),
+      rain3dMm: (j['rain3dMm'] as num?)?.toDouble(),
+      sunset: j['sunset'] as String?,
     );
   }
 }
@@ -126,6 +211,7 @@ class TrailheadStreetPhoto {
   final String capturedAt;
   final double distanceM;
   final String attribution;
+  final String creator;
 
   const TrailheadStreetPhoto({
     required this.id,
@@ -136,6 +222,7 @@ class TrailheadStreetPhoto {
     required this.capturedAt,
     required this.distanceM,
     required this.attribution,
+    this.creator = '',
   });
 
   factory TrailheadStreetPhoto.fromJson(Map<String, dynamic> j) {
@@ -148,6 +235,7 @@ class TrailheadStreetPhoto {
       capturedAt: (j['capturedAt'] as String?) ?? '',
       distanceM: (j['distanceM'] as num?)?.toDouble() ?? 0,
       attribution: (j['attribution'] as String?) ?? '',
+      creator: (j['creator'] as String?) ?? '',
     );
   }
 }

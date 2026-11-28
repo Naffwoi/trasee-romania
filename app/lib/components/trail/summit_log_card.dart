@@ -1,19 +1,20 @@
-import 'package:duration/duration.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/components/base/actor_avatar.dart';
-import 'package:wanderer/components/base/wanderer_photo.dart';
-import 'package:wanderer/components/trail/photo_collage.dart';
-import 'package:wanderer/components/trail/stat_chip.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/summit_log.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/routes/photo_gallery_screen.dart';
-import 'package:wanderer/util/format.dart';
+import 'package:hiiko/components/base/actor_avatar.dart';
+import 'package:hiiko/components/base/hiiko_photo.dart';
+import 'package:hiiko/components/trail/comment_card.dart'
+    show VerifiedBadgePill, formatActorDisplayHeader;
+import 'package:hiiko/components/trail/photo_collage.dart';
+import 'package:hiiko/components/trail/stat_chip.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/summit_log.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/routes/photo_gallery_screen.dart';
+import 'package:hiiko/util/app_config.dart';
+import 'package:hiiko/util/format.dart';
 
 class SummitLogCard extends ConsumerWidget {
   final SummitLog summitLog;
@@ -22,8 +23,6 @@ class SummitLogCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authProvider).value;
-    if (user == null) return const SizedBox.shrink();
     final unit = ref.watch(unitProvider);
     final author = summitLog.expand?.author;
 
@@ -39,10 +38,14 @@ class SummitLogCard extends ConsumerWidget {
     } catch (_) {}
 
     final String locale = Localizations.localeOf(context).toString();
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('ro'));
+    final isVerified = summitLog.gpsVerified || summitLog.ascentVerified;
 
     final allPhotos = summitLog.photos
         .map(
-          (p) => PhotoSource.network(summitLog.getFileUrl(user.serverUrl, p)),
+          (p) => PhotoSource.network(summitLog.getFileUrl(kDefaultServerUrl, p)),
         )
         .toList();
 
@@ -84,10 +87,10 @@ class SummitLogCard extends ConsumerWidget {
                         child: SizedBox(
                           width: 80,
                           height: 80,
-                          child: WandererPhoto.network(
+                          child: HiikoPhoto.network(
                             summitLog.photos.isNotEmpty
                                 ? summitLog.getFileUrl(
-                                        user.serverUrl,
+                                        kDefaultServerUrl,
                                         summitLog.photos.first,
                                       ) ??
                                       ''
@@ -180,7 +183,7 @@ class SummitLogCard extends ConsumerWidget {
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                '${author.username} (${author.preferredUsername}@${author.preferredUsername})',
+                                formatActorDisplayHeader(author),
                                 style: TextStyle(
                                   color: Colors.grey[500],
                                   fontSize: 11,
@@ -196,6 +199,14 @@ class SummitLogCard extends ConsumerWidget {
 
                       if (summitLog.text.isNotEmpty) ...[
                         Html(data: summitLog.text),
+                        const SizedBox(height: 6),
+                      ],
+
+                      if (isVerified) ...[
+                        VerifiedBadgePill(
+                          key: const ValueKey('summit-log-verified-badge'),
+                          label: l10n.verifiedCompletionBadge,
+                        ),
                         const SizedBox(height: 6),
                       ],
 
@@ -217,13 +228,7 @@ class SummitLogCard extends ConsumerWidget {
                                 summitLog.duration! > 0)
                               StatChip(
                                 icon: FontAwesomeIcons.clock,
-                                label:
-                                    Duration(
-                                      seconds: summitLog.duration!.toInt(),
-                                    ).pretty(
-                                      abbreviated: true,
-                                      tersity: DurationTersity.minute,
-                                    ),
+                                label: formatDurationSeconds(summitLog.duration),
                               ),
                             if (summitLog.elevationGain != null &&
                                 summitLog.elevationGain! > 0)
@@ -259,7 +264,7 @@ class SummitLogCard extends ConsumerWidget {
   Widget _buildPlaceholder(BuildContext context) {
     return SvgPicture.asset(
       "assets/svgs/empty_state_trail_${Theme.of(context).brightness.name}.svg",
-      semanticsLabel: 'wanderer logo',
+      semanticsLabel: 'hiiko',
       height: 80,
     );
   }

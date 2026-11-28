@@ -1,89 +1,119 @@
-import 'dart:math' as math;
-
-import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/provider/trail/category_provider.dart';
-import 'package:wanderer/provider/trail/subcategory_provider.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/geo/polyline.dart';
-import 'package:wanderer/util/image_cache.dart';
+import 'package:hiiko/components/trail/trail_photo_card.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/journal/hike_summary.dart';
+import 'package:hiiko/provider/search/global_search_provider.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/util/emergency/rescue_coordinates.dart'
+    show stripRomanianDiacritics;
+import 'package:hiiko/util/format.dart';
 
 // One tile per search result type. Shared by the search screens' live
-// results and their search history, so a remembered result looks exactly
-// like it did when it was tapped. What a tap does is up to the screen.
+// results and their search history so every row matches the B01 canvas design.
+
+Widget? _buildDistanceTrailing(
+  BuildContext context,
+  double? distanceMeters,
+  String unit,
+) {
+  if (distanceMeters == null || !distanceMeters.isFinite) return null;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final muted = isDark
+      ? HiikoTokens.darkTextSecondary
+      : HiikoTokens.textSecondary;
+  final locale = Localizations.localeOf(context).toString();
+  return Text(
+    formatDistance(distanceMeters, unit: unit, locale: locale),
+    style: HiikoTokens.numbers.copyWith(
+      color: muted,
+      fontSize: 13.5,
+      fontWeight: FontWeight.w500,
+    ),
+  );
+}
 
 class SearchTrailTile extends ConsumerWidget {
   final TrailSearchResult trail;
   final String unit;
+  final double? distanceMeters;
+  final bool isHistory;
   final VoidCallback onTap;
 
   const SearchTrailTile({
     super.key,
     required this.trail,
     required this.unit,
+    this.distanceMeters,
+    this.isHistory = false,
     required this.onTap,
   });
 
-  String _difficultyLabel(BuildContext context, int difficulty) {
-    final l10n = AppLocalizations.of(context)!;
-    return difficulty == 0
-        ? l10n.easy
-        : difficulty == 1
-        ? l10n.moderate
-        : l10n.difficult;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final locale = Localizations.localeOf(context);
-    final categories = ref.watch(categoryProvider).value ?? [];
-    final subcategories = ref.watch(subcategoryProvider);
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final locale = Localizations.localeOf(context).toString();
+    final diff = trailDifficultyStyle(context, trail.difficulty);
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final muted = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final iconBg = isHistory
+        ? (isDark ? HiikoTokens.darkSurfaceElevated : HiikoTokens.sage)
+        : (isDark ? HiikoTokens.darkSurfaceElevated : HiikoTokens.mint);
+    final iconFg = isHistory
+        ? muted
+        : (isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest);
+    final borderColor = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+    final effectiveDistance = trail.geoDistanceM ?? distanceMeters;
 
-    final Category? category = trail.categoryId != null
-        ? categories.firstWhereOrNull((c) => c.id == trail.categoryId)
-        : null;
-    final subcategory = trail.subcategoryId != null
-        ? subcategories.firstWhereOrNull((s) => s.id == trail.subcategoryId)
-        : null;
-    final categoryLabel = (category != null && subcategory != null)
-        ? '${category.displayName(locale)} / ${subcategory.displayName(locale)}'
-        : category?.displayName(locale);
+    final subtitleParts = <String>[
+      l10n.trail(1),
+      diff.label,
+      formatDistance(trail.distance, unit: unit, locale: locale),
+    ];
 
-    return ListTile(
-      onTap: onTap,
-      leading: _PolylinePreview(
-        polyline: trail.polyline,
-        color: Theme.of(context).colorScheme.primary,
-        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-      ),
-      title: Text(trail.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        [
-          ?categoryLabel,
-          _difficultyLabel(context, trail.difficulty),
-          formatDistance(trail.distance, unit: unit),
-        ].join(' · '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: trail.authorName.isNotEmpty
-          ? CircleAvatar(
-              radius: 14,
-              backgroundColor: Colors.grey.shade300,
-              backgroundImage: wandererImageProvider(
-                trail.authorAvatar.isNotEmpty
-                    ? trail.authorAvatar
-                    : 'https://api.dicebear.com/7.x/initials/png?seed=${trail.authorName}',
-              ),
-            )
-          : null,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          onTap: onTap,
+          leading: CircleAvatar(
+            radius: 20,
+            backgroundColor: iconBg,
+            child: Icon(
+              isHistory ? Icons.schedule_rounded : Icons.terrain_rounded,
+              size: 20,
+              color: iconFg,
+            ),
+          ),
+          title: Text(
+            trail.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ink,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(
+            subtitleParts.join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: HiikoTokens.numbers.copyWith(color: muted, fontSize: 13.5),
+          ),
+          trailing: _buildDistanceTrailing(context, effectiveDistance, unit),
+        ),
+        Divider(height: 1, indent: 72, endIndent: 16, color: borderColor),
+      ],
     );
   }
 }
@@ -97,62 +127,345 @@ class SearchListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return ListTile(
-      leading: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.secondaryContainer,
-          borderRadius: BorderRadius.circular(8),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final muted = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final iconBg = isDark ? HiikoTokens.darkSurfaceElevated : HiikoTokens.mint;
+    final iconFg = isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest;
+    final borderColor = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          leading: CircleAvatar(
+            radius: 20,
+            backgroundColor: iconBg,
+            child: Icon(Icons.list_alt_rounded, size: 20, color: iconFg),
+          ),
+          onTap: onTap,
+          title: Text(
+            list.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ink,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(
+            '${list.trails} ${l10n.trail(list.trails)}${list.authorName.isNotEmpty ? ' · ${list.authorName}' : ''}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, fontSize: 13.5),
+          ),
         ),
-        child: Center(child: FaIcon(FontAwesomeIcons.layerGroup, size: 18)),
-      ),
-      onTap: onTap,
-      title: Text(list.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${list.trails} ${l10n.trail(list.trails)}${list.authorName.isNotEmpty ? ' · ${list.authorName}' : ''}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+        Divider(height: 1, indent: 72, endIndent: 16, color: borderColor),
+      ],
     );
   }
 }
 
 class SearchLocationTile extends StatelessWidget {
   final LocationSearchResult location;
+  final String unit;
+  final double? distanceMeters;
+  final bool isHistory;
   final VoidCallback onTap;
 
   const SearchLocationTile({
     super.key,
     required this.location,
+    this.unit = 'metric',
+    this.distanceMeters,
+    this.isHistory = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      onTap: onTap,
-      leading: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: Colors.orange.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(8),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final muted = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final iconBg = isHistory
+        ? (isDark ? HiikoTokens.darkSurfaceElevated : HiikoTokens.sage)
+        : (isDark ? HiikoTokens.darkSurfaceElevated : HiikoTokens.mint);
+    final iconFg = isHistory
+        ? muted
+        : (isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest);
+    final borderColor = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          onTap: onTap,
+          leading: CircleAvatar(
+            radius: 20,
+            backgroundColor: iconBg,
+            child: Icon(
+              isHistory ? Icons.schedule_rounded : Icons.location_on_outlined,
+              size: 20,
+              color: iconFg,
+            ),
+          ),
+          title: Text(
+            location.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ink,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: location.description.isNotEmpty
+              ? Text(
+                  location.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: muted, fontSize: 13.5),
+                )
+              : null,
+          trailing: _buildDistanceTrailing(context, distanceMeters, unit),
         ),
-        child: const FaIcon(
-          FontAwesomeIcons.locationDot,
-          size: 18,
-          color: Colors.orange,
+        Divider(height: 1, indent: 72, endIndent: 16, color: borderColor),
+      ],
+    );
+  }
+}
+
+class SearchMassifTile extends StatelessWidget {
+  final Massif massif;
+  final String unit;
+  final double? distanceMeters;
+  final VoidCallback onTap;
+
+  const SearchMassifTile({
+    super.key,
+    required this.massif,
+    required this.unit,
+    this.distanceMeters,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final muted = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final iconBg = isDark ? HiikoTokens.darkSurfaceElevated : HiikoTokens.mint;
+    final iconFg = isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest;
+    final borderColor = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+
+    MassifAnchor? topAnchor;
+    for (final anchor in massif.anchors) {
+      if (topAnchor == null || (anchor.ele ?? 0) > (topAnchor.ele ?? 0)) {
+        topAnchor = anchor;
+      }
+    }
+    final topEle = topAnchor?.ele;
+    final subtitleParts = <String>[
+      l10n.search_massif_type,
+      if (topAnchor != null) ...[
+        topAnchor.peak,
+        if (topEle != null && topEle > 0)
+          formatElevation(topEle.toDouble(), unit: unit),
+      ],
+    ];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          onTap: onTap,
+          leading: CircleAvatar(
+            radius: 20,
+            backgroundColor: iconBg,
+            child: Icon(Icons.terrain_outlined, size: 20, color: iconFg),
+          ),
+          title: Text(
+            massif.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ink,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(
+            subtitleParts.join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: HiikoTokens.numbers.copyWith(color: muted, fontSize: 13.5),
+          ),
+          trailing: _buildDistanceTrailing(context, distanceMeters, unit),
         ),
-      ),
-      title: Text(location.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: location.description.isNotEmpty
-          ? Text(
-              location.description,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            )
-          : null,
+        Divider(height: 1, indent: 72, endIndent: 16, color: borderColor),
+      ],
+    );
+  }
+}
+
+class SearchCabinTile extends StatelessWidget {
+  final LocationSearchResult cabin;
+  final String unit;
+  final double? distanceMeters;
+  final VoidCallback onTap;
+
+  const SearchCabinTile({
+    super.key,
+    required this.cabin,
+    required this.unit,
+    this.distanceMeters,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final muted = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final iconBg = isDark ? HiikoTokens.darkSurfaceElevated : HiikoTokens.mint;
+    final iconFg = isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest;
+    final borderColor = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          onTap: onTap,
+          leading: CircleAvatar(
+            radius: 20,
+            backgroundColor: iconBg,
+            child: Icon(Icons.home_outlined, size: 20, color: iconFg),
+          ),
+          title: Text(
+            cabin.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ink,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: cabin.description.isNotEmpty
+              ? Text(
+                  cabin.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: muted, fontSize: 13.5),
+                )
+              : null,
+          trailing: _buildDistanceTrailing(context, distanceMeters, unit),
+        ),
+        Divider(height: 1, indent: 72, endIndent: 16, color: borderColor),
+      ],
+    );
+  }
+}
+
+class SearchStationTile extends StatelessWidget {
+  final StationSearchResult station;
+  final String unit;
+  final double? distanceMeters;
+  final VoidCallback onTap;
+
+  const SearchStationTile({
+    super.key,
+    required this.station,
+    required this.unit,
+    this.distanceMeters,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final muted = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final iconBg = isDark ? HiikoTokens.darkSurfaceElevated : HiikoTokens.sage;
+    final borderColor = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+    final rawName = station.name.trim();
+    final norm = stripRomanianDiacritics(rawName, asciiOnly: false)
+        .toLowerCase();
+    final title = norm.startsWith('gara ')
+        ? rawName
+        : l10n.rail_station_label(rawName);
+    final subtitle = station.trailCount > 0
+        ? l10n.explore_count(station.trailCount)
+        : (station.description.isNotEmpty ? station.description : null);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          onTap: onTap,
+          leading: CircleAvatar(
+            radius: 20,
+            backgroundColor: iconBg,
+            child: Icon(Icons.train_outlined, size: 20, color: ink),
+          ),
+          title: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ink,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: subtitle != null
+              ? Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: HiikoTokens.numbers.copyWith(
+                    color: muted,
+                    fontSize: 13.5,
+                  ),
+                )
+              : null,
+          trailing: _buildDistanceTrailing(context, distanceMeters, unit),
+        ),
+        Divider(height: 1, indent: 72, endIndent: 16, color: borderColor),
+      ],
     );
   }
 }
@@ -165,131 +478,53 @@ class SearchActorTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final muted = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textSecondary;
+    final iconBg = isDark ? HiikoTokens.darkSurfaceElevated : HiikoTokens.sage;
+    final iconFg = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
+    final borderColor = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
     final displayName = actor.username.isNotEmpty
         ? actor.username
         : actor.preferredUsername;
     final subtitle =
         '@${actor.preferredUsername}${actor.isLocal ? "" : "@${actor.domain}"}';
 
-    return ListTile(
-      leading: CircleAvatar(
-        radius: 20,
-        backgroundColor: Colors.grey.shade300,
-        backgroundImage: actor.icon != null && actor.icon!.isNotEmpty
-            ? wandererImageProvider(actor.icon!)
-            : wandererImageProvider(
-                'https://api.dicebear.com/7.x/initials/png?seed=$displayName',
-              ),
-      ),
-      title: Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(subtitle),
-      onTap: onTap,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          leading: CircleAvatar(
+            radius: 20,
+            backgroundColor: iconBg,
+            child: Icon(Icons.person_outline_rounded, size: 20, color: iconFg),
+          ),
+          title: Text(
+            displayName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ink,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, fontSize: 13.5),
+          ),
+          onTap: onTap,
+        ),
+        Divider(height: 1, indent: 72, endIndent: 16, color: borderColor),
+      ],
     );
   }
-}
-
-class _PolylinePreview extends StatelessWidget {
-  final String? polyline;
-  final Color color;
-  final Color backgroundColor;
-
-  const _PolylinePreview({
-    required this.polyline,
-    required this.color,
-    required this.backgroundColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    List<Geographic>? points;
-    if (polyline != null && polyline!.isNotEmpty) {
-      try {
-        points = PolylineUtil.decode(polyline!);
-      } catch (_) {}
-    }
-
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: points != null && points.length >= 2
-            ? CustomPaint(
-                painter: _PolylinePainter(points: points, color: color),
-              )
-            : FaIcon(FontAwesomeIcons.route, size: 20, color: color),
-      ),
-    );
-  }
-}
-
-class _PolylinePainter extends CustomPainter {
-  final List<Geographic> points;
-  final Color color;
-
-  const _PolylinePainter({required this.points, required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    double minLat = double.infinity, maxLat = -double.infinity;
-    double minLng = double.infinity, maxLng = -double.infinity;
-
-    for (final p in points) {
-      if (p.lat < minLat) minLat = p.lat;
-      if (p.lat > maxLat) maxLat = p.lat;
-      if (p.lon < minLng) minLng = p.lon;
-      if (p.lon > maxLng) maxLng = p.lon;
-    }
-
-    final latRange = maxLat - minLat;
-    final lngRange = maxLng - minLng;
-    if (latRange == 0 && lngRange == 0) return;
-
-    const padding = 5.0;
-    final w = size.width - padding * 2;
-    final h = size.height - padding * 2;
-
-    final scale = latRange == 0
-        ? w / lngRange
-        : lngRange == 0
-        ? h / latRange
-        : math.min(w / lngRange, h / latRange);
-
-    final dx = padding + (w - lngRange * scale) / 2;
-    final dy = padding + (h - latRange * scale) / 2;
-
-    final path = Path();
-    for (int i = 0; i < points.length; i++) {
-      final x = dx + (points[i].lon - minLng) * scale;
-      final y = dy + (maxLat - points[i].lat) * scale;
-      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
-    }
-
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.7)
-        ..strokeWidth = 2.5
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..strokeWidth = 1.5
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PolylinePainter old) =>
-      old.points != points || old.color != color;
 }

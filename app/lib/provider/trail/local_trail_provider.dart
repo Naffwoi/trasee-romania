@@ -1,9 +1,9 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/store/current_account.dart';
-import 'package:wanderer/util/local/id.dart';
-import 'package:wanderer/store/local_trail_store.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/store/current_account.dart';
+import 'package:hiiko/util/local/id.dart';
+import 'package:hiiko/store/local_trail_store.dart';
 
 part 'local_trail_provider.g.dart';
 
@@ -29,9 +29,10 @@ Trail? localTrail(Ref ref, String localId) {
 
   final store = ref.watch(objectBoxProvider);
   final accountId = currentAccountId(store);
-  if (accountId == null) return null;
+  if (accountId == null) return readGuestLocalTrail(store, localId);
 
-  return readOwnLocalTrail(store, localId: localId, accountId: accountId);
+  return readOwnLocalTrail(store, localId: localId, accountId: accountId) ??
+      readGuestLocalTrail(store, localId);
 }
 
 /// Whether [localId] identifies a live, not-yet-uploaded capture owned by
@@ -49,7 +50,7 @@ Trail? localTrail(Ref ref, String localId) {
 bool ownLiveCapture(Ref ref, String? localId) {
   final store = ref.watch(objectBoxProvider);
   final accountId = currentAccountId(store);
-  if (accountId == null) return false;
+  if (accountId == null) return isGuestLiveCapture(store, localId: localId);
 
   return isOwnLiveCapture(store, localId: localId, accountId: accountId);
 }

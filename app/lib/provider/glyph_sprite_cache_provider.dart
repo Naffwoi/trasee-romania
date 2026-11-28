@@ -4,10 +4,10 @@ import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/glyph_sprite_cache_paths.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/map_style_sources_provider.dart';
-import 'package:wanderer/util/region/map_cache_path.dart';
+import 'package:hiiko/models/glyph_sprite_cache_paths.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/map_style_sources_provider.dart';
+import 'package:hiiko/util/region/map_cache_path.dart';
 
 part 'glyph_sprite_cache_provider.g.dart';
 

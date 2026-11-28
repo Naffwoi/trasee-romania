@@ -3,22 +3,19 @@ export function isToday(date: Date) {
     return date.setHours(0, 0, 0, 0) == today.setHours(0, 0, 0, 0)
 }
 
-export function dateExistsInList(targetDate: Date, dateList: Date[]): boolean {
-    const targetYear = targetDate.getFullYear();
-    const targetMonth = targetDate.getMonth();
-    const targetDay = targetDate.getDate();
-
-    for (const date of dateList) {
-        const year = date.getFullYear();
-        const month = date.getMonth();
-        const day = date.getDate();
-
-        if (year === targetYear && month === targetMonth && day === targetDay) {
-            return true;
-        }
+export function truncateTrailDates<
+    T extends {
+        date?: string;
+        expand?: {
+            summit_logs_via_trail?: Array<{ date: string }>;
+        };
+    },
+>(trail: T): T {
+    trail.date = trail.date?.substring(0, 10) ?? "";
+    for (const log of trail.expand?.summit_logs_via_trail ?? []) {
+        log.date = log.date.substring(0, 10);
     }
-
-    return false;
+    return trail;
 }
 
 export function isSameDay(d1: Date, d2: Date) {

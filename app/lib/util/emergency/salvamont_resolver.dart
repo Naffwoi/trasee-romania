@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:wanderer/models/emergency/salvamont_models.dart';
+import 'package:hiiko/models/emergency/salvamont_models.dart';
+import 'package:hiiko/util/geo/geo_math.dart'
+    show bearingDeg, cardinal8, haversineMeters;
 
 class ResolvedSalvamontPoint {
   const ResolvedSalvamontPoint({
@@ -47,6 +49,7 @@ class NearestSalvamontResolution {
     required this.nearestBases,
     required this.nearestRefuge,
     required this.activeServices,
+    this.gendarmerieAdvisory,
     required this.isTrailRef,
   });
 
@@ -59,6 +62,7 @@ class NearestSalvamontResolution {
   final List<ResolvedSalvamontPoint> nearestBases;
   final ResolvedSalvamontPoint? nearestRefuge;
   final List<ResolvedSalvamontService> activeServices;
+  final ResolvedSalvamontService? gendarmerieAdvisory;
   final bool isTrailRef;
 }
 
@@ -95,35 +99,6 @@ String formatRoPhoneDisplay(String e164) {
   return e164;
 }
 
-double _haversineM(double lat1, double lon1, double lat2, double lon2) {
-  const r = 6371000.0;
-  final p1 = lat1 * math.pi / 180.0;
-  final p2 = lat2 * math.pi / 180.0;
-  final dp = (lat2 - lat1) * math.pi / 180.0;
-  final dl = (lon2 - lon1) * math.pi / 180.0;
-  final a =
-      math.sin(dp / 2) * math.sin(dp / 2) +
-      math.cos(p1) * math.cos(p2) * math.sin(dl / 2) * math.sin(dl / 2);
-  return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(math.max(0.0, 1.0 - a)));
-}
-
-double _bearingDeg(double lat1, double lon1, double lat2, double lon2) {
-  final p1 = lat1 * math.pi / 180.0;
-  final p2 = lat2 * math.pi / 180.0;
-  final dl = (lon2 - lon1) * math.pi / 180.0;
-  final y = math.sin(dl) * math.cos(p2);
-  final x =
-      math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl);
-  return (math.atan2(y, x) * 180.0 / math.pi + 360.0) % 360.0;
-}
-
-String _cardinal(double bearing, {required bool isRo}) {
-  const ro = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV'];
-  const en = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  final idx = ((bearing + 22.5) % 360.0) ~/ 45;
-  return (isRo ? ro : en)[idx.clamp(0, 7)];
-}
-
 NearestSalvamontResolution resolveNearestSalvamont(
   SalvamontDataset dataset,
   double lat,
@@ -158,8 +133,8 @@ NearestSalvamontResolution resolveNearestSalvamont(
     final backup = pt.backupCountyServiceId != null
         ? dataset.services[pt.backupCountyServiceId!]
         : null;
-    final distM = _haversineM(lat, lon, pt.lat, pt.lon);
-    final brg = _bearingDeg(lat, lon, pt.lat, pt.lon);
+    final distM = haversineMeters(lat, lon, pt.lat, pt.lon);
+    final brg = bearingDeg(lat, lon, pt.lat, pt.lon);
     final deltaEle = (userEle != null && userEle.isFinite && pt.ele > 0)
         ? (pt.ele - userEle).round()
         : null;
@@ -171,7 +146,7 @@ NearestSalvamontResolution resolveNearestSalvamont(
       effectivePhone: pt.directBasePhone ?? svc.primaryPhone,
       distanceM: distM,
       bearingDeg: brg,
-      cardinal: _cardinal(brg, isRo: isRo),
+      cardinal: cardinal8(brg, isRo: isRo),
       deltaEleM: deltaEle,
     );
 
@@ -233,6 +208,19 @@ NearestSalvamontResolution resolveNearestSalvamont(
       .toSet()
       .toList();
 
+  ResolvedSalvamontService? gendarmerieAdvisory;
+  final bzSvc = dataset.services['ro-bz-jandarmerie'];
+  if (bzSvc != null && isMountainZone) {
+    final distNehoiu = haversineMeters(lat, lon, 45.4239, 26.2961);
+    if (distNehoiu <= 25000.0) {
+      gendarmerieAdvisory = ResolvedSalvamontService(
+        service: bzSvc,
+        nearestPoint: primary.point,
+        distanceM: distNehoiu,
+      );
+    }
+  }
+
   return NearestSalvamontResolution(
     emergency112: dataset.emergency112,
     nationalDispatchPhone: dataset.nationalDispatchPhone,
@@ -243,6 +231,7 @@ NearestSalvamontResolution resolveNearestSalvamont(
     nearestBases: nearestBases,
     nearestRefuge: nearestRefuge,
     activeServices: activeServices,
+    gendarmerieAdvisory: gendarmerieAdvisory,
     isTrailRef: isTrailRef,
   );
 }

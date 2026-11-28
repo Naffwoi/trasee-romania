@@ -2,9 +2,10 @@ import 'dart:math' as math;
 
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/gpx/conversion.dart'
+import 'package:hiiko/util/gpx/conversion.dart'
     show hasUsablePosition, parseGpxElevation;
-import 'package:wanderer/util/gpx/gpx.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/util/map/heading_math.dart' show normalizeHeading;
 
 /// Raw track sample along a GPX trail with smoothed elevation and local grade.
 class NavTrackPoint {
@@ -84,14 +85,12 @@ double bearingDegrees(double lat1, double lon1, double lat2, double lon2) {
   final raw = SphericalGreatCircle(
     Geographic(lat: lat1, lon: lon1),
   ).initialBearingTo(Geographic(lat: lat2, lon: lon2));
-  if (!raw.isFinite) return 0.0;
-  final mod = raw % 360.0;
-  return mod < 0 ? mod + 360.0 : (mod >= 360.0 ? 0.0 : mod);
+  return normalizeHeading(raw);
 }
 
 /// Localized 8-wind compass direction abbreviation (`ro` uses `N, NE, E, SE, S, SV, V, NV`).
 String cardinalDirection(double bearingDeg, {String localeCode = 'ro'}) {
-  final norm = ((bearingDeg % 360.0) + 360.0) % 360.0;
+  final norm = normalizeHeading(bearingDeg);
   final idx = ((norm + 22.5) / 45.0).floor() % 8;
   final isRo = localeCode.toLowerCase().startsWith('ro');
   const roDirs = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV'];
@@ -180,9 +179,12 @@ class _PeakEntry {
 /// Computes live Tobler-adjusted ETA, remaining ascent/descent, and next summit.
 class EtaCalculator {
   EtaCalculator._({
-    required List<NavTrackPoint> points,
+    required this._points,
     required this.isCycling,
-  }) : _points = points {
+    double initialPaceFactor = 1.0,
+  }) : _paceFactor = initialPaceFactor.isFinite
+           ? initialPaceFactor.clamp(0.55, 1.85).toDouble()
+           : 1.0 {
     final n = _points.length;
     _cumBaseSeconds = List<double>.filled(n, 0.0);
     _cumAscentM = List<double>.filled(n, 0.0);
@@ -205,18 +207,28 @@ class EtaCalculator {
     _peaks = _detectPeaks(_points);
   }
 
-  factory EtaCalculator.fromGpx(Gpx gpx, {bool isCycling = false}) {
+  factory EtaCalculator.fromGpx(
+    Gpx gpx, {
+    bool isCycling = false,
+    double initialPaceFactor = 1.0,
+  }) {
     return EtaCalculator._(
       points: extractNavTrackPoints(gpx),
       isCycling: isCycling,
+      initialPaceFactor: initialPaceFactor,
     );
   }
 
   factory EtaCalculator.fromPoints(
     List<NavTrackPoint> points, {
     bool isCycling = false,
+    double initialPaceFactor = 1.0,
   }) {
-    return EtaCalculator._(points: points, isCycling: isCycling);
+    return EtaCalculator._(
+      points: points,
+      isCycling: isCycling,
+      initialPaceFactor: initialPaceFactor,
+    );
   }
 
   final List<NavTrackPoint> _points;
@@ -227,13 +239,25 @@ class EtaCalculator {
   late final List<double> _cumDescentM;
   late final List<_PeakEntry> _peaks;
 
-  double _paceFactor = 1.0;
+  double _paceFactor;
   double? _lastRecordedAtd;
   DateTime? _lastRecordedTime;
 
   double get paceFactor => _paceFactor;
   double get totalDistanceM => _points.isEmpty ? 0.0 : _points.last.distanceM;
   List<NavTrackPoint> get points => _points;
+
+  /// Estimated return/backtrack descent duration along [points] from
+  /// [alongTrackM] back to the trailhead (0 m) using Tobler's hiking function.
+  /// Returns `null` when near the trailhead (`< 150 m`) or when insufficient
+  /// track points exist.
+  Duration? estimateDescentToStart(double alongTrackM) =>
+      estimateReturnDescentDuration(
+        _points,
+        alongTrackM,
+        paceFactor: _paceFactor,
+        isCycling: isCycling,
+      );
 
   /// Base (pace-1.0) seconds from trail start to [alongTrackM].
   double baseSecondsAt(double alongTrackM) =>
@@ -472,4 +496,40 @@ class EtaCalculator {
 
     return rawPeaks;
   }
+}
+
+/// Estimates Tobler-adjusted backtrack descent time from [alongTrackM] back
+/// to the trail start (`0 m`). Returns `null` when fewer than 2 points exist,
+/// [alongTrackM] is non-finite, or `< 150 m` from the start (already down).
+Duration? estimateReturnDescentDuration(
+  List<NavTrackPoint> points,
+  double alongTrackM, {
+  double paceFactor = 1.0,
+  bool isCycling = false,
+}) {
+  if (points.length < 2 || !alongTrackM.isFinite || alongTrackM < 150.0) {
+    return null;
+  }
+  final maxDist = points.last.distanceM;
+  if (maxDist <= 0.0) return null;
+  final targetM = alongTrackM.clamp(0.0, maxDist);
+  var baseSec = 0.0;
+  for (var i = 1; i < points.length; i++) {
+    final prev = points[i - 1];
+    final curr = points[i];
+    if (prev.distanceM >= targetM) break;
+    final segEnd = math.min(curr.distanceM, targetM);
+    final segDist = math.max(0.0, segEnd - prev.distanceM);
+    if (segDist <= 0.0) continue;
+    final fullDist = curr.distanceM - prev.distanceM;
+    final endEle = (fullDist > 0.0 && segEnd < curr.distanceM)
+        ? prev.ele + (curr.ele - prev.ele) * (segDist / fullDist)
+        : curr.ele;
+    final reverseSlope = segDist > 0.5 ? (prev.ele - endEle) / segDist : 0.0;
+    final speedMs = toblerSpeedKmh(reverseSlope, isCycling: isCycling) / 3.6;
+    baseSec += segDist / speedMs;
+  }
+  if (baseSec <= 0.0) return null;
+  final factor = paceFactor.isFinite ? paceFactor.clamp(0.55, 1.85) : 1.0;
+  return Duration(seconds: math.max(60, (baseSec * factor).round()));
 }

@@ -37,17 +37,17 @@ describe("OAuth app state", () => {
     });
 
     it.each([
-        ["the old marker", "abc123.wanderer-app"],
-        ["only the prefix", "wanderer-app."],
-        ["no signature", "wanderer-app.e30"],
-        ["an empty signature", "wanderer-app.e30."],
+        ["the old marker", "abc123.hiiko-app"],
+        ["only the prefix", "hiiko-app."],
+        ["no signature", "hiiko-app.e30"],
+        ["an empty signature", "hiiko-app.e30."],
         ["an extra part", `${issueAppState("Google")}.x`],
     ])("rejects %s", (_name, state) => {
         expect(verifyAppState(state)).toBeNull();
     });
 
     it("does not take the old marker or a web state for an app state", () => {
-        expect(isAppState("abc123.wanderer-app")).toBe(false);
+        expect(isAppState("abc123.hiiko-app")).toBe(false);
         expect(isAppState("abc123")).toBe(false);
         expect(isAppState(null)).toBe(false);
         expect(isAppState(issueAppState("Google"))).toBe(true);

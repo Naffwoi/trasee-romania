@@ -4,10 +4,6 @@
   "@about": {
     "description": "Standalone heading used in three places: the 'About' tab on the trail detail panel (about the trail), prefixed to a username as 'About <username>' on the account screen, and the settings entry and title of the screen about the app itself. Needs to read as a section heading in all of them."
   },
-  "about_changelog": "What's new",
-  "@about_changelog": {
-    "description": "About screen: link to the wanderer changelog website."
-  },
   "about_discord_subtitle": "Chat with the community",
   "@about_discord_subtitle": {
     "description": "About screen: subtitle under the 'Discord' link."
@@ -18,7 +14,7 @@
   },
   "about_license": "License",
   "@about_license": {
-    "description": "About screen: link to wanderer's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
+    "description": "About screen: link to hiiko's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
   },
   "about_licenses": "Open source licenses",
   "@about_licenses": {
@@ -60,8 +56,7 @@
   "@author": {
     "description": "Noun. Heading and input placeholder for the filter that narrows trails to a specific author's username."
   },
-  "average_speed": "Batazbesteko abiadura",
-  "background_location_body": "wanderer collects location data in the background so your trail keeps recording when the screen is off or the app is closed. Your recorded track stays on your device until you choose to save the trail.\n\nAndroid only offers this in system settings: open Permissions → Location and choose \"Allow all the time\".",
+  "background_location_body": "hiiko collects location data in the background so your trail keeps recording when the screen is off or the app is closed. Your recorded track stays on your device until you choose to save the trail.\n\nAndroid only offers this in system settings: open Permissions → Location and choose \"Allow all the time\".",
   "background_location_confirm": "Open settings",
   "background_location_title": "Keep recording in the background",
   "basic_info": "Oinarrizko informazioa",
@@ -102,7 +97,6 @@
   },
   "completed": "Osatuta",
   "completion_status": "Betetze-egoera",
-  "confirm_deletion": "Baieztatu ezabapena",
   "couldnt_start_navigation": "Couldn't start navigation. Check your connection and try again.",
   "location_services_disabled": "Location services are disabled. Please enable GPS to use navigation.",
   "location_permission_denied": "Location permission is required for navigation.",
@@ -123,7 +117,6 @@
   "@open": {
     "description": "Verb. Menu action that opens a downloaded trail from the library. Not the adjective 'open' and not the opposite of 'closed'."
   },
-  "delete_account": "Ezabako kontua",
   "delete_trail_confirm": "Ibilbide hau ezabatu nahi duzu? Akzio hau ezin da atzera bota.",
   "delete_blocked_while_uploading": "This trail is uploading right now. Wait for the upload to finish, then try again.",
   "delete_unsynced_trail_confirm": "Delete this trail? It hasn't been uploaded yet, so this can't be undone.",
@@ -156,10 +149,7 @@
   "error_updating_password": "Errorea pasahitza eguneratzean",
   "explore": "Arakatu",
   "exit_navigation": "Exit",
-  "stop_navigation_confirm": "Stop navigation and return to the trail?",
   "stop_recording": "Stop recording",
-  "stop_recording_confirm": "Stop recording?",
-  "search_this_area": "Search this area",
   "filter_tags": "Iragazi etiketak",
   "filter_trails": "Filter trails",
   "finish": "Amaiera",
@@ -200,7 +190,7 @@
   "location": "Kokalekua",
   "locations": "Locations",
   "center_on_my_location": "Center on my location",
-  "location_tracking_notification_title": "wanderer",
+  "location_tracking_notification_title": "hiiko",
   "location_tracking_notification_text": "Recording your trail",
   "location_tracking_notification_text_navigating": "Navigating {trail}",
   "@location_tracking_notification_text_navigating": {
@@ -234,11 +224,6 @@
   "new_password_success": "Pasahitz berria ezarri da",
   "new_trail": "Ibilaldi berria",
   "trail_source_planner": "Open trail planner",
-  "trail_source_planner_description": "Draw a new route on the map, waypoint by waypoint.",
-  "trail_source_record": "Record trail",
-  "trail_source_record_description": "Track your live coordinates and log your journey in real-time.",
-  "trail_source_import": "Import file",
-  "trail_source_import_description": "Upload GPX, KML, KMZ, TCX or FIT files directly from your device storage.",
   "trail_source_import_error": "Could not import file",
   "trail_source_offline_import_error": "Only GPX files can be imported offline",
   "@trail_source_offline_import_error": {
@@ -322,7 +307,6 @@
   "recalculate_heights": "Recalculate heights",
   "recalculate_heights_description": "Replace recorded GPS elevation with more accurate values from the map.",
   "save": "Gorde",
-  "save_track": "Save track",
   "search": "Search",
   "search_for_trails_places": "Bilatu ibilbideak, zerrendak, tokiak",
   "select_date": "Select date",
@@ -427,13 +411,9 @@
       }
     }
   },
-  "welcome_to": "Welcome to",
-  "@welcome_to": {
-    "description": "Sentence fragment on the welcome screen, followed by the untranslated product name: 'Welcome to wanderer'. Keep it as a fragment; the brand name is appended in code and must not be included in the translation."
-  },
   "wrong_username_or_password": "Erabiltzaile izena edo pasahitza okerrak dira",
   "server_incompatible_title": "Server not supported",
-  "server_incompatible": "This server runs a version of wanderer that the app does not support. Signing in becomes possible once it is updated.",
+  "server_incompatible": "This server runs a version of hiiko that the app does not support. Signing in becomes possible once it is updated.",
   "server_incompatible_version": "Server version: {version}",
   "@server_incompatible_version": {
     "placeholders": {
@@ -442,7 +422,6 @@
       }
     }
   },
-  "server_incompatible_docs": "How to update the server",
   "you_have_arrived": "You've arrived",
   "settings_categories_confirm_disable_title": "Hide this category?",
   "settings_categories_confirm_disable_subcategory_title": "Hide this subcategory?",
@@ -478,8 +457,6 @@
   "travel_profile": "Travel profile",
   "no_track_data": "No track data",
   "available_offline": "Available offline",
-  "no_lists_found": "No lists found",
-  "search_lists": "Search lists…",
   "search_for_a_location": "Search for a location",
   "no_results_for_query": "No results for \"{query}\"",
   "@no_results_for_query": {
@@ -533,20 +510,6 @@
   "library_empty_body": "Trails you download are kept here so you can open them offline.",
   "library_empty_search_body": "Try a different search term or clear your filters.",
   "search_location": "Search location",
-  "no_servers_match_query": "No servers match \"{query}\"",
-  "@no_servers_match_query": {
-    "placeholders": {
-      "query": {
-        "type": "String",
-        "description": "The search query the user entered, echoed back when no server instances match"
-      }
-    }
-  },
-  "use_custom_url_instead": "Use custom URL instead",
-  "select_instance": "Select Instance",
-  "enter_server_url_hint": "Enter server URL (e.g. wanderer.to)",
-  "last_used": "Last used",
-  "community_instances": "Community instances",
   "search_library": "Search library…",
   "language_and_units": "{language} & {units}",
   "@language_and_units": {
@@ -573,8 +536,6 @@
   "library": "Library",
   "settings_offline_regions_title": "Offline Maps/Regions",
   "regions_search_hint": "Search regions",
-  "regions_dem_toggle_label": "Download elevation data (DEM)",
-  "regions_dem_toggle_caption": "Adds hillshading; increases download size",
   "regions_update_available": "Update available",
   "regions_update_action": "Update",
   "regions_retry": "Retry",
@@ -604,7 +565,7 @@
   "regions_empty_search_title": "No matching regions",
   "regions_empty_search_body": "Try a different search term.",
   "regions_empty_catalog_title": "No offline regions available",
-  "regions_empty_catalog_body": "Ask your Wanderer instance administrator to configure downloadable regions.",
+  "regions_empty_catalog_body": "Ask your hiiko instance administrator to configure downloadable regions.",
   "regions_vector_tile_title": "Vector",
   "regions_dem_tile_title": "Elevation data",
   "regions_download_failed": "Download failed",

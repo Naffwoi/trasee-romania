@@ -101,7 +101,7 @@ it.each([
         const response = await limitRequestBodies({ event, resolve: (input) => route(input) });
         expect(response.status).toBe(401);
         expect(response.headers.get("content-type")).toContain("application/json");
-        expect(await response.json()).toEqual({ message: "Unauthorized" });
+        expect(await response.json()).toEqual({ code: "unauthorized", message: "Unauthorized" });
         expect(parse).not.toHaveBeenCalled();
         expect(reads).toBe(0);
         expect(persist).not.toHaveBeenCalled();
@@ -134,7 +134,11 @@ it.each([
             }
         } });
         expect(response.status).toBe(401);
-        expect(await response.json()).toEqual({ message: "Unauthorized" });
+        expect(await response.json()).toEqual(
+            path === "/api/v1/list/form/abcdefghijklmn0"
+                ? { code: "unauthorized", message: "Unauthorized" }
+                : { message: "Unauthorized" },
+        );
         expect(parse).not.toHaveBeenCalled();
         expect(reads).toBe(0);
         expect(persist).not.toHaveBeenCalled();

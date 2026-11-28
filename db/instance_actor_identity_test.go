@@ -29,7 +29,7 @@ func seedLocalInstanceActor(t *testing.T, app core.App, iri, domain, name string
 	record := core.NewRecord(collection)
 	record.Set("actor_type", "instance")
 	record.Set("preferred_username", name)
-	record.Set("username", "Wanderer at "+domain)
+	record.Set("username", "hiiko · "+domain)
 	record.Set("domain", domain)
 	record.Set("iri", iri)
 	record.Set("inbox", iri+"/inbox")
@@ -56,7 +56,7 @@ func seedRemoteInstancePeer(t *testing.T, app core.App, host string, local *core
 	peer := core.NewRecord(actors)
 	peer.Set("actor_type", "instance")
 	peer.Set("preferred_username", "-instance")
-	peer.Set("username", "Wanderer at "+host)
+	peer.Set("username", "hiiko · "+host)
 	peer.Set("domain", host)
 	peer.Set("iri", iri)
 	peer.Set("inbox", iri+"/inbox")
@@ -119,7 +119,7 @@ func TestInstanceActorFollowsOriginInPlace(t *testing.T) {
 			"inbox":              wantIRI + "/inbox",
 			"outbox":             wantIRI + "/outbox",
 			"domain":             "trails.example.com",
-			"username":           "Wanderer at trails.example.com",
+			"username":           "hiiko · trails.example.com",
 			"preferred_username": "-instance",
 			"public_key":         "PUB-KEY-1",
 			"private_key":        "PRIV-1",
@@ -469,7 +469,7 @@ func TestHandleLookupsNeverResolveInstanceActor(t *testing.T) {
 		}
 		remote := core.NewRecord(actors)
 		remote.Set("actor_type", "instance")
-		remote.Set("username", "Wanderer at peer.example")
+		remote.Set("username", "hiiko · peer.example")
 		remote.Set("preferred_username", "instance")
 		remote.Set("domain", "peer.example")
 		remote.Set("iri", "https://peer.example"+instanceActorPathForTest)

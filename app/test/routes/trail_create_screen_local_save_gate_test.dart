@@ -912,4 +912,44 @@ void main() {
       );
     },
   );
+
+  test(
+    '_saveViaNetwork queues offline trail edits on liveOutboxProvider and '
+    'shows offline_edit_saved on connection failure',
+    () {
+      final start = source.indexOf('Future<void> _saveViaNetwork(');
+      expect(start, isNot(-1));
+
+      final body = source.substring(start, methodEnd(start));
+
+      expect(
+        body.contains('isOfflineEditConnectionError('),
+        isTrue,
+        reason:
+            '_saveViaNetwork must detect connection failures and queue the '
+            'trail edit offline instead of discarding it.',
+      );
+      expect(
+        body.contains('liveOutboxProvider'),
+        isTrue,
+        reason:
+            '_saveViaNetwork must enqueue offline trail edits on '
+            'liveOutboxProvider.',
+      );
+      expect(
+        body.contains('enqueueTrailEdit('),
+        isTrue,
+        reason:
+            '_saveViaNetwork must call enqueueTrailEdit with baseUpdated, '
+            'fields, newPhotos, and removedPhotos.',
+      );
+      expect(
+        body.contains('l10n.offline_edit_saved'),
+        isTrue,
+        reason:
+            '_saveViaNetwork must confirm offline save with '
+            'l10n.offline_edit_saved.',
+      );
+    },
+  );
 }

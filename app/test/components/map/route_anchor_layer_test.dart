@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/map/map_marker_gestures.dart';
-import 'package:wanderer/components/map/route_anchor_layer.dart';
-import 'package:wanderer/models/route_anchor.dart';
-import 'package:wanderer/util/geo/reverse_geocode.dart';
-import 'package:wanderer/provider/route_anchor_provider.dart';
+import 'package:hiiko/components/map/map_marker_gestures.dart';
+import 'package:hiiko/components/map/route_anchor_layer.dart';
+import 'package:hiiko/models/route_anchor.dart';
+import 'package:hiiko/util/geo/reverse_geocode.dart';
+import 'package:hiiko/provider/route_anchor_provider.dart';
 
 import 'map_test_harness.dart';
 

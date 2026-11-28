@@ -1,12 +1,12 @@
 {
-  "name": "Trasee România",
-  "short_name": "Trasee RO",
+  "name": "hiiko",
+  "short_name": "hiiko",
   "lang": "ro",
   "description": "Catalog interactiv de trasee montane și navigație GPS live",
   "start_url": "/map",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#1e2327",
+  "background_color": "#0F1A17",
+  "theme_color": "#1F5A4E",
   "icons": [
     {
       "src": "/favicon-192x192.png",

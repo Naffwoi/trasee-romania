@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"pocketbase/internal/realschema"
 	_ "pocketbase/migrations"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -341,11 +342,7 @@ func newApp(t *testing.T) *core.BaseApp {
 }
 
 func sortedMigrations() []*core.Migration {
-	migrations := slices.Clone(core.AppMigrations.Items())
-	sort.Slice(migrations, func(i, j int) bool {
-		return migrations[i].File < migrations[j].File
-	})
-	return migrations
+	return realschema.Sorted(core.AppMigrations.Items())
 }
 
 // splitUpgradeMigrations returns the migrations an instance on dev had already
@@ -365,14 +362,8 @@ func splitUpgradeMigrations(migrations []*core.Migration) (before, after []*core
 // Meilisearch indexes.
 func applyMigrations(t *testing.T, app core.App, migrations []*core.Migration) {
 	t.Helper()
-	for _, migration := range migrations {
-		switch migration.File {
-		case "1742167033_init_meilisearch.go", "1744651602_add_polyline.go", "1749831369_update_sortable_attributes.go":
-			continue
-		}
-		if err := app.RunInTransaction(migration.Up); err != nil {
-			t.Fatalf("apply %s: %v", migration.File, err)
-		}
+	if err := realschema.ApplyOrdered(app, migrations, ""); err != nil {
+		t.Fatal(err)
 	}
 }
 

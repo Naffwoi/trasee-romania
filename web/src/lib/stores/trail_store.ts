@@ -1,15 +1,15 @@
+import { browser } from "$app/env";
 import type { SummitLog } from "#lib/models/summit_log.ts";
 import type { Tag } from "#lib/models/tag.ts";
 import { MAP_MAX_POLYLINES } from "#lib/config/map.ts";
 import { defaultTrailSearchAttributes, trailCardSearchAttributes, Trail, type TrailBoundingBox, type TrailFilter, type TrailFilterValues, type TrailSearchResult } from "#lib/models/trail.ts";
 import type { Waypoint } from "#lib/models/waypoint.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { APIError, ensureOk } from "#lib/util/api_util.ts";
 import { deepEqual } from "#lib/util/deep_util.ts";
 import { fetchGPX, getFileURL, objectToFormData } from "#lib/util/file_util.ts";
 import { noSubcategoryFilterCategory, trailFilterDateBoundary } from "#lib/util/trail_filter_util.ts";
 import { TRAIL_SEARCH_LIMIT } from "#lib/config/search.ts";
 import { buildTrailSearchBoundsFilter, type TrailSearchBounds } from "#lib/util/trail_search_util.ts";
-import * as M from "maplibre-gl";
 import type { Hits } from "meilisearch";
 import { type AuthRecord, type ListResult, type RecordModel } from "pocketbase";
 import { get, writable, type Writable } from "svelte/store";
@@ -28,28 +28,19 @@ export async function trails_index(perPage: number = 21, random: boolean = false
     }), {
         method: 'GET',
     })
-    const response: ListResult<Trail> = await r.json()
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    await ensureOk(r);
+    const response: ListResult<Trail> = await r.json();
 
     return response.items;
 
 }
 
 export async function trails_recommend(size: number, f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch) {
-    const r = await f('/api/v1/trail/recommend?' + new URLSearchParams({
+    const r = await ensureOk(await f('/api/v1/trail/recommend?' + new URLSearchParams({
         "size": size.toString(),
     }), {
         method: 'GET',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
     const response: Hits<TrailSearchResult> = await r.json()
 
     return searchResultToTrailList(response);
@@ -77,7 +68,7 @@ async function searchTrailResults(
     }
 
     const sort = filter.sort === "relevance" && !filter.q.trim() ? "created" : filter.sort;
-    const response = await f("/api/v1/search/trails", {
+    const response = await ensureOk(await f("/api/v1/search/trails", {
         method: "POST",
         body: JSON.stringify({
             q: filter.q,
@@ -91,12 +82,7 @@ async function searchTrailResults(
                 page,
             },
         }),
-    });
-
-    if (!response.ok) {
-        const cause = await response.json();
-        throw new APIError(response.status, cause.message, cause.detail);
-    }
+    }));
     const result: TrailSearchResponse = await response.json();
     return {
         ...result,
@@ -125,7 +111,7 @@ export async function trails_search_filter_pages(filter: TrailFilter, pages: num
 
 /** Find the extent of every matching trail, independently of pagination. */
 export async function trails_search_bounds(filter: TrailFilter, f: typeof fetch = fetch): Promise<TrailSearchBounds | undefined> {
-    const response = await f("/api/v1/search/trails", {
+    const response = await ensureOk(await f("/api/v1/search/trails", {
         method: "POST",
         body: JSON.stringify({
             q: filter.q,
@@ -135,11 +121,7 @@ export async function trails_search_bounds(filter: TrailFilter, f: typeof fetch 
                 facets: ["min_lat", "max_lat", "min_lon", "max_lon"],
             },
         }),
-    });
-    if (!response.ok) {
-        const cause = await response.json();
-        throw new APIError(response.status, cause.message, cause.detail ?? cause.data);
-    }
+    }));
     const { facetStats } = await response.json();
     const south = facetStats?.min_lat?.min;
     const north = facetStats?.max_lat?.max;
@@ -189,12 +171,12 @@ function setDetailedCache(id: string, trail: Trail) {
 
 export const trail: Writable<Trail> = writable(new Trail(""));
 
-export const editTrail: Writable<Trail> = writable(new Trail(""));
+export type LngLatPoint = { lat: number; lng: number };
 
 /** Fetch markers and polylines independently of the already loaded result list. */
 export async function trails_search_map_data(
-    northEast: M.LngLat,
-    southWest: M.LngLat,
+    northEast: LngLatPoint,
+    southWest: LngLatPoint,
     filter: TrailFilter,
     zoom: number = 11,
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
@@ -219,7 +201,7 @@ export async function trails_search_map_data(
     }
 
     // Fetch server-side clusters and unclustered points for the map.
-    let cr = await f("/api/v1/search/trails/cluster", {
+    const cr = await ensureOk(await f("/api/v1/search/trails/cluster", {
         method: "POST",
         body: JSON.stringify({
             southWest: { lat: southWest.lat, lng: southWest.lng },
@@ -228,12 +210,7 @@ export async function trails_search_map_data(
             q: filter.q,
             filterText,
         })
-    });
-
-    if (!cr.ok) {
-        const response = await cr.json();
-        throw new APIError(cr.status, response.message, response.detail)
-    }
+    }));
 
     const clusterFeatureCollection = await cr.json();
 
@@ -344,18 +321,13 @@ export async function trails_show(
     loadSummitLogGPX = false,
 ) {
 
-    const r = await f(`/api/v1/trail/${id}?` + new URLSearchParams({
+    const r = await ensureOk(await f(`/api/v1/trail/${id}?` + new URLSearchParams({
         expand: "category,subcategory,subcategory.category,waypoints_via_trail,summit_logs_via_trail,summit_logs_via_trail.author,trail_share_via_trail.actor,trail_like_via_trail,tags,author",
         ...(handle ? { handle } : {}),
         ...(share ? { share } : {})
     }), {
         method: 'GET',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail ?? response.data)
-    }
+    }));
 
     const response: Trail = await r.json()
 
@@ -382,7 +354,9 @@ export async function trails_show(
     response.expand!.waypoints_via_trail = response.expand!.waypoints_via_trail || [];
     response.expand!.summit_logs_via_trail = response.expand!.summit_logs_via_trail?.sort((a: SummitLog, b: SummitLog) => Date.parse(a.date) - Date.parse(b.date)) || [];
 
-    trail.set(response);
+    if (browser) {
+        trail.set(response);
+    }
 
     return response as Trail;
 }
@@ -414,17 +388,12 @@ export async function trails_create(trail: Trail, photos: File[], gpx: File | Bl
         formData.append("photos", photo)
     }
 
-    let r = await f(`/api/v1/trail/form?` + new URLSearchParams({
+    const r = await ensureOk(await f(`/api/v1/trail/form?` + new URLSearchParams({
         expand: "category,subcategory,subcategory.category,waypoints_via_trail,summit_logs_via_trail,trail_share_via_trail,tags",
     }), {
         method: 'PUT',
         body: formData,
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     let model: Trail = await r.json();
 
@@ -545,15 +514,10 @@ export async function trails_update(oldTrail: Trail, newTrail: Trail, photos?: F
         expand: "category,subcategory,subcategory.category,waypoints_via_trail,summit_logs_via_trail,trail_share_via_trail,tags",
     });
 
-    let r = await fetch(updateUrl, {
+    const r = await ensureOk(await fetch(updateUrl, {
         method: 'POST',
         body: formData,
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
 
     let model: Trail = await r.json();
@@ -601,16 +565,11 @@ export async function trails_update_metadata(
         ...(tagIds !== undefined ? { tags: tagIds } : {}),
     };
 
-    const r = await fetch(url, {
+    const r = await ensureOk(await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     const model: Trail = await r.json();
     trail.set(model);
@@ -619,14 +578,9 @@ export async function trails_update_metadata(
 }
 
 export async function trails_delete(trail: Trail) {
-    const r = await fetch('/api/v1/trail/' + trail.id, {
+    const r = await ensureOk(await fetch('/api/v1/trail/' + trail.id, {
         method: 'DELETE',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
 
     return await r.json();
@@ -634,27 +588,18 @@ export async function trails_delete(trail: Trail) {
 }
 
 export async function trails_get_filter_values(f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch): Promise<TrailFilterValues> {
-    const r = await f('/api/v1/trail/filter', {
+    const r = await ensureOk(await f('/api/v1/trail/filter', {
         method: 'GET',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     return await r.json();
 
 }
 
 export async function trails_get_bounding_box(f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch): Promise<TrailBoundingBox> {
-    const r = await f('/api/v1/trail/bounding-box', {
+    const r = await ensureOk(await f('/api/v1/trail/bounding-box', {
         method: 'GET',
-    })
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     return await r.json();
 
@@ -746,6 +691,7 @@ export async function searchResultToTrailList(hits: Hits<TrailSearchResult>): Pr
             rail_station_name: h.rail_station_name,
             rail_station_distance_m: h.rail_station_distance_m,
             is_water_gorge: h.is_water_gorge,
+            is_loop: h.is_loop,
             domain: h.domain,
             iri: h.iri,
             thumbnail: 0,
@@ -896,6 +842,7 @@ export function buildFilterText(user: AuthRecord, filter: TrailFilter, includeGe
     }
 
     filterText += buildTrailTrainFilterClause(filter.trainAccessible);
+    filterText += buildTrailLoopFilterClause(filter.isLoop);
 
     if (includeGeo
         && typeof filter.near.lat === "number" && Number.isFinite(filter.near.lat)
@@ -911,6 +858,10 @@ export function buildFilterText(user: AuthRecord, filter: TrailFilter, includeGe
 
 export function buildTrailTrainFilterClause(trainAccessible?: boolean): string {
     return trainAccessible === true ? " AND train_accessible = true" : "";
+}
+
+export function buildTrailLoopFilterClause(isLoop?: boolean): string {
+    return isLoop === true ? " AND is_loop = true" : "";
 }
 
 function compareObjectArrays<T extends { id?: string }>(oldArray: T[], newArray: T[]) {

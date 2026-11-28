@@ -1,5 +1,5 @@
 import type { PluginInstance } from "#lib/models/plugin_instance.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import type { ListResult } from "pocketbase";
 import { get, writable, type Writable } from "svelte/store";
 import { currentUser } from "./user_store";
@@ -9,14 +9,9 @@ export const pluginInstances: Writable<PluginInstance[]> = writable([]);
 export async function plugin_instances_index(
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
 ) {
-    const r = await f("/api/v1/plugin-instance?perPage=-1", {
+    const r = await ensureOk(await f("/api/v1/plugin-instance?perPage=-1", {
         method: "GET",
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     const fetchedInstances: ListResult<PluginInstance> = await r.json();
     pluginInstances.set(fetchedInstances.items);
@@ -32,18 +27,13 @@ export async function plugin_instances_create(
         throw Error("Unauthenticated");
     }
 
-    const r = await fetch("/api/v1/plugin-instance", {
+    const r = await ensureOk(await fetch("/api/v1/plugin-instance", {
         method: "PUT",
         body: JSON.stringify({
             ...instance,
             user: user.id,
         }),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     return (await r.json()) as PluginInstance;
 }
@@ -56,15 +46,10 @@ export async function plugin_instances_update(
         throw Error("Plugin instance has no id");
     }
 
-    const r = await f("/api/v1/plugin-instance/" + instance.id, {
+    const r = await ensureOk(await f("/api/v1/plugin-instance/" + instance.id, {
         method: "POST",
         body: JSON.stringify(instance),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     return (await r.json()) as PluginInstance;
 }
@@ -78,15 +63,10 @@ export async function plugin_oauth_start(
     },
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
 ) {
-    const r = await f("/api/v1/plugin-system/oauth/start", {
+    const r = await ensureOk(await f("/api/v1/plugin-system/oauth/start", {
         method: "POST",
         body: JSON.stringify(data),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     return (await r.json()) as { url: string; state: string; instanceId: string };
 }
@@ -100,15 +80,10 @@ export async function plugin_auth_validate(
     },
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
 ) {
-    const r = await f("/api/v1/plugin-system/auth/validate", {
+    const r = await ensureOk(await f("/api/v1/plugin-system/auth/validate", {
         method: "POST",
         body: JSON.stringify(data),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     return (await r.json()) as { ok: boolean; authContext?: string };
 }
@@ -117,32 +92,10 @@ export async function plugin_oauth_callback(
     data: { instanceId: string; code: string; state: string },
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
 ) {
-    const r = await f("/api/v1/plugin-system/oauth/callback", {
+    const r = await ensureOk(await f("/api/v1/plugin-system/oauth/callback", {
         method: "POST",
         body: JSON.stringify(data),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
-
-    return (await r.json()) as { ok: boolean };
-}
-
-export async function plugin_oauth_revoke(
-    instanceId: string,
-    f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
-) {
-    const r = await f("/api/v1/plugin-system/oauth/revoke", {
-        method: "POST",
-        body: JSON.stringify({ instanceId }),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     return (await r.json()) as { ok: boolean };
 }
@@ -152,15 +105,10 @@ export async function plugin_category_remap_preview(
     config?: Record<string, unknown>,
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
 ) {
-    const r = await f("/api/v1/plugin-system/category-remap/preview", {
+    const r = await ensureOk(await f("/api/v1/plugin-system/category-remap/preview", {
         method: "POST",
         body: JSON.stringify({ instanceId, config }),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     return (await r.json()) as { count: number; backfilledSinceMapping?: number };
 }
@@ -169,15 +117,10 @@ export async function plugin_category_remap_apply(
     instanceId: string,
     f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch,
 ) {
-    const r = await f("/api/v1/plugin-system/category-remap/apply", {
+    const r = await ensureOk(await f("/api/v1/plugin-system/category-remap/apply", {
         method: "POST",
         body: JSON.stringify({ instanceId }),
-    });
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail);
-    }
+    }));
 
     return (await r.json()) as { count: number; remapped?: number };
 }

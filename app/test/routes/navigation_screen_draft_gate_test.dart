@@ -27,12 +27,14 @@ void main() {
   }
 
   String saveBody() {
-    final source = codeOnly('lib/routes/navigation_screen.dart');
-    final start = source.indexOf('Future<void> _saveRecordedTrack(');
+    final source = codeOnly(
+      'lib/services/navigation/nav_session_lifecycle_coordinator.dart',
+    );
+    final start = source.indexOf('Future<void> saveRecordedTrack(');
     expect(
       start,
       greaterThanOrEqualTo(0),
-      reason: '_saveRecordedTrack was renamed; re-point this gate.',
+      reason: 'saveRecordedTrack was renamed; re-point this gate.',
     );
     final end = source.indexOf('\n  }\n', start);
     expect(end, greaterThan(start), reason: 'no closing brace found');
@@ -51,28 +53,29 @@ void main() {
       );
     });
 
-    test('active_nav.clear runs once, only inside clearSession, after the '
-        'persist timer is cancelled', () {
+    test('session clear runs once, only inside clearSession, stopping the '
+        'persist timer first via _sessionPersistence.clearAndStop()', () {
       final body = saveBody();
       final clearSessionIdx = body.indexOf('clearSession:');
 
       expect(
-        'active_nav.clear(_store)'.allMatches(body).length,
+        '_sessionPersistence.clearAndStop()'.allMatches(body).length,
         1,
         reason:
             'A second clear outside the closure re-opens the data-loss '
             'window the draft write is meant to close.',
       );
       expect(
-        body.indexOf('active_nav.clear(_store)') > clearSessionIdx,
-        isTrue,
+        'active_nav.clear('.allMatches(body).length,
+        0,
+        reason: 'Clearing must go through _sessionPersistence.clearAndStop().',
       );
       expect(
-        body.indexOf('_persistTimer?.cancel()') > clearSessionIdx,
+        body.indexOf('_sessionPersistence.clearAndStop()') > clearSessionIdx,
         isTrue,
         reason:
-            'Cancelling the persist timer before the draft write succeeds '
-            'would stop persisting the session after a failed write.',
+            'Stopping the persist timer and clearing the session before the '
+            'draft write succeeds would lose the session on a failed write.',
       );
     });
 
@@ -97,16 +100,18 @@ void main() {
       expect(body.contains('localId: localId'), isTrue);
       expect(body.contains('pendingImportedTrail = draftTrail'), isTrue);
       expect(
-        body.contains('extra: draftTrail'),
+        body.contains('extra: TourDoneArgs('),
         isTrue,
-        reason: 'Without the localId the form would createLocal a duplicate.',
+        reason: 'Final screen receives the persisted draft localId and stats.',
       );
+      expect(body.contains('completed: true'), isTrue);
       expect(body.contains('extra: trail)'), isFalse);
       expect(
         body.indexOf('persistDraftThenClearSession(') <
-            body.indexOf("pushReplacement('/trail/create/edit'"),
+            body.indexOf("push('/tour/done'"),
         isTrue,
       );
+      expect(body.contains("'/tour/done'"), isTrue);
     });
 
     test('the create form still seeds its localId from the passed trail', () {
@@ -118,6 +123,51 @@ void main() {
         reason:
             'This link makes the form save take updateLocal on the draft '
             'row instead of creating a second row.',
+      );
+    });
+  });
+
+  group('live report and vote outbox queueing', () {
+    String methodBody(String signature) {
+      final source = codeOnly(
+        'lib/services/navigation/nav_map_interaction_coordinator.dart',
+      );
+      final start = source.indexOf(signature);
+      expect(
+        start,
+        greaterThanOrEqualTo(0),
+        reason: '$signature not found in nav_map_interaction_coordinator.dart',
+      );
+      final end = source.indexOf('\n  }\n', start);
+      expect(end, greaterThan(start), reason: 'no closing brace found');
+      return source.substring(start, end);
+    }
+
+    test('openWazeReportSheet enqueues on liveOutboxProvider and shows live_report_queued', () {
+      final body = methodBody('Future<void> openWazeReportSheet(');
+      expect(body.contains('liveOutboxProvider'), isTrue);
+      expect(body.contains('enqueueReport('), isTrue);
+      expect(body.contains('live_report_queued'), isTrue);
+      expect(
+        body.contains('createReport failed'),
+        isFalse,
+        reason:
+            'Report failures must enqueue in the live outbox rather than '
+            'silently logging debugPrint.',
+      );
+    });
+
+    test('handleVoteReport enqueues on liveOutboxProvider and shows live_report_queued', () {
+      final body = methodBody('Future<void> handleVoteReport(');
+      expect(body.contains('liveOutboxProvider'), isTrue);
+      expect(body.contains('enqueueVote('), isTrue);
+      expect(body.contains('live_report_queued'), isTrue);
+      expect(
+        body.contains('voteReport failed'),
+        isFalse,
+        reason:
+            'Vote failures must enqueue in the live outbox rather than '
+            'silently logging debugPrint.',
       );
     });
   });

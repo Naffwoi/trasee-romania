@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/util/region/tile_status.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/util/region/tile_status.dart';
 
 void main() {
   group('resolveVectorTileStatus', () {

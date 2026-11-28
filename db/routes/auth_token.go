@@ -11,6 +11,13 @@ import (
 	"github.com/pocketbase/pocketbase/tools/security"
 )
 
+const (
+	authTokenStaticTTL        = time.Hour
+	authTokenLastUsedThrottle = time.Hour
+)
+
+var authTokenNow = func() time.Time { return time.Now().UTC() }
+
 func AuthToken(e *core.RequestEvent) error {
 	var data struct {
 		APIToken string `json:"api_token"`
@@ -35,18 +42,30 @@ func AuthToken(e *core.RequestEvent) error {
 		// clients discard a token that is still valid.
 		return apis.NewInternalServerError("Failed to look up API token", err)
 	}
+
+	now := authTokenNow()
 	if !tokenRecord.GetDateTime("expiration").IsZero() &&
-		tokenRecord.GetDateTime("expiration").Time().Before(time.Now()) {
+		tokenRecord.GetDateTime("expiration").Time().Before(now) {
 		return apis.NewUnauthorizedError("Key has expired", nil)
 	}
 
-	tokenRecord.Set("last_used", time.Now())
-	if err := e.App.Save(tokenRecord); err != nil {
-		return err
+	userRecord, err := e.App.FindRecordById("users", tokenRecord.GetString("user"))
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && userRecord == nil) {
+		return apis.NewUnauthorizedError("Invalid or revoked API token", nil)
+	}
+	if err != nil {
+		return apis.NewInternalServerError("Failed to look up API token owner", err)
 	}
 
-	userRecord, _ := e.App.FindRecordById("users", tokenRecord.GetString("user"))
-	token, err := userRecord.NewAuthToken()
+	lastUsed := tokenRecord.GetDateTime("last_used")
+	if lastUsed.IsZero() || now.Sub(lastUsed.Time()) >= authTokenLastUsedThrottle {
+		tokenRecord.Set("last_used", now)
+		if err := e.App.Save(tokenRecord); err != nil {
+			return err
+		}
+	}
+
+	token, err := userRecord.NewStaticAuthToken(authTokenStaticTTL)
 	if err != nil {
 		return err
 	}

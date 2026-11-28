@@ -805,7 +805,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("profile")} | wanderer</title>
+    <title>{$_("profile")} | hiiko</title>
 </svelte:head>
 
 <svelte:window onmouseup={handleWindowMouseUp} />

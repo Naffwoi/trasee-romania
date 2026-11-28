@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/geo/xyz_tile_bounds.dart';
+import 'package:hiiko/util/geo/xyz_tile_bounds.dart';
 
 void main() {
   group('tileToBounds', () {

@@ -7,17 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/models/oauth_provider.dart';
-import 'package:wanderer/models/server_instance.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/cookie_jar_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/welcome/server_compatibility_provider.dart';
-import 'package:wanderer/provider/welcome/server_selection_provider.dart';
-import 'package:wanderer/util/oauth_app_state.dart';
-import 'package:wanderer/util/server_compatibility.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/models/oauth_provider.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/cookie_jar_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/util/oauth_app_state.dart';
 
 // ---------------------------------------------------------------------------
 // Drives the real Auth.loginWithOAuth. Plain `flutter test` has no ObjectBox
@@ -25,9 +21,9 @@ import 'package:wanderer/util/server_compatibility.dart';
 // flutter_web_auth_2 method channel answered by the test.
 // ---------------------------------------------------------------------------
 
-const _issuedState = 'wanderer-app.payload.signature';
+const _issuedState = 'hiiko-app.payload.signature';
 const _pocketbaseState = 'pb-state';
-const _legacyState = '$_pocketbaseState.wanderer-app';
+const _legacyState = '$_pocketbaseState.hiiko-app';
 
 const _provider = OAuthProvider(
   name: 'oidc',
@@ -35,7 +31,7 @@ const _provider = OAuthProvider(
   state: _pocketbaseState,
   codeVerifier: 'verifier',
   url:
-      'https://idp.example/authorize?client_id=wanderer&state=$_pocketbaseState'
+      'https://idp.example/authorize?client_id=hiiko&state=$_pocketbaseState'
       '&redirect_uri=https%3A%2F%2Fserver.example%2Flogin%2Fredirect',
 );
 
@@ -129,18 +125,6 @@ class _FakeStore extends Fake implements Store {
   Box<T> box<T>() => _boxes.putIfAbsent(T, _FakeBox<T>.new) as Box<T>;
 }
 
-class _NoServerSelected extends ServerSelectionNotifier {
-  @override
-  Future<ServerState> build() async => ServerState(const [], null);
-}
-
-class _ServerSelected extends ServerSelectionNotifier {
-  @override
-  Future<ServerState> build() async => ServerState(const [], _server);
-}
-
-const _server = ServerInstance(name: 'W', url: 'https://server.example');
-
 typedef _Answer = ResponseBody Function(RequestOptions options);
 
 ResponseBody _json(
@@ -220,7 +204,7 @@ class _Browser {
 
 String _success(String state) {
   final query = Uri(queryParameters: {'code': 'code1', 'state': state}).query;
-  return 'wanderer://oauth-callback?$query';
+  return 'hiiko://oauth-callback?$query';
 }
 
 ResponseBody _issue(RequestOptions _) =>
@@ -245,7 +229,6 @@ Future<_Harness> _harness({
   _Answer appState = _issue,
   String Function(String sentState) browser = _success,
   List<Override> overrides = const [],
-  bool selectServer = false,
 }) async {
   final server = _Server(appState);
   final fakeBrowser = _Browser(browser)..install();
@@ -256,19 +239,13 @@ Future<_Harness> _harness({
       cookieJarProvider.overrideWithValue(
         PersistCookieJar(storage: _MemoryCookieStorage()),
       ),
-      serverSelectionProvider.overrideWith(
-        selectServer ? _ServerSelected.new : _NoServerSelected.new,
-      ),
       ...overrides,
     ],
   );
   addTearDown(container.dispose);
   container.listen(authProvider, (_, _) {});
-  container.listen(serverSelectionProvider, (_, _) {});
-  await container.read(serverSelectionProvider.future);
   await container.read(authProvider.future);
 
-  container.read(apiProvider.notifier).updateBaseUrl(_server.url);
   container.read(apiProvider).httpClientAdapter = server;
   return _Harness(server, fakeBrowser, container);
 }
@@ -297,7 +274,7 @@ void main() {
       final opened = h.browser.opened.single;
       expect(opened.queryParameters['state'], _issuedState);
       expect(opened.query, isNot(contains(_pocketbaseState)));
-      expect(opened.queryParameters['client_id'], 'wanderer');
+      expect(opened.queryParameters['client_id'], 'hiiko');
       expect(
         opened.queryParameters['redirect_uri'],
         'https://server.example/login/redirect',
@@ -325,41 +302,24 @@ void main() {
         'state-2',
       ]);
     });
-
-    test('asks only after the compatibility check passed', () async {
-      final h = await _harness(
-        selectServer: true,
-        overrides: [
-          serverCompatibilityProvider(_server.url).overrideWith(
-            (ref) async => const ServerCompatibility(false, '0.20.0'),
-          ),
-        ],
-      );
-
-      await h.login();
-
-      expect(h.error, isA<IncompatibleServerException>());
-      expect(h.server.requests, isEmpty);
-      expect(h.browser.opened, isEmpty);
-    });
   });
 
   group('rejects a callback that does not match', () {
     for (final (name, callback) in [
-      ('another state', 'wanderer://oauth-callback?code=code1&state=other'),
+      ('another state', 'hiiko://oauth-callback?code=code1&state=other'),
       (
         'the issued state with a suffix',
-        'wanderer://oauth-callback?code=code1&state=$_issuedState.wanderer-app',
+        'hiiko://oauth-callback?code=code1&state=$_issuedState.hiiko-app',
       ),
       (
         'the unsigned PocketBase state',
-        'wanderer://oauth-callback?code=code1&state=$_pocketbaseState',
+        'hiiko://oauth-callback?code=code1&state=$_pocketbaseState',
       ),
       (
         'the marker state',
-        'wanderer://oauth-callback?code=code1&state=$_legacyState',
+        'hiiko://oauth-callback?code=code1&state=$_legacyState',
       ),
-      ('no state', 'wanderer://oauth-callback?code=code1'),
+      ('no state', 'hiiko://oauth-callback?code=code1'),
     ]) {
       test(name, () async {
         final h = await _harness(browser: (_) => callback);
@@ -374,7 +334,7 @@ void main() {
     test('without showing the error text it carries', () async {
       final h = await _harness(
         browser: (_) =>
-            'wanderer://oauth-callback?error=x&error_description=Call%20me'
+            'hiiko://oauth-callback?error=x&error_description=Call%20me'
             '&state=other',
       );
 
@@ -386,7 +346,7 @@ void main() {
 
     test('a matching state without a code', () async {
       final h = await _harness(
-        browser: (state) => 'wanderer://oauth-callback?state=$state',
+        browser: (state) => 'hiiko://oauth-callback?state=$state',
       );
 
       await h.login();
@@ -399,7 +359,7 @@ void main() {
   test('reports the error of a matching callback', () async {
     final h = await _harness(
       browser: (state) =>
-          'wanderer://oauth-callback?error=access_denied'
+          'hiiko://oauth-callback?error=access_denied'
           '&error_description=Denied%20at%20the%20provider&state=$state',
     );
 

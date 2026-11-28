@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/util/trail/route_location.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/util/trail/route_location.dart';
 
 // ---------------------------------------------------------------------------
 // Pure-function tests for util/trail/route_location.dart. No ProviderScope, no

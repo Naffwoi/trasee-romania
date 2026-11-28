@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/models/settings.dart';
+import 'package:hiiko/models/settings.dart';
 
 @Entity()
 class SettingsEntity {

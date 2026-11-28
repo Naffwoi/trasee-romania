@@ -6,11 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gpx/gpx.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/actions/import_trail_file.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/actions/import_trail_file.dart';
 
 /// Fakes any Dio traffic `transcodeToGpx`/`buildLocalTrail`'s reverse-geocode
 /// step might issue. Mirrors the `_FakeApi` pattern in

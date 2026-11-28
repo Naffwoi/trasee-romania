@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"pocketbase/util"
 	"time"
 
@@ -16,7 +15,7 @@ import (
 
 // create outgoing follow activity
 func CreateFollowActivity(app core.App, follow *core.Record) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -223,7 +222,7 @@ func processInstanceFollow(app core.App, followCollection *core.Collection, acto
 
 // process incoming follow activity
 func ProcessFollowActivity(app core.App, actor *core.Record, activity pub.Activity) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -313,7 +312,7 @@ func ProcessFollowActivity(app core.App, actor *core.Record, activity pub.Activi
 // CreateAcceptFollowActivity delivers an Accept wrapping the stored incoming
 // Follow, signed as the local instance actor.
 func CreateAcceptFollowActivity(app core.App, follow *core.Record) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -366,7 +365,7 @@ func CreateAcceptFollowActivity(app core.App, follow *core.Record) error {
 // CreateRejectFollowActivity delivers a Reject wrapping the stored incoming
 // Follow, signed as the local instance actor.
 func CreateRejectFollowActivity(app core.App, follow *core.Record) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}

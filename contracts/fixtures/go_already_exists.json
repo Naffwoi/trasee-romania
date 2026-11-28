@@ -1,0 +1,8 @@
+{
+  "code": "already_exists",
+  "details": {
+    "id": "trail0000000001"
+  },
+  "error": "already_exists",
+  "message": "Record already exists"
+}

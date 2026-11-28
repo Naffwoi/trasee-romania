@@ -292,7 +292,7 @@
 <svelte:head>
     <title
         >{$formData.id ? `${$formData.name} | ${$_("edit")}` : $_("new-list")} |
-        wanderer</title
+        hiiko</title
     >
 </svelte:head>
 

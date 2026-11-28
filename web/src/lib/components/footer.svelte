@@ -1,70 +1,46 @@
-<script>
-    import LogoTextLightWithVersion from "./logo/logo_text_light_with_version.svelte";
+<script lang="ts">
+    import { theme, toggleTheme } from "#lib/stores/theme_store.ts";
     import { _ } from "svelte-i18n";
 </script>
 
 <footer
-    class="app-footer bg-footer-background text-white w-full grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-y-8 gap-x-12 p-12 mt-12 rounded-t-3xl"
+    class="app-footer bg-menu-background text-text-muted w-full border-t border-border"
 >
-    <div class="col-span-2 md:col-span-1">
-        <LogoTextLightWithVersion></LogoTextLightWithVersion>
-    </div>
-    <div>
-        <h5 class="font-semibold">Resources</h5>
-        <ul class="mt-4 text-sm">
-            <li>
-                <a href="https://wanderer.to/run/installation/quick/"
-                    >{$_("documentation")}</a
-                >
-            </li>
-            <li>
-                <a href="https://wanderer.to/api-reference"
-                    >{$_("api-documentation")}</a
-                >
-            </li>
-            <li><a href="https://pocketbase.io/">PocketBase</a></li>
-            <li><a href="https://www.meilisearch.com/">meilisearch</a></li>
-        </ul>
-    </div>
-    <div>
-        <h5 class="font-semibold">wanderer</h5>
-        <ul class="mt-4 text-sm">
-            <li>
-                <a href="https://wanderer.to">{$_("about")}</a>
-            </li>
-            <li>
-                <a href="https://wanderer.to/#features">{$_("features")}</a>
-            </li>
-            <li>
-                <a href="https://wanderer.to/changelog/"
-                    >{$_("changelog")}</a
-                >
-            </li>
-            <li>
-                <a href="https://github.com/open-wanderer/wanderer/blob/main/LICENSE"
-                    >{$_("license")}</a
-                >
-            </li>
-        </ul>
-    </div>
-    <div>
-        <h5 class="font-semibold">Community</h5>
-        <ul class="mt-4 text-sm">
-            <li><a href="https://github.com/open-wanderer/wanderer">GitHub</a></li>
-            <li>
-                <a href="https://github.com/open-wanderer/wanderer/issues">Issues</a>
-            </li>
-            <li>
-                <a href="https://github.com/open-wanderer/wanderer/pulls"
-                    >{$_("contribute")}</a
-                >
-            </li>
-        </ul>
+    <div
+        class="max-w-[1440px] mx-auto px-6 sm:px-[88px] py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[13px] sm:text-sm"
+    >
+        <span>{$_("site-footer-slim-left")}</span>
+
+        <div class="flex items-center gap-4">
+            <a href="/privacy" class="hover:text-content transition-colors">
+                {$_("privacy-policy")}
+            </a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms" class="hover:text-content transition-colors">
+                {$_("terms-and-conditions")}
+            </a>
+            <span aria-hidden="true">·</span>
+            <button
+                type="button"
+                onclick={toggleTheme}
+                aria-label={$_("site-nav-toggle-theme")}
+                class="hover:text-content transition-colors cursor-pointer"
+            >
+                {$theme === "light"
+                    ? $_("dark-mode", { default: "Mod întunecat" })
+                    : $_("light-mode", { default: "Mod luminos" })}
+            </button>
+        </div>
+
+        <span>
+            {$_("site-footer-emergency")}:
+            <a href="tel:112" class="hover:text-content font-semibold transition-colors">
+                112
+            </a>
+            · {$_("site-footer-salvamont")}:
+            <a href="tel:0725826668" class="hover:text-content font-semibold transition-colors">
+                0725 826 668
+            </a>
+        </span>
     </div>
 </footer>
-
-<style>
-    footer li:not(:last-child) {
-        margin-bottom: 4px;
-    }
-</style>

@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
 
 /// Shared pre-flight gate for a network-mutating action: call it first,
 /// bail on `false`.

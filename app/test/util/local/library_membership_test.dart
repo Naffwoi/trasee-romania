@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/local/library_membership.dart';
+import 'package:hiiko/util/local/library_membership.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for the offline library's per-account membership rules.

@@ -319,44 +319,44 @@ $ActorCopyWith<$Res>? get author {
 
 
 /// @nodoc
-mixin _$WandererList {
+mixin _$HiikoList {
 
  String get id; String get collectionId; String get name; bool get public; String? get description; String? get avatar; List<String> get trails; String? get iri; ListExpand? get expand; DateTime? get created; DateTime? get updated; String get author;
-/// Create a copy of WandererList
+/// Create a copy of HiikoList
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
-$WandererListCopyWith<WandererList> get copyWith => _$WandererListCopyWithImpl<WandererList>(this as WandererList, _$identity);
+$HiikoListCopyWith<HiikoList> get copyWith => _$HiikoListCopyWithImpl<HiikoList>(this as HiikoList, _$identity);
 
-  /// Serializes this WandererList to a JSON map.
+  /// Serializes this HiikoList to a JSON map.
   Map<String, dynamic> toJson();
 
 
 @override
 bool operator ==(Object other) {
-  final _this = this as WandererList;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WandererList&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.collectionId, _this.collectionId) || other.collectionId == _this.collectionId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.public, _this.public) || other.public == _this.public)&&(identical(other.description, _this.description) || other.description == _this.description)&&(identical(other.avatar, _this.avatar) || other.avatar == _this.avatar)&&const DeepCollectionEquality().equals(other.trails, _this.trails)&&(identical(other.iri, _this.iri) || other.iri == _this.iri)&&(identical(other.expand, _this.expand) || other.expand == _this.expand)&&(identical(other.created, _this.created) || other.created == _this.created)&&(identical(other.updated, _this.updated) || other.updated == _this.updated)&&(identical(other.author, _this.author) || other.author == _this.author));
+  final _this = this as HiikoList;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is HiikoList&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.collectionId, _this.collectionId) || other.collectionId == _this.collectionId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.public, _this.public) || other.public == _this.public)&&(identical(other.description, _this.description) || other.description == _this.description)&&(identical(other.avatar, _this.avatar) || other.avatar == _this.avatar)&&const DeepCollectionEquality().equals(other.trails, _this.trails)&&(identical(other.iri, _this.iri) || other.iri == _this.iri)&&(identical(other.expand, _this.expand) || other.expand == _this.expand)&&(identical(other.created, _this.created) || other.created == _this.created)&&(identical(other.updated, _this.updated) || other.updated == _this.updated)&&(identical(other.author, _this.author) || other.author == _this.author));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-  final _this = this as WandererList;
+  final _this = this as HiikoList;
   return Object.hash(runtimeType,_this.id,_this.collectionId,_this.name,_this.public,_this.description,_this.avatar,const DeepCollectionEquality().hash(_this.trails),_this.iri,_this.expand,_this.created,_this.updated,_this.author);
 }
 
 @override
 String toString() {
-  final _this = this as WandererList;
-  return 'WandererList(id: ${_this.id}, collectionId: ${_this.collectionId}, name: ${_this.name}, public: ${_this.public}, description: ${_this.description}, avatar: ${_this.avatar}, trails: ${_this.trails}, iri: ${_this.iri}, expand: ${_this.expand}, created: ${_this.created}, updated: ${_this.updated}, author: ${_this.author})';
+  final _this = this as HiikoList;
+  return 'HiikoList(id: ${_this.id}, collectionId: ${_this.collectionId}, name: ${_this.name}, public: ${_this.public}, description: ${_this.description}, avatar: ${_this.avatar}, trails: ${_this.trails}, iri: ${_this.iri}, expand: ${_this.expand}, created: ${_this.created}, updated: ${_this.updated}, author: ${_this.author})';
 }
 
 
 }
 
 /// @nodoc
-abstract mixin class $WandererListCopyWith<$Res>  {
-  factory $WandererListCopyWith(WandererList value, $Res Function(WandererList) _then) = _$WandererListCopyWithImpl;
+abstract mixin class $HiikoListCopyWith<$Res>  {
+  factory $HiikoListCopyWith(HiikoList value, $Res Function(HiikoList) _then) = _$HiikoListCopyWithImpl;
 @useResult
 $Res call({
  String id, String collectionId, String name, bool public, String? description, String? avatar, List<String> trails, String? iri, ListExpand? expand, DateTime? created, DateTime? updated, String author
@@ -367,17 +367,17 @@ $ListExpandCopyWith<$Res>? get expand;
 
 }
 /// @nodoc
-class _$WandererListCopyWithImpl<$Res>
-    implements $WandererListCopyWith<$Res> {
-  _$WandererListCopyWithImpl(this._self, this._then);
+class _$HiikoListCopyWithImpl<$Res>
+    implements $HiikoListCopyWith<$Res> {
+  _$HiikoListCopyWithImpl(this._self, this._then);
 
-  final WandererList _self;
-  final $Res Function(WandererList) _then;
+  final HiikoList _self;
+  final $Res Function(HiikoList) _then;
 
-/// Create a copy of WandererList
+/// Create a copy of HiikoList
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? collectionId = null,Object? name = null,Object? public = null,Object? description = freezed,Object? avatar = freezed,Object? trails = null,Object? iri = freezed,Object? expand = freezed,Object? created = freezed,Object? updated = freezed,Object? author = null,}) {
-  return _then(WandererList(
+  return _then(HiikoList(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,collectionId: null == collectionId ? _self.collectionId : collectionId // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -393,7 +393,7 @@ as DateTime?,author: null == author ? _self.author : author // ignore: cast_null
 as String,
   ));
 }
-/// Create a copy of WandererList
+/// Create a copy of HiikoList
 /// with the given fields replaced by the non-null parameter values.
 @override
 @pragma('vm:prefer-inline')
@@ -409,8 +409,8 @@ $ListExpandCopyWith<$Res>? get expand {
 }
 
 
-/// Adds pattern-matching-related methods to [WandererList].
-extension WandererListPatterns on WandererList {
+/// Adds pattern-matching-related methods to [HiikoList].
+extension HiikoListPatterns on HiikoList {
 /// A variant of `map` that fallback to returning `orElse`.
 ///
 /// It is equivalent to doing:
@@ -423,10 +423,10 @@ extension WandererListPatterns on WandererList {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _WandererList value)?  $default,{required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _HiikoList value)?  $default,{required TResult orElse(),}){
 final _that = this;
 switch (_that) {
-case _WandererList() when $default != null:
+case _HiikoList() when $default != null:
 return $default(_that);case _:
   return orElse();
 
@@ -445,10 +445,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _WandererList value)  $default,){
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _HiikoList value)  $default,){
 final _that = this;
 switch (_that) {
-case _WandererList():
+case _HiikoList():
 return $default(_that);case _:
   throw StateError('Unexpected subclass');
 
@@ -466,10 +466,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _WandererList value)?  $default,){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _HiikoList value)?  $default,){
 final _that = this;
 switch (_that) {
-case _WandererList() when $default != null:
+case _HiikoList() when $default != null:
 return $default(_that);case _:
   return null;
 
@@ -489,7 +489,7 @@ return $default(_that);case _:
 
 @optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String collectionId,  String name,  bool public,  String? description,  String? avatar,  List<String> trails,  String? iri,  ListExpand? expand,  DateTime? created,  DateTime? updated,  String author)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
-case _WandererList() when $default != null:
+case _HiikoList() when $default != null:
 return $default(_that.id,_that.collectionId,_that.name,_that.public,_that.description,_that.avatar,_that.trails,_that.iri,_that.expand,_that.created,_that.updated,_that.author);case _:
   return orElse();
 
@@ -510,7 +510,7 @@ return $default(_that.id,_that.collectionId,_that.name,_that.public,_that.descri
 
 @optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String collectionId,  String name,  bool public,  String? description,  String? avatar,  List<String> trails,  String? iri,  ListExpand? expand,  DateTime? created,  DateTime? updated,  String author)  $default,) {final _that = this;
 switch (_that) {
-case _WandererList():
+case _HiikoList():
 return $default(_that.id,_that.collectionId,_that.name,_that.public,_that.description,_that.avatar,_that.trails,_that.iri,_that.expand,_that.created,_that.updated,_that.author);case _:
   throw StateError('Unexpected subclass');
 
@@ -530,7 +530,7 @@ return $default(_that.id,_that.collectionId,_that.name,_that.public,_that.descri
 
 @optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String collectionId,  String name,  bool public,  String? description,  String? avatar,  List<String> trails,  String? iri,  ListExpand? expand,  DateTime? created,  DateTime? updated,  String author)?  $default,) {final _that = this;
 switch (_that) {
-case _WandererList() when $default != null:
+case _HiikoList() when $default != null:
 return $default(_that.id,_that.collectionId,_that.name,_that.public,_that.description,_that.avatar,_that.trails,_that.iri,_that.expand,_that.created,_that.updated,_that.author);case _:
   return null;
 
@@ -542,9 +542,9 @@ return $default(_that.id,_that.collectionId,_that.name,_that.public,_that.descri
 /// @nodoc
 @JsonSerializable()
 
-class _WandererList extends WandererList {
-  const _WandererList({required this.id, this.collectionId = 'lists', required this.name, this.public = false, this.description, this.avatar,  List<String> trails = const [], this.iri, this.expand, this.created, this.updated, this.author = '000000000000000'}): _trails = trails,super._();
-  factory _WandererList.fromJson(Map<String, dynamic> json) => _$WandererListFromJson(json);
+class _HiikoList extends HiikoList {
+  const _HiikoList({required this.id, this.collectionId = 'lists', required this.name, this.public = false, this.description, this.avatar,  List<String> trails = const [], this.iri, this.expand, this.created, this.updated, this.author = '000000000000000'}): _trails = trails,super._();
+  factory _HiikoList.fromJson(Map<String, dynamic> json) => _$HiikoListFromJson(json);
 
 @override final  String id;
 @override@JsonKey() final  String collectionId;
@@ -565,20 +565,20 @@ class _WandererList extends WandererList {
 @override final  DateTime? updated;
 @override@JsonKey() final  String author;
 
-/// Create a copy of WandererList
+/// Create a copy of HiikoList
 /// with the given fields replaced by the non-null parameter values.
 @override @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
-_$WandererListCopyWith<_WandererList> get copyWith => __$WandererListCopyWithImpl<_WandererList>(this, _$identity);
+_$HiikoListCopyWith<_HiikoList> get copyWith => __$HiikoListCopyWithImpl<_HiikoList>(this, _$identity);
 
 @override
 Map<String, dynamic> toJson() {
-  return _$WandererListToJson(this, );
+  return _$HiikoListToJson(this, );
 }
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _WandererList&&(identical(other.id, id) || other.id == id)&&(identical(other.collectionId, collectionId) || other.collectionId == collectionId)&&(identical(other.name, name) || other.name == name)&&(identical(other.public, public) || other.public == public)&&(identical(other.description, description) || other.description == description)&&(identical(other.avatar, avatar) || other.avatar == avatar)&&const DeepCollectionEquality().equals(other.trails, _trails)&&(identical(other.iri, iri) || other.iri == iri)&&(identical(other.expand, expand) || other.expand == expand)&&(identical(other.created, created) || other.created == created)&&(identical(other.updated, updated) || other.updated == updated)&&(identical(other.author, author) || other.author == author));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _HiikoList&&(identical(other.id, id) || other.id == id)&&(identical(other.collectionId, collectionId) || other.collectionId == collectionId)&&(identical(other.name, name) || other.name == name)&&(identical(other.public, public) || other.public == public)&&(identical(other.description, description) || other.description == description)&&(identical(other.avatar, avatar) || other.avatar == avatar)&&const DeepCollectionEquality().equals(other.trails, _trails)&&(identical(other.iri, iri) || other.iri == iri)&&(identical(other.expand, expand) || other.expand == expand)&&(identical(other.created, created) || other.created == created)&&(identical(other.updated, updated) || other.updated == updated)&&(identical(other.author, author) || other.author == author));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -589,15 +589,15 @@ int get hashCode {
 
 @override
 String toString() {
-    return 'WandererList(id: $id, collectionId: $collectionId, name: $name, public: $public, description: $description, avatar: $avatar, trails: $trails, iri: $iri, expand: $expand, created: $created, updated: $updated, author: $author)';
+    return 'HiikoList(id: $id, collectionId: $collectionId, name: $name, public: $public, description: $description, avatar: $avatar, trails: $trails, iri: $iri, expand: $expand, created: $created, updated: $updated, author: $author)';
 }
 
 
 }
 
 /// @nodoc
-abstract mixin class _$WandererListCopyWith<$Res> implements $WandererListCopyWith<$Res> {
-  factory _$WandererListCopyWith(_WandererList value, $Res Function(_WandererList) _then) = __$WandererListCopyWithImpl;
+abstract mixin class _$HiikoListCopyWith<$Res> implements $HiikoListCopyWith<$Res> {
+  factory _$HiikoListCopyWith(_HiikoList value, $Res Function(_HiikoList) _then) = __$HiikoListCopyWithImpl;
 @override @useResult
 $Res call({
  String id, String collectionId, String name, bool public, String? description, String? avatar, List<String> trails, String? iri, ListExpand? expand, DateTime? created, DateTime? updated, String author
@@ -608,17 +608,17 @@ $Res call({
 
 }
 /// @nodoc
-class __$WandererListCopyWithImpl<$Res>
-    implements _$WandererListCopyWith<$Res> {
-  __$WandererListCopyWithImpl(this._self, this._then);
+class __$HiikoListCopyWithImpl<$Res>
+    implements _$HiikoListCopyWith<$Res> {
+  __$HiikoListCopyWithImpl(this._self, this._then);
 
-  final _WandererList _self;
-  final $Res Function(_WandererList) _then;
+  final _HiikoList _self;
+  final $Res Function(_HiikoList) _then;
 
-/// Create a copy of WandererList
+/// Create a copy of HiikoList
 /// with the given fields replaced by the non-null parameter values.
 @override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? collectionId = null,Object? name = null,Object? public = null,Object? description = freezed,Object? avatar = freezed,Object? trails = null,Object? iri = freezed,Object? expand = freezed,Object? created = freezed,Object? updated = freezed,Object? author = null,}) {
-  return _then(_WandererList(
+  return _then(_HiikoList(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,collectionId: null == collectionId ? _self.collectionId : collectionId // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -635,7 +635,7 @@ as String,
   ));
 }
 
-/// Create a copy of WandererList
+/// Create a copy of HiikoList
 /// with the given fields replaced by the non-null parameter values.
 @override
 @pragma('vm:prefer-inline')

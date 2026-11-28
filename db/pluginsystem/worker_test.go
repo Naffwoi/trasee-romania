@@ -260,7 +260,7 @@ func TestRuntimeSessionFatalErrorIsDetectableThroughWrapping(t *testing.T) {
 
 func TestChildEnvWithoutStripsKeys(t *testing.T) {
 	t.Setenv("EXTISM_ENABLE_WASI_OUTPUT", "1")
-	t.Setenv("WANDERER_TEST_KEEP", "yes")
+	t.Setenv("HIIKO_TEST_KEEP", "yes")
 
 	env := childEnvWithout("EXTISM_ENABLE_WASI_OUTPUT")
 	for _, entry := range env {

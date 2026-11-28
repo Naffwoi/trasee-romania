@@ -26,7 +26,7 @@ import (
 // These tests run against a real Meilisearch, because the fakes can only
 // repeat what their author believed about it: how it round-trips floats, when
 // a cancel takes effect, and how it creates a missing index. They use the
-// binary at WANDERER_TEST_MEILISEARCH, or ../search/meilisearch, and are
+// binary at HIIKO_TEST_MEILISEARCH, or ../search/meilisearch, and are
 // skipped when neither exists.
 
 const realMeiliKey = "real-meili-test-master-key-0123456789"
@@ -39,12 +39,12 @@ func startRealMeili(t *testing.T) meilisearch.ServiceManager {
 
 func realMeiliBinary(t *testing.T) string {
 	t.Helper()
-	binary := os.Getenv("WANDERER_TEST_MEILISEARCH")
+	binary := os.Getenv("HIIKO_TEST_MEILISEARCH")
 	if binary == "" {
 		binary = filepath.Join("..", "search", "meilisearch")
 	}
 	if _, err := os.Stat(binary); err != nil {
-		t.Skipf("no Meilisearch binary at %s; set WANDERER_TEST_MEILISEARCH", binary)
+		t.Skipf("no Meilisearch binary at %s; set HIIKO_TEST_MEILISEARCH", binary)
 	}
 	return binary
 }

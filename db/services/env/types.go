@@ -4,7 +4,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/twpayne/go-polyline"
 
@@ -62,16 +61,19 @@ type TrailCorridor struct {
 }
 
 func LoadPublicTrailCorridors(app core.App) ([]TrailCorridor, error) {
-	records := []*core.Record{}
-	err := app.RecordQuery("trails").
-		AndWhere(dbx.NewExp("public = TRUE AND polyline != ''")).
-		All(&records)
-	if err != nil {
+	type trailPolylineRow struct {
+		ID       string `db:"id"`
+		Polyline string `db:"polyline"`
+	}
+	var rows []trailPolylineRow
+	if err := app.DB().NewQuery(
+		"SELECT id, polyline FROM trails WHERE public = TRUE AND polyline != ''",
+	).All(&rows); err != nil {
 		return nil, err
 	}
-	out := make([]TrailCorridor, 0, len(records))
-	for _, r := range records {
-		coords, _, decErr := polyline.DecodeCoords([]byte(r.GetString("polyline")))
+	out := make([]TrailCorridor, 0, len(rows))
+	for _, r := range rows {
+		coords, _, decErr := polyline.DecodeCoords([]byte(r.Polyline))
 		if decErr != nil || len(coords) == 0 {
 			continue
 		}
@@ -84,7 +86,7 @@ func LoadPublicTrailCorridors(app core.App) ([]TrailCorridor, error) {
 			maxLon = math.Max(maxLon, c[1])
 		}
 		out = append(out, TrailCorridor{
-			ID:     r.Id,
+			ID:     r.ID,
 			Coords: coords,
 			MinLat: minLat,
 			MaxLat: maxLat,

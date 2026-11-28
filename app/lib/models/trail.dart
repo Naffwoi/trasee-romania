@@ -1,16 +1,19 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/record.dart';
-import 'package:wanderer/models/trail_summary.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/util/format.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/record.dart';
+import 'package:hiiko/models/trail_summary.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/util/format.dart';
 
 import 'actor.dart';
 import 'category.dart';
 import 'comment.dart';
+import 'photo_credit.dart';
 import 'subcategory.dart';
+
+export 'photo_credit.dart';
 import 'summit_log.dart';
 import 'tag.dart';
 import 'trail_like.dart';
@@ -77,7 +80,7 @@ abstract class Trail with _$Trail, RecordFunctions implements TrailSummary {
     @JsonKey(name: 'elevation_gain') @Default(0) double elevationGain,
     @JsonKey(name: 'elevation_loss') @Default(0) double elevationLoss,
     @Default(0) double duration,
-    // Moving time in seconds for trails recorded in the Wanderer app. No
+    // Moving time in seconds for trails recorded in the hiiko app. No
     // @Default: absence is the meaningful "no moving time known" state
     // -- `duration` always means GPX-derived elapsed time.
     @JsonKey(name: 'moving_duration') double? movingDuration,
@@ -111,7 +114,17 @@ abstract class Trail with _$Trail, RecordFunctions implements TrailSummary {
     @JsonKey(name: 'rail_station_distance_m')
     @Default(0)
     double railStationDistanceM,
+    @JsonKey(name: 'rail_station_lat') double? railStationLat,
+    @JsonKey(name: 'rail_station_lon') double? railStationLon,
     @JsonKey(name: 'is_water_gorge') @Default(false) bool isWaterGorge,
+    @JsonKey(name: 'is_loop') @Default(false) bool isLoop,
+    @JsonKey(name: 'photo_credits', fromJson: photoCreditsFromJson)
+    @Default(<PhotoCredit>[])
+    List<PhotoCredit> photoCredits,
+    @JsonKey(name: 'google_place_id') @Default('') String googlePlaceId,
+    @JsonKey(name: 'rating_avg') @Default(0.0) double ratingAvg,
+    @JsonKey(name: 'rating_count') @Default(0) int ratingCount,
+    @JsonKey(name: 'ascent_count') @Default(0) int ascentCount,
 
     /// This `Trail` instance was read from local storage — it is set only by
     /// [TrailEntity.toModel], where it is hardcoded `true`.
@@ -311,6 +324,8 @@ abstract class TrailFilter with _$TrailFilter {
     // local captures, which have no server id to whitelist.
     @Default(false) bool offlineOnly,
     @Default(false) bool trainAccessible,
+    @Default(false) bool isLoop,
+    double? durationMax,
     required TrailFilterSort
     sort, // "name" | "distance" | "elevation_gain" | "created"
     required SortOrder sortOrder,
@@ -366,18 +381,22 @@ abstract class TrailFilter with _$TrailFilter {
     if (elevationLossMax < elevationLossLimit) {
       parts.add('elevation_loss <= ${elevationLossMax.ceil()}');
     }
+    if (durationMax != null) {
+      parts.add('duration > 0');
+      parts.add('duration <= ${durationMax!.ceil()}');
+    }
 
     // Difficulty
     if (difficulty.isNotEmpty) {
       parts.add('difficulty IN [${difficulty.join(",")}]');
     }
 
-    if (actor != null) {
-      // Author
-      if (author != null) {
-        parts.add('author = ${author!.id}');
-      }
+    // Author filter applies regardless of whether the viewer is signed in.
+    if (author != null && author!.id.isNotEmpty) {
+      parts.add('author = ${author!.id}');
+    }
 
+    if (actor != null && actor.isNotEmpty) {
       // Visibility Logic (Public / Private / Shared)
       if (public != null || private != null || shared != null) {
         List<String> visibilityOrBlocks = [];
@@ -470,6 +489,10 @@ abstract class TrailFilter with _$TrailFilter {
       parts.add('train_accessible = true');
     }
 
+    if (isLoop) {
+      parts.add('is_loop = true');
+    }
+
     // Offline-available: expressed as an explicit id whitelist. Meilisearch
     // has no field for "is this trail's data on THIS device" -- the server
     // does not track downloads at all (`savedByUserIds` is device-local, and
@@ -510,14 +533,14 @@ abstract class TrailFilter with _$TrailFilter {
 @freezed
 abstract class TrailFilterValues with _$TrailFilterValues {
   const factory TrailFilterValues({
-    @JsonKey(name: 'min_distance') required double minDistance,
-    @JsonKey(name: 'max_distance') required double maxDistance,
-    @JsonKey(name: 'min_elevation_gain') required double minElevationGain,
-    @JsonKey(name: 'max_elevation_gain') required double maxElevationGain,
-    @JsonKey(name: 'min_elevation_loss') required double minElevationLoss,
-    @JsonKey(name: 'max_elevation_loss') required double maxElevationLoss,
-    @JsonKey(name: 'min_duration') required double minDuration,
-    @JsonKey(name: 'max_duration') required double maxDuration,
+    @JsonKey(name: 'min_distance') @Default(0) double minDistance,
+    @JsonKey(name: 'max_distance') @Default(0) double maxDistance,
+    @JsonKey(name: 'min_elevation_gain') @Default(0) double minElevationGain,
+    @JsonKey(name: 'max_elevation_gain') @Default(0) double maxElevationGain,
+    @JsonKey(name: 'min_elevation_loss') @Default(0) double minElevationLoss,
+    @JsonKey(name: 'max_elevation_loss') @Default(0) double maxElevationLoss,
+    @JsonKey(name: 'min_duration') @Default(0) double minDuration,
+    @JsonKey(name: 'max_duration') @Default(0) double maxDuration,
   }) = _TrailFilterValues;
 
   factory TrailFilterValues.fromJson(Map<String, dynamic> json) =>
@@ -568,5 +591,10 @@ const List<String> defaultTrailSearchAttributes = [
   "train_accessible",
   "rail_station_name",
   "rail_station_distance_m",
+  "rail_station_lat",
+  "rail_station_lon",
   "is_water_gorge",
+  "is_loop",
+  "rating_avg",
+  "rating_count",
 ];

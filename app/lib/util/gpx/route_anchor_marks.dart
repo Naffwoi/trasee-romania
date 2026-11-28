@@ -1,9 +1,24 @@
 import 'package:gpx/gpx.dart';
 import 'package:xml/xml.dart' show XmlDocument;
 
-/// The namespace [routeAnchorExtension] lives in; identical to the web's
-/// (`web/src/lib/util/gpx_segment_util.ts`).
-const routeAnchorNamespace = 'https://wanderer.to/xmlns/gpx/1';
+/// The current namespace [routeAnchorExtension] is written under; identical to
+/// the web's (`web/src/lib/util/gpx_segment_util.ts`).
+const routeAnchorNamespace = 'https://trasee.skillfy.ro/xmlns/gpx/1';
+
+/// Legacy namespace written by earlier releases; still accepted when reading
+/// stored GPX files.
+const legacyRouteAnchorNamespace = 'https://wanderer.to/xmlns/gpx/1';
+
+/// All GPX XML namespaces recognized for [routeAnchorExtension] when reading.
+const supportedRouteAnchorNamespaces = {
+  routeAnchorNamespace,
+  legacyRouteAnchorNamespace,
+};
+
+/// Returns true when [namespace] matches either the current or legacy GPX
+/// anchor namespace.
+bool isRouteAnchorNamespace(String? namespace) =>
+    namespace != null && supportedRouteAnchorNamespaces.contains(namespace);
 
 /// The mark on each interior leg boundary of a STORED drawn route. The web
 /// writes it on save and export, the app through [serializePlannedRoute],

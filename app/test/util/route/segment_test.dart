@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/models/route_anchor.dart';
-import 'package:wanderer/util/route/segment.dart';
+import 'package:hiiko/models/route_anchor.dart';
+import 'package:hiiko/util/route/segment.dart';
 
 void main() {
   group('segmentKey', () {
@@ -71,6 +71,29 @@ void main() {
 
       expect(first.state, SegmentState.blocked);
       expect(second.state, SegmentState.blocked);
+    });
+
+    test('apportions durationSeconds by polyline length ratio on split', () {
+      const mid = Geographic(lat: 47.001, lon: 9.000);
+      const end = Geographic(lat: 47.004, lon: 9.000);
+      final segment = RouteSegment(
+        beforeAnchorId: 'a1',
+        afterAnchorId: 'a2',
+        polyline: const [a, end],
+        state: SegmentState.routed,
+        durationSeconds: 400.0,
+      );
+
+      final (first, second) = splitSegmentAt(segment, 'new1', mid);
+
+      expect(first.durationSeconds, isNotNull);
+      expect(second.durationSeconds, isNotNull);
+      expect(first.durationSeconds!, closeTo(100.0, 2.0));
+      expect(second.durationSeconds!, closeTo(300.0, 2.0));
+      expect(
+        first.durationSeconds! + second.durationSeconds!,
+        closeTo(400.0, 1e-6),
+      );
     });
   });
 

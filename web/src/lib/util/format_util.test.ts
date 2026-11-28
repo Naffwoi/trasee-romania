@@ -1,5 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { formatHTMLAsText, formatHTMLAsTextPreview } from "./format_util";
+import {
+    formatClock24h,
+    formatDistance,
+    formatElevation,
+    formatHTMLAsText,
+    formatHTMLAsTextPreview,
+    formatTimeHHMM,
+} from "./format_util";
+
+describe("Romanian distance, elevation, duration, and clock formatters", () => {
+    it("formats metric distances with comma decimal and space thousands", () => {
+        expect(formatDistance(undefined)).toBe("-");
+        expect(formatDistance(640)).toBe("640 m");
+        expect(formatDistance(9450)).toBe("9,5 km");
+        expect(formatDistance(12400)).toBe("12,4 km");
+        expect(formatDistance(10000)).toBe("10 km");
+        expect(formatDistance(100400)).toBe("100 km");
+        expect(formatDistance(1200400)).toBe("1 200 km");
+    });
+
+    it("formats elevations with space thousands", () => {
+        expect(formatElevation(undefined)).toBe("-");
+        expect(formatElevation(880)).toBe("880 m");
+        expect(formatElevation(1420)).toBe("1 420 m");
+        expect(formatElevation(2495)).toBe("2 495 m");
+    });
+
+    it("formats durations as H h MM, H h, or M min", () => {
+        expect(formatTimeHHMM(undefined)).toBe("-");
+        expect(formatTimeHHMM(0)).toBe("0 min");
+        expect(formatTimeHHMM(45 * 60)).toBe("45 min");
+        expect(formatTimeHHMM(2 * 3600 + 38 * 60)).toBe("2 h 38");
+        expect(formatTimeHHMM(5 * 3600 + 42 * 60)).toBe("5 h 42");
+        expect(formatTimeHHMM(4 * 3600)).toBe("4 h");
+    });
+
+    it("formats 24-hour clock strings", () => {
+        expect(formatClock24h(new Date(2026, 6, 1, 7, 5))).toBe("07:05");
+        expect(formatClock24h(new Date(2026, 6, 1, 19, 42))).toBe("19:42");
+    });
+});
 
 describe("formatHTMLAsText", () => {
     it("returns an empty string for missing input", () => {

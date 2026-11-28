@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/provider/toast_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
 
 class ToastOverlay extends ConsumerWidget {
   final Widget child;

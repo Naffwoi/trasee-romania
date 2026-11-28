@@ -4,7 +4,7 @@ import TrackSegment from "#lib/models/gpx/track-segment.ts";
 import { haversineDistance } from "#lib/models/gpx/utils.ts";
 import Waypoint from "#lib/models/gpx/waypoint.ts";
 import { type RoutingOptions, type ValhallaAnchor, type ValhallaHeightResponse, type ValhallaRouteResponse } from "#lib/models/valhalla.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import { decodePolyline, encodePolyline } from "#lib/util/polyline_util.ts";
 import { renderValhallaAnchorMarker, valhallaAnchorTitle } from "#lib/util/valhalla_anchor_util.ts";
 import { applyChangeset, diff, revertChangeset, type Changeset } from 'json-diff-ts';
@@ -98,12 +98,7 @@ export async function calculateRouteBetween(startLat: number, startLon: number, 
             ...costingBody
         }
 
-        let r = await fetch("/api/v1/valhalla/route", { method: "POST", body: JSON.stringify(requestBody) })
-
-        if (!r.ok) {
-            const response = await r.json();
-            throw new APIError(r.status, response.message, response.detail)
-        }
+        const r = await ensureOk(await fetch("/api/v1/valhalla/route", { method: "POST", body: JSON.stringify(requestBody) }));
 
         const routeResponse: ValhallaRouteResponse = await r.json();
         shape = routeResponse.trip.legs[0].shape
@@ -113,12 +108,7 @@ export async function calculateRouteBetween(startLat: number, startLon: number, 
         duration = 0;
     }
 
-    const r2 = await fetch("/api/v1/valhalla/height", { method: "POST", body: JSON.stringify({ encoded_polyline: shape }) })
-
-    if (!r2.ok) {
-        const response = await r2.json();
-        throw new APIError(r2.status, response.message, response.detail)
-    }
+    const r2 = await ensureOk(await fetch("/api/v1/valhalla/height", { method: "POST", body: JSON.stringify({ encoded_polyline: shape }) }));
 
     const heightResponse: ValhallaHeightResponse = await r2.json()
     const points = decodePolyline(shape);

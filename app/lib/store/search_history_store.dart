@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:wanderer/entities/search_history_entity.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/search_history_item.dart';
-import 'package:wanderer/objectbox.g.dart';
+import 'package:hiiko/entities/search_history_entity.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/search_history_item.dart';
+import 'package:hiiko/objectbox.g.dart';
 
 /// How many entries one account's history keeps; the oldest fall off.
 const searchHistoryCap = 20;

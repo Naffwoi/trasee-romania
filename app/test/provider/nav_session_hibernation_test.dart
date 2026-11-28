@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/map/center_on_location_button.dart';
-import 'package:wanderer/components/map/location_marker_layer.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/compass_heading_stream_provider.dart';
-import 'package:wanderer/provider/foreground_position_stream_provider.dart';
-import 'package:wanderer/provider/nav_session_hibernation_provider.dart';
+import 'package:hiiko/components/map/center_on_location_button.dart';
+import 'package:hiiko/components/map/location_marker_layer.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/compass_heading_stream_provider.dart';
+import 'package:hiiko/provider/foreground_position_stream_provider.dart';
+import 'package:hiiko/provider/nav_session_hibernation_provider.dart';
+import 'package:hiiko/services/navigation/active_navigation_host.dart';
 
 class _SpyForegroundPositionStream extends ForegroundPositionStream {
   int acquireCalls = 0;
@@ -119,21 +120,77 @@ void main() {
     },
   );
 
-  test('NavSessionHibernation reference-counts overlapping sessions safely', () {
+  test('navSessionActive / navScreenVisible follow the host state', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
+    final host = container.read(activeNavigationHostProvider.notifier);
+    const session = ActiveNavSession(
+      trailId: 't1',
+      trailName: 'T',
+      isRecordingOnly: false,
+    );
 
-    final notifier = container.read(navSessionHibernationProvider.notifier);
-    expect(container.read(navSessionHibernationProvider), isFalse);
+    expect(container.read(navSessionActiveProvider), isFalse);
+    expect(container.read(navScreenVisibleProvider), isFalse);
 
-    notifier.enterNavigationSession();
-    expect(container.read(navSessionHibernationProvider), isTrue);
+    host.start(session, (_) => const SizedBox());
+    expect(container.read(navSessionActiveProvider), isTrue);
+    expect(container.read(navScreenVisibleProvider), isTrue);
 
-    notifier.enterNavigationSession();
-    notifier.exitNavigationSession();
-    expect(container.read(navSessionHibernationProvider), isTrue);
+    host.minimise(openMainMap: false);
+    expect(container.read(navSessionActiveProvider), isTrue);
+    expect(container.read(navScreenVisibleProvider), isFalse);
 
-    notifier.exitNavigationSession();
-    expect(container.read(navSessionHibernationProvider), isFalse);
+    host.show();
+    expect(container.read(navScreenVisibleProvider), isTrue);
+
+    host.end();
+    expect(container.read(navSessionActiveProvider), isFalse);
+    expect(container.read(navScreenVisibleProvider), isFalse);
   });
+
+  testWidgets(
+    'map sensors are released while the hike is visible and come back when it is minimised',
+    (tester) async {
+      final gpsSpy = _SpyForegroundPositionStream();
+      final compassSpy = _SpyCompassStream();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            foregroundPositionStreamProvider.overrideWith(() => gpsSpy),
+            compassHeadingStreamProvider.overrideWith(() => compassSpy),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: LocationMarkerLayer()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(gpsSpy.acquireCalls, 1);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LocationMarkerLayer)),
+      );
+      final host = container.read(activeNavigationHostProvider.notifier);
+      host.start(
+        const ActiveNavSession(
+          trailId: 't1',
+          trailName: 'T',
+          isRecordingOnly: false,
+        ),
+        (_) => const SizedBox(),
+      );
+      await tester.pumpAndSettle();
+      expect(gpsSpy.releaseCalls, 1);
+      expect(compassSpy.releaseCalls, 1);
+
+      host.minimise(openMainMap: false);
+      await tester.pumpAndSettle();
+      expect(gpsSpy.acquireCalls, 2);
+      expect(compassSpy.acquireCalls, 2);
+    },
+  );
 }

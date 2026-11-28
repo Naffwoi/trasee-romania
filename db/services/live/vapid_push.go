@@ -13,6 +13,8 @@ import (
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
+
+	"pocketbase/util"
 )
 
 const (
@@ -140,7 +142,11 @@ type VapidDispatcher struct {
 // NewVapidDispatcher creates a dispatcher bound to PocketBase's dataDir.
 func NewVapidDispatcher(dataDir string, customClient *http.Client) *VapidDispatcher {
 	if customClient == nil {
-		customClient = &http.Client{Timeout: defaultPushTimeout}
+		// Push endpoints are client-supplied URLs: dial only public addresses
+		// and never follow redirects. SafeDeliveryClient is deliberately not
+		// rate limited per host, so SOS fanout to many subscribers of one push
+		// service (fcm.googleapis.com) is never throttled.
+		customClient = util.SafeDeliveryClient(defaultPushTimeout)
 	}
 	subj := strings.TrimSpace(os.Getenv("VAPID_SUBJECT"))
 	if subj == "" {
@@ -270,6 +276,14 @@ func (d *VapidDispatcher) DispatchSosPush(
 		p256dh := strings.TrimSpace(t.P256dh)
 		auth := strings.TrimSpace(t.Auth)
 		if endpoint == "" || p256dh == "" || auth == "" {
+			mu.Lock()
+			summary.Failed++
+			mu.Unlock()
+			continue
+		}
+		// Defence in depth: never send to a host outside the Web Push allowlist
+		// (e.g. rows stored before the allowlist existed).
+		if !util.IsAllowedWebPushEndpoint(endpoint) {
 			mu.Lock()
 			summary.Failed++
 			mu.Unlock()

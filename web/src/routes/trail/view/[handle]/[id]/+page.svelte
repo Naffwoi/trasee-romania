@@ -11,7 +11,7 @@
 
 {#if data.trail}
     <MetaTags
-        title={`${data.trail.name} | ${$_("trail", { values: { n: 1 } })} | wanderer`}
+        title={`${data.trail.name} | ${$_("trail", { values: { n: 1 } })} | hiiko`}
         openGraph={{
             title: data.trail.name,
             description: data.trail.description,

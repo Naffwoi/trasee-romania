@@ -1,17 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/profile/profile_provider.dart';
-import 'package:wanderer/provider/region/region_provider.dart';
-import 'package:wanderer/provider/region/tile_repository_provider.dart';
-import 'package:wanderer/provider/search/search_history_provider.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/provider/trail/local_trail_provider.dart';
-import 'package:wanderer/provider/trail/trail_download_state_provider.dart';
-import 'package:wanderer/provider/trail/trail_library_provider.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
-import 'package:wanderer/provider/account_scope_invalidation.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/profile/profile_provider.dart';
+import 'package:hiiko/provider/region/region_provider.dart';
+import 'package:hiiko/provider/region/tile_repository_provider.dart';
+import 'package:hiiko/provider/search/search_history_provider.dart';
+import 'package:hiiko/provider/settings_provider.dart';
+import 'package:hiiko/provider/trail/local_trail_provider.dart';
+import 'package:hiiko/provider/trail/trail_download_state_provider.dart';
+import 'package:hiiko/provider/trail/trail_library_provider.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/provider/account_scope_invalidation.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for account_scope_invalidation's declarative provider list and its

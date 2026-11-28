@@ -1,4 +1,4 @@
-import { haversineMeters } from "./geo_math";
+import { haversineMeters, smoothFivePoint } from "./geo_math";
 import type { NavTrackPoint, OffTrailPoint } from "./types";
 
 export const TRACK_STRIDE = 5; // [lat, lon, ele, distanceM, gradePct]
@@ -251,15 +251,7 @@ export function parseGpxXmlFastToPackedTrack(xml: string): Float64Array {
 		dists[i] = dists[i - 1] + haversineMeters(lats[i - 1], lons[i - 1], lats[i], lons[i]);
 	}
 
-	const smoothEles = new Float64Array(n);
-	for (let i = 0; i < n; i++) {
-		const radius = Math.min(2, i, n - 1 - i);
-		let sum = 0;
-		for (let k = i - radius; k <= i + radius; k++) {
-			sum += eles[k];
-		}
-		smoothEles[i] = sum / (2 * radius + 1);
-	}
+	const smoothEles = smoothFivePoint(eles);
 
 	const out = new Float64Array(n * TRACK_STRIDE);
 	for (let i = 0; i < n; i++) {

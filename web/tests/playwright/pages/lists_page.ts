@@ -56,9 +56,7 @@ export class ListsPage {
     expect(searchResponse.status(), 'Overview search must succeed').toBe(200);
     await expect(this.page.locator('.list-results')).toHaveAttribute('aria-busy', 'false');
     await expect(this.listItems.first().or(
-      this.page.locator('#list-container').getByRole('img', {
-        name: 'Empty State showing a wanderer going into the distance', exact: true,
-      }),
+      this.page.locator('#list-container img'),
     )).toBeVisible();
     return searchResponse.request().postDataJSON();
   }

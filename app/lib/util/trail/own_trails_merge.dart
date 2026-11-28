@@ -9,10 +9,10 @@
 /// lives with the rest of the trail filtering in `filter.dart`.
 library;
 
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_summary.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_summary.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
 
 /// The local rows that belong in the merged list for the current
 /// connectivity, in the order [readOwnLocalTrails] returned them.

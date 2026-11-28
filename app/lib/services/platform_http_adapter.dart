@@ -7,10 +7,7 @@ import 'package:native_dio_adapter/native_dio_adapter.dart';
 
 /// Pure decision helper so unit tests verify target gating deterministically.
 @visibleForTesting
-bool shouldUseNativeQuicAdapter({
-  required bool isTestEnv,
-  required String os,
-}) {
+bool shouldUseNativeQuicAdapter({required bool isTestEnv, required String os}) {
   if (kIsWeb || isTestEnv) return false;
   return os == 'android' || os == 'ios';
 }

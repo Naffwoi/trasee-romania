@@ -1,26 +1,20 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:wanderer/actions/request_background_location.dart';
-import 'package:go_router/go_router.dart';
-import 'package:maplibre/maplibre.dart';
 import 'package:path/path.dart' as p;
-import 'package:wanderer/components/route_planner/travel_profile_sheet.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/settings.dart';
-import 'package:wanderer/provider/foreground_position_stream_provider.dart';
-import 'package:wanderer/provider/group_session_provider.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/pending_trail_import_provider.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/models/route_travel_bucket.dart';
-import 'package:wanderer/services/tracelet_position_source.dart';
-import 'package:wanderer/actions/import_trail_file.dart';
+import 'package:hiiko/actions/import_trail_file.dart';
+import 'package:hiiko/actions/new_hike_actions.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/plus_menu_sheet.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/group_session_provider.dart';
+import 'package:hiiko/provider/pending_trail_import_provider.dart';
+import 'package:hiiko/provider/smart_outdoor_prefs_provider.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/theme/outdoor_tokens.dart';
+import 'package:hiiko/util/navigation/smart_outdoor_prefs_store.dart'
+    show ActivitySportMode;
 
 class TrailSourceSelectScreen extends ConsumerStatefulWidget {
   const TrailSourceSelectScreen({super.key});
@@ -42,147 +36,6 @@ class _TrailSourceSelectScreenState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _takePendingImport();
     });
-  }
-
-  /// Requests location permission (mirroring `launch_navigation.dart`'s
-  /// `launchNavigation` gate — `NavigationScreen` does not self-request it),
-  /// then waits for a real GPS fix before pushing the trail-less
-  /// GPS-recording session — without this, `NavigationScreen` has no
-  /// `response.shape` to derive a map center from and would briefly open at
-  /// `Geographic(0, 0)`. `_recorderLoading` drives the card's spinner and
-  /// disables all three source cards for the duration, matching
-  /// `_openPlanner`/`_importGpx`'s existing loading-flag pattern.
-  Future<void> _openRecorder(AppLocalizations l10n) async {
-    if (_recorderLoading) return;
-
-    // Same entry-point picker `_openPlanner` uses — a trail-less recording
-    // has no trail category for `costingForCategory` to derive "Follow
-    // roads"' costing from at save time, so the choice is captured here
-    // instead and threaded through to `NavigationScreen.recordingCosting`.
-    final bucket = await showTravelProfileSheet(context);
-    if (!mounted || bucket == null) return;
-
-    void showError(String text) => ref
-        .read(toastProvider.notifier)
-        .add(
-          ToastMessage(
-            type: ToastType.error,
-            icon: FontAwesomeIcons.triangleExclamation,
-            text: text,
-          ),
-        );
-
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      showError(l10n.location_services_disabled);
-      return;
-    }
-
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.deniedForever) {
-      showError(l10n.location_permission_permanently_denied);
-      return;
-    }
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        showError(l10n.location_permission_denied);
-        return;
-      }
-    }
-    // Background location is what keeps tracking alive when the app is
-    // cleared from recents — tracelet stops on task removal without it. Shows
-    // Play's required disclosure before the system prompt on Android; recording
-    // proceeds either way if declined.
-    if (mounted) {
-      permission = await requestBackgroundLocation(context, ref, permission);
-    }
-
-    if (!mounted) return;
-    setState(() => _recorderLoading = true);
-    try {
-      // Settles the app-wide online status before the session starts — fire
-      // and forget. The recorder's map no longer depends on it: the one style
-      // path resolves from the persisted `/map/style-sources` copy when the
-      // network is unreachable.
-      unawaited(ref.read(onlineStatusProvider.notifier).refresh());
-      final pos = await ref
-          .read(foregroundPositionStreamProvider.notifier)
-          .currentFix(timeout: const Duration(seconds: 20));
-      if (!mounted) return;
-      if (pos == null) {
-        showError(l10n.location_unavailable);
-        return;
-      }
-      context.push(
-        '/record',
-        extra: {
-          'lat': pos.latitude,
-          'lon': pos.longitude,
-          'position': seedPositionFrom(pos),
-          'costing': bucket.costing,
-        },
-      );
-    } finally {
-      if (mounted) setState(() => _recorderLoading = false);
-    }
-  }
-
-  Future<void> _openPlanner(AppLocalizations l10n) async {
-    if (_plannerLoading) return;
-    final bucket = await showTravelProfileSheet(context);
-    if (!mounted || bucket == null) return;
-
-    setState(() => _plannerLoading = true);
-    try {
-      final center = await _resolveInitialCenter();
-      if (!mounted) return;
-      context.push(
-        '/route-planner',
-        extra: {
-          'travelProfile': bucket.costing,
-          'costingOptions': bucket.costingOptions,
-          'lat': center.lat,
-          'lon': center.lon,
-        },
-      );
-    } finally {
-      if (mounted) setState(() => _plannerLoading = false);
-    }
-  }
-
-  Future<Geographic> _resolveInitialCenter() async {
-    final settings = ref.read(settingsProvider);
-    final fallback = _fallbackCenter(settings);
-
-    if (settings?.behavior?.allowAutoGeolocate != true) return fallback;
-
-    final pos = await ref
-        .read(foregroundPositionStreamProvider.notifier)
-        .currentFix(timeout: const Duration(seconds: 4));
-    if (pos == null) return fallback;
-    return Geographic(lat: pos.latitude, lon: pos.longitude);
-  }
-
-  Geographic _fallbackCenter(Settings? settings) {
-    final loc = settings?.location;
-    if (loc != null) return Geographic(lat: loc.lat, lon: loc.lon);
-
-    return const Geographic(lat: 45.9, lon: 25.0);
-  }
-
-  Future<void> _importGpx(AppLocalizations l10n) async {
-    if (_importLoading) return;
-
-    final result = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: trailImportExtensions,
-    );
-    final picked = result?.files.single;
-    final path = picked?.path;
-    if (picked == null || path == null) return;
-
-    await _importFile(path, picked.name, l10n);
   }
 
   /// Imports a file the OS handed to the app ("Open with" or the share sheet),
@@ -221,14 +74,61 @@ class _TrailSourceSelectScreenState
     }
   }
 
+  Future<void> _handleSelect(PlusMenuAction action) async {
+    if (_importLoading || _plannerLoading || _recorderLoading) return;
+    switch (action) {
+      case PlusMenuAction.record:
+        await startRecording(
+          context,
+          ref,
+          onLoadingChanged: (loading) {
+            if (mounted) setState(() => _recorderLoading = loading);
+          },
+        );
+      case PlusMenuAction.draw:
+        await openPlanner(
+          context,
+          ref,
+          onLoadingChanged: (loading) {
+            if (mounted) setState(() => _plannerLoading = loading);
+          },
+        );
+      case PlusMenuAction.group:
+        await openGlobalGroupSheet(context, ref);
+      case PlusMenuAction.importFile:
+        await pickAndImportTrailFile(
+          context,
+          ref,
+          onLoadingChanged: (loading) {
+            if (mounted) setState(() => _importLoading = loading);
+          },
+        );
+    }
+  }
+
+  PlusMenuAction? get _loadingAction {
+    if (_recorderLoading) return PlusMenuAction.record;
+    if (_plannerLoading) return PlusMenuAction.draw;
+    if (_importLoading) return PlusMenuAction.importFile;
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isOnline = ref.watch(onlineStatusProvider);
-    final isRo = !Localizations.localeOf(context)
-        .languageCode
-        .toLowerCase()
-        .startsWith('en');
+    final theme = Theme.of(context);
+    final tokens = OutdoorTokens.of(context);
+    final isDark = theme.brightness == Brightness.dark && !tokens.isSunMode;
+
+    final canvasColor = tokens.isSunMode
+        ? HiikoTokens.surface
+        : (isDark ? HiikoTokens.darkBackground : HiikoTokens.sage);
+    final cardSurface = tokens.isSunMode
+        ? HiikoTokens.surface
+        : (isDark ? HiikoTokens.darkSurface : HiikoTokens.surface);
+    final borderColor = tokens.isSunMode
+        ? HiikoTokens.ink
+        : (isDark ? HiikoTokens.darkBorder : HiikoTokens.border);
 
     // Deferred: [_takePendingImport] clears the provider, which must not
     // happen while it is still notifying its listeners.
@@ -239,168 +139,175 @@ class _TrailSourceSelectScreenState
       });
     });
 
-    // Any in-flight action disables all three cards, so a second tap cannot
-    // race the first.
     final busy = _importLoading || _plannerLoading || _recorderLoading;
-
-    final networkBlocked = busy || !isOnline;
+    final selectedSportMode = ref.watch(preferredSportModeProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.new_trail),
+      backgroundColor: canvasColor,
+      appBar: HiikoPageHeader(
+        backgroundColor: canvasColor,
+        titleText: l10n.plus_title,
         automaticallyImplyLeading: false,
       ),
-      body: ListView(
-        // Clears the shell's bottom app bar and the docked FAB's overhang.
+      body: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
-          12,
-          0,
-          12,
+          16,
+          8,
+          16,
           MediaQuery.paddingOf(context).bottom + 24,
         ),
-        children: [
-          _SourceActionCard(
-            icon: FontAwesomeIcons.route,
-            title: l10n.trail_source_planner,
-            description: l10n.trail_source_planner_description,
-            isLoading: _plannerLoading,
-            onTap: networkBlocked ? null : () => _openPlanner(l10n),
-          ),
-          const SizedBox(height: 8),
-          _SourceActionCard(
-            icon: FontAwesomeIcons.solidCircleDot,
-            title: l10n.trail_source_record,
-            description: l10n.trail_source_record_description,
-            isLoading: _recorderLoading,
-            onTap: busy ? null : () => _openRecorder(l10n),
-          ),
-          const SizedBox(height: 8),
-          _SourceActionCard(
-            icon: FontAwesomeIcons.fileArrowUp,
-            title: l10n.trail_source_import,
-            description: l10n.trail_source_import_description,
-            isLoading: _importLoading,
-            onTap: busy ? null : () => _importGpx(l10n),
-          ),
-          const SizedBox(height: 8),
-          _SourceActionCard(
-            key: const ValueKey('source-select-group-card'),
-            icon: FontAwesomeIcons.userGroup,
-            title: isRo
-                ? 'Grup pe traseu / Planifică tură'
-                : 'Trail group / Plan hike',
-            description: isRo
-                ? 'Creează rapid un grup live (inclusiv prin Bluetooth fără semnal), intră cu cod sau organizează o tură.'
-                : 'Start a live group (including offline Bluetooth mesh), join with a 6-character code, or plan a hike.',
-            onTap: busy ? null : () => openGlobalGroupSheet(context, ref),
-          ),
-        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _SportModeSelector(
+              selectedMode: selectedSportMode,
+              enabled: !busy,
+              onSelect: (mode) {
+                unawaited(
+                  ref
+                      .read(smartOutdoorPrefsProvider.notifier)
+                      .setPreferredSportMode(mode),
+                );
+              },
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: cardSurface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: borderColor,
+                  width: tokens.borderWidth,
+                ),
+              ),
+              child: PlusMenuList(
+                busy: busy,
+                loadingAction: _loadingAction,
+                onSelect: _handleSelect,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _SourceActionCard extends StatelessWidget {
-  final FaIconData icon;
-  final String title;
-  final String description;
-  final VoidCallback? onTap;
-  final bool isLoading;
-
-  const _SourceActionCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.description,
-    this.onTap,
-    this.isLoading = false,
+class _SportModeSelector extends StatelessWidget {
+  const _SportModeSelector({
+    required this.selectedMode,
+    required this.enabled,
+    required this.onSelect,
   });
+
+  final ActivitySportMode selectedMode;
+  final bool enabled;
+  final ValueChanged<ActivitySportMode> onSelect;
+
+  static String _labelFor(AppLocalizations l10n, ActivitySportMode mode) =>
+      switch (mode) {
+        ActivitySportMode.hiking => l10n.winterSportHiking,
+        ActivitySportMode.skiTouring => l10n.winterSportSkiTouring,
+        ActivitySportMode.alpineSki => l10n.winterSportAlpineSki,
+        ActivitySportMode.snowboard => l10n.winterSportSnowboard,
+        ActivitySportMode.snowshoe => l10n.winterSportSnowshoe,
+      };
+
+  static IconData _iconFor(ActivitySportMode mode) => switch (mode) {
+    ActivitySportMode.hiking => Icons.hiking_rounded,
+    ActivitySportMode.skiTouring => Icons.terrain_rounded,
+    ActivitySportMode.alpineSki => Icons.downhill_skiing_rounded,
+    ActivitySportMode.snowboard => Icons.snowboarding_rounded,
+    ActivitySportMode.snowshoe => Icons.snowshoeing_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final disabled = onTap == null && !isLoading;
+    final tokens = OutdoorTokens.of(context);
+    final isDark = theme.brightness == Brightness.dark && !tokens.isSunMode;
 
-    final resolvedBgColor = disabled
-        ? theme.colorScheme.onSurface.withValues(alpha: 0.05)
-        : theme.colorScheme.secondaryContainer.withValues(alpha: 0.4);
-    final resolvedIconColor = disabled
-        ? theme.colorScheme.onSurface.withValues(alpha: 0.38)
-        : theme.colorScheme.onSurface.withValues(alpha: 1);
-    final resolvedTitleColor = disabled
-        ? theme.colorScheme.onSurface.withValues(alpha: 0.38)
-        : null;
-    final resolvedDescriptionColor = disabled
-        ? theme.colorScheme.onSurface.withValues(alpha: 0.38)
-        : theme.colorScheme.onSurface.withValues(alpha: 0.6);
-    final resolvedBorderColor = disabled
-        ? theme.colorScheme.outline.withValues(alpha: 0.3)
-        : theme.colorScheme.outline;
+    final cardSurface = tokens.isSunMode
+        ? HiikoTokens.surface
+        : (isDark ? HiikoTokens.darkSurface : HiikoTokens.surface);
+    final borderColor = tokens.isSunMode
+        ? HiikoTokens.ink
+        : (isDark ? HiikoTokens.darkBorder : HiikoTokens.border);
+    final inkPrimary = tokens.isSunMode
+        ? Colors.black
+        : (isDark ? HiikoTokens.darkInk : HiikoTokens.ink);
+    final inkSecondary = tokens.isSunMode
+        ? Colors.black
+        : (isDark ? HiikoTokens.darkTextSecondary : HiikoTokens.textSecondary);
+    final accentPrimary = tokens.isSunMode
+        ? HiikoTokens.sunPrimary
+        : (isDark ? HiikoTokens.darkPrimary : HiikoTokens.forest);
+    final onAccentPrimary = tokens.isSunMode
+        ? Colors.white
+        : (isDark ? HiikoTokens.darkOnPrimary : Colors.white);
 
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: resolvedBorderColor),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
+    return Column(
+      key: const ValueKey('trail-source-sport-mode-selector'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text(
+            l10n.winterSportModeLabel,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontFamily: HiikoTokens.fontFamily,
+              color: inkSecondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: resolvedBgColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: FaIcon(icon, color: resolvedIconColor),
-              ),
-              const SizedBox(width: 16),
-
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: resolvedTitleColor,
+              for (var i = 0; i < ActivitySportMode.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Builder(
+                  builder: (context) {
+                    final mode = ActivitySportMode.values[i];
+                    final isSelected = mode == selectedMode;
+                    return ChoiceChip(
+                      key: ValueKey('sport-mode-chip-${mode.name}'),
+                      selected: isSelected,
+                      showCheckmark: false,
+                      avatar: Icon(
+                        _iconFor(mode),
+                        size: 16,
+                        color: isSelected ? onAccentPrimary : inkSecondary,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: resolvedDescriptionColor,
+                      label: Text(_labelFor(l10n, mode)),
+                      labelStyle: theme.textTheme.labelMedium?.copyWith(
+                        fontFamily: HiikoTokens.fontFamily,
+                        color: isSelected ? onAccentPrimary : inkPrimary,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ),
-                  ],
+                      selectedColor: accentPrimary,
+                      backgroundColor: cardSurface,
+                      side: BorderSide(
+                        color: isSelected ? accentPrimary : borderColor,
+                        width: tokens.borderWidth,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      onSelected: enabled ? (_) => onSelect(mode) : null,
+                    );
+                  },
                 ),
-              ),
-              const SizedBox(width: 16),
-
-              if (isLoading)
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else
-                FaIcon(
-                  FontAwesomeIcons.chevronRight,
-                  size: 16,
-                  color: disabled
-                      ? theme.colorScheme.onSurface.withValues(alpha: 0.38)
-                      : null,
-                ),
+              ],
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 }

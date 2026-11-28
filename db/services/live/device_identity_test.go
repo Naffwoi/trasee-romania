@@ -66,23 +66,29 @@ func TestResolveRequestDeviceHashHeaderAndQueryPrecedence(t *testing.T) {
 	headerTok := strings.Repeat("a", 32)
 	queryTok := strings.Repeat("b", 32)
 
-	// 1. Header wins over query
+	// 1. Header wins over query (not from query)
 	reqBoth := httptest.NewRequest("GET", "/api/v1/live/stream?deviceToken="+queryTok, nil)
 	reqBoth.Header.Set("X-Device-Token", headerTok)
-	gotHash, err := ResolveRequestDeviceHash(reqBoth, true, true, "")
+	gotHash, fromQuery, err := ResolveRequestDeviceHashWithSource(reqBoth, true, true, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if fromQuery {
+		t.Fatalf("expected fromQuery=false when X-Device-Token header is set")
 	}
 	wantHeaderHash, _ := ComputeDeviceHash(headerTok, "")
 	if gotHash != wantHeaderHash {
 		t.Fatalf("header token should win over query token: got=%q want=%q", gotHash, wantHeaderHash)
 	}
 
-	// 2. Query accepted when allowQueryToken=true (EventSource browser)
+	// 2. Query accepted when allowQueryToken=true (compatibility fallback)
 	reqQuery := httptest.NewRequest("GET", "/api/v1/live/stream?deviceToken="+queryTok, nil)
-	gotQueryHash, err := ResolveRequestDeviceHash(reqQuery, true, true, "")
+	gotQueryHash, fromQuery, err := ResolveRequestDeviceHashWithSource(reqQuery, true, true, "")
 	if err != nil {
 		t.Fatalf("unexpected query token error: %v", err)
+	}
+	if !fromQuery {
+		t.Fatalf("expected fromQuery=true when token comes from ?deviceToken= query param")
 	}
 	wantQueryHash, _ := ComputeDeviceHash(queryTok, "")
 	if gotQueryHash != wantQueryHash {

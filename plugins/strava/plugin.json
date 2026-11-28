@@ -3,7 +3,7 @@
   "id": "strava",
   "type": "trails",
   "name": "Strava",
-  "description": "Imports Strava routes, activities and photos into wanderer.",
+  "description": "Imports Strava routes, activities and photos into hiiko.",
   "version": "0.1.1",
   "runtime": {
     "type": "wasm",
@@ -201,26 +201,26 @@
   },
   "metadata": {
     "descriptions": {
-      "cs": "Synchronizuje vaše trasy a aktivity z aplikace Strava s Wandererem v pravidelných intervalech.",
-      "de": "Importiert Strava-Routen, Aktivitäten und Fotos in wanderer.",
-      "en": "Imports Strava routes, activities and photos into wanderer.",
-      "es": "Sincroniza tus recorridos y actividades de Strava con Wanderer en intervalos regulares.",
-      "eu": "Zure stravako ibilbideak wandererekin sinkronizatzen ditu aldian behin.",
-      "fr": "Synchronisez vos itinéraires et vos activités Strava avec wanderer à intervalles réguliers.",
-      "it": "Syncs your strava routes & activities with wanderer in regular intervals.",
-      "hu": "Syncs your strava routes & activities with wanderer in regular intervals.",
-      "nl": "Synchroniseert je Strava-routes en -activiteiten met Wanderer op regelmatige tijdstippen.",
-      "no": "Synkroniserer dine Strava-ruter og aktiviteter med Wanderer med jevne mellomrom.",
-      "pl": "Synchronizuje trasy i aktywność z wanderer w równych odstępach.",
-      "pt": "Syncs your strava routes & activities with wanderer in regular intervals.",
-      "ro": "Importă rutele, activitățile și fotografiile din Strava în wanderer.",
+      "cs": "Synchronizuje vaše trasy a aktivity z aplikace Strava s hiiko v pravidelných intervalech.",
+      "de": "Importiert Strava-Routen, Aktivitäten und Fotos in hiiko.",
+      "en": "Imports Strava routes, activities and photos into hiiko.",
+      "es": "Sincroniza tus recorridos y actividades de Strava con hiiko en intervalos regulares.",
+      "eu": "Zure stravako ibilbideak hiiko-rekin sinkronizatzen ditu aldian behin.",
+      "fr": "Synchronisez vos itinéraires et vos activités Strava avec hiiko à intervalles réguliers.",
+      "it": "Syncs your strava routes & activities with hiiko in regular intervals.",
+      "hu": "Syncs your strava routes & activities with hiiko in regular intervals.",
+      "nl": "Synchroniseert je Strava-routes en -activiteiten met hiiko op regelmatige tijdstippen.",
+      "no": "Synkroniserer dine Strava-ruter og aktiviteter med hiiko med jevne mellomrom.",
+      "pl": "Synchronizuje trasy i aktywność z hiiko w równych odstępach.",
+      "pt": "Syncs your strava routes & activities with hiiko in regular intervals.",
+      "ro": "Importă rutele, activitățile și fotografiile din Strava în hiiko.",
       "ru": "Синхронизирует ваши данные со Strava.",
-      "zh": "定期与strava同步您的wanderer路线和活动。"
+      "zh": "定期与strava同步您的hiiko路线和活动。"
     },
     "information": {
-      "de": "Dieses Plugin verbindet wanderer über die offizielle API mit deinem Strava-Konto. Es importiert gespeicherte Routen, Aktivitäten und zugehörige Fotos. Für die Verbindung hinterlegst du die Zugangsdaten einer Strava-API-Anwendung und autorisierst den Zugriff. Ein Startdatum hilft dabei, große bestehende Aktivitätssammlungen schrittweise zu synchronisieren und API-Limits einzuhalten.",
-      "en": "This plugin connects wanderer to your Strava account through the official API. It imports saved routes, activities and their photos. To connect, provide credentials for a Strava API application and authorize access. A start date helps synchronize large existing activity collections gradually and stay within API limits.",
-      "ro": "Acest plugin conectează wanderer la contul tău Strava prin API-ul oficial. Importă rutele salvate, activitățile și fotografiile acestora. Pentru conectare, introdu datele unei aplicații API Strava și autorizează accesul. O dată de început ajută la sincronizarea treptată a colecțiilor mari de activități și la respectarea limitelor API."
+      "de": "Dieses Plugin verbindet hiiko über die offizielle API mit deinem Strava-Konto. Es importiert gespeicherte Routen, Aktivitäten und zugehörige Fotos. Für die Verbindung hinterlegst du die Zugangsdaten einer Strava-API-Anwendung und autorisierst den Zugriff. Ein Startdatum hilft dabei, große bestehende Aktivitätssammlungen schrittweise zu synchronisieren und API-Limits einzuhalten.",
+      "en": "This plugin connects hiiko to your Strava account through the official API. It imports saved routes, activities and their photos. To connect, provide credentials for a Strava API application and authorize access. A start date helps synchronize large existing activity collections gradually and stay within API limits.",
+      "ro": "Acest plugin conectează hiiko la contul tău Strava prin API-ul oficial. Importă rutele salvate, activitățile și fotografiile acestora. Pentru conectare, introdu datele unei aplicații API Strava și autorizează accesul. O dată de început ajută la sincronizarea treptată a colecțiilor mari de activități și la respectarea limitelor API."
     },
     "homepageUrl": "https://www.strava.com/",
     "icons": {

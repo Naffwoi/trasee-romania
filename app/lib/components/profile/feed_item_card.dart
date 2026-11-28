@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/actor.dart';
-import 'package:wanderer/models/feed_item.dart';
-import 'package:wanderer/components/trail/trail_list_item.dart';
-import 'package:wanderer/components/list/list_list_item.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/actor.dart';
+import 'package:hiiko/models/feed_item.dart';
+import 'package:hiiko/components/trail/trail_list_item.dart';
+import 'package:hiiko/components/list/list_list_item.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 String _formatCreated(String created) {

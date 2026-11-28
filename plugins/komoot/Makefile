@@ -8,7 +8,7 @@ build: manifest
 
 manifest:
 	mkdir -p $(DIST_DIR)
-	go run github.com/open-wanderer/wanderer/plugins/sdk/cmd/manifestcheck > $(DIST_DIR)/plugin.json
+	go run hiiko.ro/plugins/sdk/cmd/manifestcheck > $(DIST_DIR)/plugin.json
 	cp assets/icon.svg $(DIST_DIR)/icon.svg
 
 clean:

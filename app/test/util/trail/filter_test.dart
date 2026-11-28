@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/category.dart';
-import 'package:wanderer/models/subcategory.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/util/trail/filter.dart';
+import 'package:hiiko/models/category.dart';
+import 'package:hiiko/models/subcategory.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/util/trail/filter.dart';
 
 // ---------------------------------------------------------------------------
 // Pure-function tests for util/trail/filter.dart. No Store, no provider

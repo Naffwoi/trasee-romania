@@ -40,7 +40,7 @@ function buildSampleTrailGpx(): string {
         .join("\n");
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer-test" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="hiiko-test" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     <name>Sinaia - Vf. Test</name>
     <trkseg>
@@ -300,7 +300,7 @@ window.RealMapLibre = {
             page.evaluate(
                 () =>
                     Boolean((window as any).realMap?.loaded()) &&
-                    Boolean((window as any).__wandererNavTest),
+                    Boolean((window as any).__hiikoNavTest),
             ),
         )
         .toBe(true);
@@ -360,7 +360,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // 2. Walk 300 m along trail -> remaining distance shrinks
         await page.evaluate(() => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             const now = Date.now();
             hook.setCompass(0, 8);
             hook.pushFix({ lat: 45.44, lon: 25.55, accuracy: 8, speed: 1.2, heading: 0, timestampMs: now });
@@ -376,7 +376,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // 3. Stray 110+ m off-trail into forest for 3 fixes with a synthetic DEM sampler
         await page.evaluate(() => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             // Synthetic terrain with a steep knoll right between user (25.5485) and trail (25.5500) at lat=45.4427
             hook.setCustomDemSampler((lat: number, lon: number) => {
                 const base = 900 + ((lat - 45.44) / 0.0135) * 180;
@@ -452,7 +452,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // 4. Walk back within 10 m of trail -> orange reroute clears and green on-trail banner returns
         await page.evaluate(() => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             hook.pushFix({
                 lat: 45.4436,
                 lon: 25.55,
@@ -491,7 +491,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // Push initial fix so map centers on user in 3D follow mode
         await page.evaluate(() => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             hook.setCompass(15, 8);
             hook.pushFix({ lat: 45.44, lon: 25.55, accuracy: 8, speed: 1.0, heading: 0 });
         });
@@ -576,7 +576,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // 1. Calm Preview Mode (> 3 km): Bucharest fix (>100 km away) draws 0 off-trail lines and shows preview strip
         await page.evaluate(() => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             hook.pushFix({
                 lat: 44.4268,
                 lon: 26.032,
@@ -606,7 +606,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
         // 2. Return onto trail, then experience degraded forest canopy GPS (accuracy: 70m at ~55m off-trail)
         const baseTs = 1_700_000_100_000;
         await page.evaluate((t0) => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             hook.pushFix({
                 lat: 45.4409,
                 lon: 25.55,
@@ -622,7 +622,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // Push 3 noisy canopy fixes (~55m East of trail, accuracy: 70m) -> stays on-trail without false alarm!
         await page.evaluate((t0) => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             for (let i = 1; i <= 3; i++) {
                 hook.pushFix({
                     lat: 45.4411 + i * 0.00015,
@@ -644,7 +644,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // Advance 25s with zero new GPS fixes via 1Hz Pace Coaster -> remaining distance decreases smoothly
         await page.evaluate((t0) => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             hook.tickCoasting(t0 + 15_000 + 25_000);
         }, baseTs);
 
@@ -669,7 +669,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         await page.evaluate(
             ({ minLon, maxLon, minLat, maxLat }) => {
-                const hook = (window as any).__wandererNavTest;
+                const hook = (window as any).__hiikoNavTest;
                 const t0 = 1_700_000_500_000;
                 // Start on-trail at ~200m North
                 hook.pushFix({
@@ -714,7 +714,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // Push 3 more parallel fixes northward ~94m West of trail (up to lat=45.4442, directly West of the building)
         await page.evaluate(() => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             const tBase = 1_700_000_540_000;
             const lats = [45.443, 45.4436, 45.4442];
             lats.forEach((lat, idx) => {
@@ -787,7 +787,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // Inject active group session with nearby peer (accuracy: 5m) on the trail at lat=45.4445
         await page.evaluate(() => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             const nowIso = new Date().toISOString();
             hook.setCustomObstacles(null);
             hook.injectGroupSession({
@@ -837,7 +837,7 @@ test.describe("Live Trail Navigation & Off-Trail Rerouting", () => {
 
         // Push a noisy 60m self fix within overlap radius of Diana (5m) -> activates Cooperative "GPS grup"
         await page.evaluate(() => {
-            const hook = (window as any).__wandererNavTest;
+            const hook = (window as any).__hiikoNavTest;
             hook.pushFix({
                 lat: 45.4445,
                 lon: 25.5503,

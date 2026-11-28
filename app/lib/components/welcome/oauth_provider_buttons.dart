@@ -1,29 +1,31 @@
 import 'dart:convert';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/components/base/wanderer_button.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/api_error.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/auth_methods_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/provider/welcome/server_compatibility_provider.dart';
-import 'package:wanderer/util/oauth_app_state.dart';
-import 'package:wanderer/util/server_compatibility.dart';
+import 'package:hiiko/components/base/hiiko_button.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/auth_methods_provider.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/welcome/server_compatibility_provider.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
 
-/// Renders an "or" divider followed by one button per OAuth2 provider
-/// configured on [serverUrl] — meant to sit below the Login/Register buttons
-/// on the welcome screen. Renders nothing while loading, on fetch error, or
-/// when the server has no providers configured, so it never disturbs the
-/// existing layout on servers without OAuth.
+/// Renders an optional "or" divider followed by one button per OAuth2 provider
+/// configured on the server — meant to sit below the Login button or inside
+/// onboarding's account step. Renders nothing while loading, on fetch error,
+/// or when the server has no providers configured.
+///
+/// Error toasts are emitted by the enclosing [LoginScreen] via
+/// [authErrorMessage] so an OAuth failure never produces duplicate toasts.
 class OAuthProviderButtons extends ConsumerStatefulWidget {
-  final String serverUrl;
+  const OAuthProviderButtons({
+    super.key,
+    this.showDivider = true,
+    this.pill = false,
+  });
 
-  const OAuthProviderButtons({super.key, required this.serverUrl});
+  final bool showDivider;
+  final bool pill;
 
   @override
   ConsumerState<OAuthProviderButtons> createState() =>
@@ -37,42 +39,23 @@ class _OAuthProviderButtonsState extends ConsumerState<OAuthProviderButtons> {
 
   @override
   Widget build(BuildContext context) {
-    final authMethods = ref.watch(authMethodsProvider(widget.serverUrl));
+    final authMethods = ref.watch(authMethodsProvider);
     final authState = ref.watch(authProvider);
     final isServerIncompatible = ref.watch(selectedServerIncompatibleProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final dividerColor = isDark ? HiikoTokens.darkBorder : HiikoTokens.border;
+    final mutedText = isDark
+        ? HiikoTokens.darkTextSecondary
+        : HiikoTokens.textMuted;
+    final inkColor = isDark ? HiikoTokens.darkInk : HiikoTokens.ink;
 
     ref.listen(authProvider, (previous, next) {
       next.whenOrNull(
-        error: (error, _) {
-          if (_pendingProviderName == null) return;
-          setState(() => _pendingProviderName = null);
-
-          String displayMessage = "An unexpected error occurred";
-          // Already on screen as the selected server's alert, which stays put.
-          if (error is IncompatibleServerException) return;
-
-          if (error is OAuthAppStateException) {
-            displayMessage = error.localizedMessage(
-              AppLocalizations.of(context)!,
-            );
-          } else if (error is DioException) {
-            try {
-              displayMessage = ApiError.fromJson(error.response?.data).message;
-            } catch (_) {
-              displayMessage = error.message ?? "Network connection issue";
-            }
-          } else {
-            displayMessage = error.toString();
+        error: (_, _) {
+          if (_pendingProviderName != null) {
+            setState(() => _pendingProviderName = null);
           }
-          ref
-              .read(toastProvider.notifier)
-              .add(
-                ToastMessage(
-                  type: ToastType.error,
-                  icon: FontAwesomeIcons.circleExclamation,
-                  text: displayMessage,
-                ),
-              );
         },
         data: (_) => _pendingProviderName = null,
       );
@@ -84,58 +67,88 @@ class _OAuthProviderButtonsState extends ConsumerState<OAuthProviderButtons> {
         if (list.isEmpty || isServerIncompatible) {
           return const SizedBox.shrink();
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                const Expanded(child: Divider()),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text(
-                    AppLocalizations.of(context)!.or,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-                const Expanded(child: Divider()),
-              ],
-            ),
-            const SizedBox(height: 24),
-            for (final provider in list) ...[
-              WandererButton(
-                secondary: true,
-                loading:
-                    authState.isLoading &&
-                    _pendingProviderName == provider.name,
-                disabled:
-                    authState.isLoading &&
-                    _pendingProviderName != provider.name,
-                onPressed: () {
-                  setState(() => _pendingProviderName = provider.name);
-                  ref.read(authProvider.notifier).loginWithOAuth(provider);
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+        return AnimatedSize(
+          duration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.showDivider) ...[
+                const SizedBox(height: 16),
+                Row(
                   children: [
-                    if (provider.img != null) ...[
-                      Container(
-                        padding: EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.all(Radius.circular(16)),
-                          color: Colors.white,
+                    Expanded(child: Divider(color: dividerColor)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        AppLocalizations.of(context)!.or,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontFamily: HiikoTokens.fontFamily,
+                          fontWeight: FontWeight.w600,
+                          color: mutedText,
                         ),
-                        child: _ProviderIcon(provider.img!),
                       ),
-                      const SizedBox(width: 8),
-                    ],
-                    Text(provider.displayName),
+                    ),
+                    Expanded(child: Divider(color: dividerColor)),
                   ],
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 16),
+              ],
+              for (var i = 0; i < list.length; i++) ...[
+                HiikoButton(
+                  secondary: true,
+                  pill: widget.pill,
+                  loading:
+                      authState.isLoading &&
+                      _pendingProviderName == list[i].name,
+                  disabled:
+                      authState.isLoading &&
+                      _pendingProviderName != list[i].name,
+                  onPressed: () {
+                    setState(() => _pendingProviderName = list[i].name);
+                    ref.read(authProvider.notifier).loginWithOAuth(list[i]);
+                  },
+                  child: Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (list[i].img != null) ...[
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(16),
+                              ),
+                              color: HiikoTokens.surface,
+                              border: Border.all(color: dividerColor),
+                            ),
+                            child: _ProviderIcon(list[i].img!),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text(
+                            list[i].displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: HiikoTokens.fontFamily,
+                              fontWeight: FontWeight.w600,
+                              color: inkColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (i < list.length - 1) const SizedBox(height: 12),
+              ],
             ],
-          ],
+          ),
         );
       },
       loading: () => const SizedBox.shrink(),

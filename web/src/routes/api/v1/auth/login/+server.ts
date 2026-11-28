@@ -1,3 +1,4 @@
+import { withConsentRequiredHeader } from "#lib/server/backend_proxy.ts";
 import { handleError } from "#lib/util/api_util.ts";
 import type { RequestEvent } from "@sveltejs/kit";
 import { z } from "zod";
@@ -49,8 +50,11 @@ export async function POST(event: RequestEvent) {
         }).refine(d => d.email !== undefined || d.username !== undefined).parse(data);
 
 
-        const r = await event.locals.pb.collection('users').authWithPassword(safeData.email ?? safeData.username!, data.password);
-        return Response.json(r);
+        return await withConsentRequiredHeader(event.locals.pb, () =>
+            event.locals.pb
+                .collection('users')
+                .authWithPassword(safeData.email ?? safeData.username!, data.password),
+        );
     } catch (e: any) {
         return handleError(e);
     }

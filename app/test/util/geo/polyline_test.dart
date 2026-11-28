@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/geo/polyline.dart';
+import 'package:hiiko/util/geo/polyline.dart';
 
 void main() {
   group('PolylineUtil', () {

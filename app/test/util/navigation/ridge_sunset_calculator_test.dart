@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/navigation/dem_tile_grid.dart';
-import 'package:wanderer/util/navigation/eta_calculator.dart';
-import 'package:wanderer/util/navigation/ridge_sunset_calculator.dart';
+import 'package:hiiko/util/navigation/dem_tile_grid.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/navigation/ridge_sunset_calculator.dart';
 
 void main() {
   group('RidgeSunsetCalculator + EtaCalculator coupling', () {

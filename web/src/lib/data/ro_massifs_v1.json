@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "massifs": [
+    {
+      "id": "bucegi",
+      "name": "Bucegi",
+      "anchors": [
+        { "peak": "Vârful Omu", "lat": 45.44572, "lon": 25.45628, "ele": 2505 },
+        { "peak": "Vârful Caraiman", "lat": 45.41614, "lon": 25.48789, "ele": 2384 }
+      ]
+    },
+    {
+      "id": "fagaras",
+      "name": "Făgăraș",
+      "anchors": [
+        { "peak": "Vârful Moldoveanu", "lat": 45.5995, "lon": 24.7362, "ele": 2544 },
+        { "peak": "Vârful Negoiu", "lat": 45.58478, "lon": 24.55864, "ele": 2535 }
+      ]
+    },
+    {
+      "id": "retezat",
+      "name": "Retezat",
+      "anchors": [
+        { "peak": "Vârful Peleaga", "lat": 45.36619, "lon": 22.89389, "ele": 2509 }
+      ]
+    },
+    {
+      "id": "parang",
+      "name": "Parâng",
+      "anchors": [
+        { "peak": "Vârful Parângul Mare", "lat": 45.34014, "lon": 23.54106, "ele": 2519 }
+      ]
+    },
+    {
+      "id": "rodna",
+      "name": "Rodna",
+      "anchors": [
+        { "peak": "Vârful Pietrosul Rodnei", "lat": 47.59819, "lon": 24.63614, "ele": 2303 },
+        { "peak": "Vârful Ineu", "lat": 47.52556, "lon": 24.88389, "ele": 2279 }
+      ]
+    },
+    {
+      "id": "piatra_craiului",
+      "name": "Piatra Craiului",
+      "anchors": [
+        { "peak": "Vârful La Om (Piscul Baciului)", "lat": 45.52453, "lon": 25.21453, "ele": 2238 }
+      ]
+    },
+    {
+      "id": "ceahlau",
+      "name": "Ceahlău",
+      "anchors": [
+        { "peak": "Vârful Ocolașul Mare", "lat": 46.95314, "lon": 25.94558, "ele": 1907 },
+        { "peak": "Vârful Toaca (Ceahlău)", "lat": 46.97744, "lon": 25.94983, "ele": 1904 }
+      ]
+    },
+    {
+      "id": "ciucas",
+      "name": "Ciucaș",
+      "anchors": [
+        { "peak": "Vârful Ciucaș", "lat": 45.52108, "lon": 25.92703, "ele": 1954 }
+      ]
+    },
+    {
+      "id": "postavarul",
+      "name": "Postăvarul",
+      "anchors": [
+        { "peak": "Vârful Postăvaru", "lat": 45.56883, "lon": 25.56667, "ele": 1799 }
+      ]
+    },
+    {
+      "id": "piatra_mare",
+      "name": "Piatra Mare",
+      "anchors": [
+        { "peak": "Vârful Piatra Mare", "lat": 45.54986, "lon": 25.64589, "ele": 1844 }
+      ]
+    },
+    {
+      "id": "iezer",
+      "name": "Iezer-Păpușa",
+      "anchors": [
+        { "peak": "Vârful Roșu (Iezer-Păpușa)", "lat": 45.50919, "lon": 24.94889, "ele": 2469 }
+      ]
+    },
+    {
+      "id": "cozia",
+      "name": "Cozia",
+      "anchors": [
+        { "peak": "Vârful Cozia (Ciuha Mare)", "lat": 45.321, "lon": 24.337, "ele": 1668 }
+      ]
+    },
+    {
+      "id": "buila",
+      "name": "Buila-Vânturarița",
+      "anchors": [
+        { "peak": "Vârful Buila", "lat": 45.24211, "lon": 24.12281, "ele": 1849 }
+      ]
+    },
+    {
+      "id": "lotrului",
+      "name": "Lotrului",
+      "anchors": [
+        { "peak": "Șteflești", "lat": 45.53181, "lon": 23.80596, "ele": 2242 }
+      ]
+    },
+    {
+      "id": "cindrel",
+      "name": "Cindrel",
+      "anchors": [
+        { "peak": "Vârful Cindrel", "lat": 45.57972, "lon": 23.79444, "ele": 2244 }
+      ]
+    },
+    {
+      "id": "sureanu",
+      "name": "Șureanu",
+      "anchors": [
+        { "peak": "Vârfu lui Pătru", "lat": 45.54969, "lon": 23.53671, "ele": 2130 }
+      ]
+    },
+    {
+      "id": "tarcu",
+      "name": "Țarcu",
+      "anchors": [
+        { "peak": "Vârful Țarcu", "lat": 45.28139, "lon": 22.53389, "ele": 2190 }
+      ]
+    },
+    {
+      "id": "godeanu",
+      "name": "Godeanu",
+      "anchors": [
+        { "peak": "Gugu", "lat": 45.27731, "lon": 22.67385, "ele": 2291 }
+      ]
+    },
+    {
+      "id": "valcan",
+      "name": "Vâlcan",
+      "anchors": [
+        { "peak": "Straja", "lat": 45.30794, "lon": 23.26517, "ele": 1868 }
+      ]
+    },
+    {
+      "id": "mehedinti",
+      "name": "Mehedinți",
+      "anchors": [
+        { "peak": "Domogledul Mare", "lat": 44.87161, "lon": 22.44364, "ele": 1105 }
+      ]
+    },
+    {
+      "id": "semenic",
+      "name": "Semenic",
+      "anchors": [
+        { "peak": "Vârful Semenic", "lat": 45.18056, "lon": 22.05611, "ele": 1447 }
+      ]
+    },
+    {
+      "id": "bihor",
+      "name": "Bihor",
+      "anchors": [
+        { "peak": "Vârful Bihorul Mare (Curcubăta Mare)", "lat": 46.44097, "lon": 22.68858, "ele": 1849 }
+      ]
+    },
+    {
+      "id": "vladeasa",
+      "name": "Vlădeasa",
+      "anchors": [
+        { "peak": "Vârful Vlădeasa", "lat": 46.75917, "lon": 22.79417, "ele": 1836 }
+      ]
+    },
+    {
+      "id": "gilau",
+      "name": "Gilău-Muntele Mare",
+      "anchors": [
+        { "peak": "Vârful Muntele Mare", "lat": 46.49111, "lon": 23.22917, "ele": 1826 }
+      ]
+    },
+    {
+      "id": "trascau",
+      "name": "Trascău",
+      "anchors": [
+        { "peak": "Piatra Secuiului", "lat": 46.44644, "lon": 23.58771, "ele": 1129 }
+      ]
+    },
+    {
+      "id": "calimani",
+      "name": "Călimani",
+      "anchors": [
+        { "peak": "Vârful Pietrosul Călimanilor", "lat": 47.11972, "lon": 25.1825, "ele": 2100 }
+      ]
+    },
+    {
+      "id": "rarau",
+      "name": "Rarău-Giumalău",
+      "anchors": [
+        { "peak": "Vârful Rarău", "lat": 47.45194, "lon": 25.57472, "ele": 1651 },
+        { "peak": "Vârful Giumalău", "lat": 47.435, "lon": 25.48361, "ele": 1857 }
+      ]
+    },
+    {
+      "id": "hasmas",
+      "name": "Hășmaș",
+      "anchors": [
+        { "peak": "Vârful Hășmașul Mare", "lat": 46.69611, "lon": 25.81611, "ele": 1792 }
+      ]
+    },
+    {
+      "id": "harghita",
+      "name": "Harghita",
+      "anchors": [
+        { "peak": "Vârful Harghita-Mădăraș", "lat": 46.45611, "lon": 25.57667, "ele": 1801 }
+      ]
+    },
+    {
+      "id": "maramures",
+      "name": "Maramureșului",
+      "anchors": [
+        { "peak": "Farcău", "lat": 47.92096, "lon": 24.45038, "ele": 1961 },
+        { "peak": "Pop Ivan", "lat": 47.92381, "lon": 24.32792, "ele": 1938 }
+      ]
+    },
+    {
+      "id": "gutai",
+      "name": "Gutâi",
+      "anchors": [
+        { "peak": "Vârful Gutâi", "lat": 47.70028, "lon": 23.84889, "ele": 1443 }
+      ]
+    },
+    {
+      "id": "penteleu",
+      "name": "Siriu-Penteleu",
+      "anchors": [
+        { "peak": "Vârful Penteleu", "lat": 45.60528, "lon": 26.41611, "ele": 1772 },
+        { "peak": "Siriu", "lat": 45.52295, "lon": 26.14583, "ele": 1657 }
+      ]
+    }
+  ]
+}

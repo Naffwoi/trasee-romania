@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/region_download_state.dart';
+import 'package:hiiko/models/region_download_state.dart';
 
 void main() {
   group('RegionDownloadState', () {

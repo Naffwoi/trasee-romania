@@ -36,35 +36,12 @@ updates:
           - patch
     cooldown:
       default-days: 7
-  - package-ecosystem: npm
-    open-pull-requests-limit: 5
-    directory: "/docs"
-    schedule:
-      interval: "monthly"
-    groups:
-      docker-backward-compatible:
-        update-types:
-          - minor
-          - patch
-    cooldown:
-      default-days: 7
   - package-ecosystem: "docker"
     directory: "/db"
     schedule:
       interval: "monthly"
     groups:
       docker-db-backward-compatible:
-        update-types:
-          - minor
-          - patch
-    cooldown:
-      default-days: 7
-  - package-ecosystem: "docker"
-    directory: "/docs"
-    schedule:
-      interval: "monthly"
-    groups:
-      docker-docs-backward-compatible:
         update-types:
           - minor
           - patch

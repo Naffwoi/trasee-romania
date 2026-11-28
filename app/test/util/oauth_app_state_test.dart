@@ -1,8 +1,8 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/util/oauth_app_state.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/util/oauth_app_state.dart';
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));

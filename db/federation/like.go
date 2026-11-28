@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"pocketbase/util"
 	"time"
 
@@ -29,7 +28,7 @@ func findTrailLike(app core.App, trailId, actorId string) (*core.Record, error) 
 
 // create outgoing like activity
 func CreateLikeActivity(app core.App, like *core.Record) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}
@@ -92,7 +91,7 @@ func CreateLikeActivity(app core.App, like *core.Record) error {
 
 // process incoming like activity
 func ProcessLikeActivity(app core.App, actor *core.Record, activity pub.Activity) error {
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}

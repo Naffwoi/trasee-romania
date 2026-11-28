@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart' show LngLatBounds;
-import 'package:wanderer/entities/downloaded_tile_package_entity.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/services/tile_repository_manager.dart';
+import 'package:hiiko/entities/downloaded_tile_package_entity.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/services/tile_repository_manager.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for tile_repository_manager's pure bboxOverlaps and

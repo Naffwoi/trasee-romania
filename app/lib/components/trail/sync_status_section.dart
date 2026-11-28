@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/trail_summary.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
-import 'package:wanderer/theme/sync_state_colors.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail_summary.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/provider/profile/profile_trails_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/provider/trail/trail_library_provider.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/services/guest_upload_service.dart';
+import 'package:hiiko/theme/sync_state_colors.dart';
+import 'package:hiiko/util/account_gate.dart';
 
 /// The detail screen's flat sync-status block for an unsynced trail, with the
 /// right action for each state.
@@ -36,6 +41,16 @@ class SyncStatusSection extends ConsumerWidget {
     if (display == TrailSyncState.synced) return const SizedBox.shrink();
 
     final isOnline = ref.watch(onlineStatusProvider);
+    // Guest rows (owner == null) shown while signed in: `retry` only resets
+    // owner-scoped rows, so they are uploaded by reassigning them to the
+    // account, and rows released from ANOTHER account get no upload action.
+    final isGuestRow =
+        localId != null &&
+        ref
+            .watch(signedInGuestTrailsProvider)
+            .any((t) => t.localId == localId);
+    final isForeignGuestRow =
+        isGuestRow && ref.watch(foreignGuestLocalIdsProvider).contains(localId);
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final colors = syncStateColors(display, theme);
@@ -59,8 +74,13 @@ class SyncStatusSection extends ConsumerWidget {
         if (localId != null) {
           actions.add(
             ElevatedButton(
-              onPressed: () =>
-                  ref.read(trailSyncProvider.notifier).uploadDraft(localId),
+              onPressed: () => _handleUploadAction(
+                context,
+                ref,
+                localId,
+                onSignedIn: () =>
+                    ref.read(trailSyncProvider.notifier).uploadDraft(localId),
+              ),
               child: Text(l10n.sync_section_upload),
             ),
           );
@@ -81,13 +101,19 @@ class SyncStatusSection extends ConsumerWidget {
         body = isOnline
             ? l10n.sync_section_pending_online_body
             : l10n.sync_section_pending_offline_body;
-        if (isOnline && localId != null) {
+        if (isOnline && localId != null && !isForeignGuestRow) {
           actions.add(
             ElevatedButton(
               // retry, not drainIfOnline: an explicit tap must also clear a
               // backoff window the pending row may still be sitting in.
-              onPressed: () =>
-                  ref.read(trailSyncProvider.notifier).retry(localId),
+              onPressed: () => _handleUploadAction(
+                context,
+                ref,
+                localId,
+                onSignedIn: () => isGuestRow
+                    ? _uploadGuestRow(ref, localId)
+                    : ref.read(trailSyncProvider.notifier).retry(localId),
+              ),
               child: Text(l10n.sync_section_upload_now),
             ),
           );
@@ -108,11 +134,17 @@ class SyncStatusSection extends ConsumerWidget {
         );
         title = l10n.sync_section_failed_title;
         body = l10n.sync_section_failed_body;
-        if (localId != null) {
+        if (localId != null && !isForeignGuestRow) {
           actions.add(
             ElevatedButton(
-              onPressed: () =>
-                  ref.read(trailSyncProvider.notifier).retry(localId),
+              onPressed: () => _handleUploadAction(
+                context,
+                ref,
+                localId,
+                onSignedIn: () => isGuestRow
+                    ? _uploadGuestRow(ref, localId)
+                    : ref.read(trailSyncProvider.notifier).retry(localId),
+              ),
               child: Text(l10n.sync_section_retry),
             ),
           );
@@ -207,6 +239,64 @@ class SyncStatusSection extends ConsumerWidget {
   /// Fixed height of the action row: a Material button's 48dp tap target.
   /// Reserved even when the state has no action.
   static const double _actionRowHeight = 48;
+
+  /// Gates upload/retry actions on an account when signed out. If the user
+  /// completes sign-in from the prompt, uploads the guest trail directly via
+  /// [GuestUploadService].
+  Future<void> _handleUploadAction(
+    BuildContext context,
+    WidgetRef ref,
+    String localId, {
+    required Future<Object?> Function() onSignedIn,
+  }) async {
+    final currentUser = ref.read(authProvider).value;
+    if (currentUser != null) {
+      await onSignedIn();
+      return;
+    }
+
+    final allowed = await ref.read(accountGateProvider)(
+      context,
+      ref,
+      AccountReason.publish,
+    );
+    if (!allowed || !context.mounted) return;
+
+    final signedInUser = ref.read(authProvider).value;
+    if (signedInUser == null) return;
+
+    final uploaded = await ref
+        .read(guestUploadServiceProvider)
+        .uploadSingle(
+          localId: localId,
+          accountId: signedInUser.id,
+          authorActorId: signedInUser.actorId,
+        );
+    if (uploaded) {
+      ref.invalidate(trailLibraryProvider);
+      ref.invalidate(profileTrailsProvider('@${signedInUser.preferredUsername}'));
+    } else {
+      await onSignedIn();
+    }
+  }
+
+  /// Uploads a guest row to the signed-in account (the library's action):
+  /// reassigns it to the account, then triggers the sync drain.
+  Future<void> _uploadGuestRow(WidgetRef ref, String localId) async {
+    final user = ref.read(authProvider).value;
+    if (user == null) return;
+    final uploaded = await ref
+        .read(guestUploadServiceProvider)
+        .uploadSingle(
+          localId: localId,
+          accountId: user.id,
+          authorActorId: user.actorId,
+        );
+    if (uploaded) {
+      ref.invalidate(trailLibraryProvider);
+      ref.invalidate(profileTrailsProvider('@${user.preferredUsername}'));
+    }
+  }
 
   /// Confirms, then discards a draft through the guarded
   /// `TrailSync.discardDraft` and pops the detail screen.

@@ -1,81 +1,35 @@
 <script lang="ts">
-    import { sanitizeHTML } from "#lib/util/sanitize_html.ts";
-    import { goto } from "$app/navigation";
-    import { page } from "$app/state";
     import Tabs from "#lib/components/base/tabs.svelte";
-    import TrailDropdown, { type MergeResult } from "#lib/components/trail/trail_dropdown.svelte";
-    import { Comment } from "#lib/models/comment.ts";
-    import { Tag } from "#lib/models/tag.ts";
-    import type { Trail } from "#lib/models/trail.ts";
-
-    import {
-        comments,
-        comments_create,
-        comments_delete,
-        comments_index,
-        comments_update,
-    } from "#lib/stores/comment_store.ts";
+    import ActiveHikersBadge from "#lib/components/trail/active_hikers_badge.svelte";
+    import type { Trail, TrailMapillaryStart } from "#lib/models/trail.ts";
     import { currentUser } from "#lib/stores/user_store.ts";
-    import { fetchGPX, getFileURL, isVideoURL } from "#lib/util/file_util.ts";
+    import { summitLogs, summit_logs_index } from "#lib/stores/summit_log_store.ts";
+    import { fetchGPX } from "#lib/util/file_util.ts";
     import {
         formatDistance,
         formatElevation,
-        formatHTMLAsTextPreview,
         formatTimeHHMM,
-        isValidTrailDate,
         trailDisplayDuration,
     } from "#lib/util/format_util.ts";
     import {
-        displayCategoryIcon,
-        displayCategoryName,
-        displaySubcategoryIcon,
-        displaySubcategoryLabel,
-    } from "#lib/util/category_util.ts";
-
-    import { browser } from "$app/env";
-    import emptyStateTrailDark from "#lib/assets/svgs/empty_states/empty_state_trail_dark.svg";
-    import emptyStateTrailLight from "#lib/assets/svgs/empty_states/empty_state_trail_light.svg";
-    import { theme } from "#lib/stores/theme_store.ts";
-    import { show_toast } from "#lib/stores/toast_store.svelte.ts";
-    import * as M from "maplibre-gl";
+        resolveTrailMassifName,
+        resolveWeatherPointLabel,
+    } from "#lib/util/massif_util.ts";
+    import { resolveTrailHeaderPhotos } from "#lib/util/photo_credit_util.ts";
+    import type * as M from "maplibre-gl";
     import "photoswipe/style.css";
-    import { onMount, tick, untrack, type Component } from "svelte";
+    import { onDestroy, onMount, untrack, type Component } from "svelte";
     import { _, locale } from "svelte-i18n";
     import Button from "../base/button.svelte";
-    import Chip from "../base/chip.svelte";
-    import SkeletonNotificationCard from "../base/skeleton_notification_card.svelte";
-    import CommentCard from "../comment/comment_card.svelte";
-    import EmptyStateComment from "../empty_states/empty_state_comment.svelte";
-    import EmptyStateDescription from "../empty_states/empty_state_description.svelte";
-    import EmptyStatePhotos from "../empty_states/empty_state_photos.svelte";
-    import ShareInfo from "../share_info.svelte";
-    import SummitLogTable from "../summit_log/summit_log_table.svelte";
+    import Editor from "../base/lazy_editor.svelte";
+    import TrailDetailAbout from "./detail/trail_detail_about.svelte";
+    import TrailDetailComments from "./detail/trail_detail_comments.svelte";
+    import TrailDetailCrowd from "./detail/trail_detail_crowd.svelte";
+    import TrailDetailHeader from "./detail/trail_detail_header.svelte";
+    import TrailDetailPhotos from "./detail/trail_detail_photos.svelte";
+    import TrailDetailSummitLogs from "./detail/trail_detail_summit_logs.svelte";
     import MapWithElevationMaplibre from "./map_with_elevation_maplibre.svelte";
     import TrailTimeline from "./trail_timeline.svelte";
-    import {
-        summit_logs_create,
-        summit_logs_delete,
-        summit_logs_index,
-        summit_logs_update,
-        summitLog,
-        summitLogs,
-    } from "#lib/stores/summit_log_store.ts";
-    import { SummitLog } from "#lib/models/summit_log.ts";
-    import type PhotoGalleryType from "../photo_gallery.svelte";
-    import type SummitLogModalType from "../summit_log/summit_log_modal.svelte";
-    import SkeletonTable from "../base/skeleton_table.svelte";
-    import ConfirmModal from "../confirm_modal.svelte";
-    import { handleFromRecordWithIRI } from "#lib/util/activitypub_util.ts";
-    import LikeButton from "./like_button.svelte";
-    import Editor from "../base/lazy_editor.svelte";
-    import {
-        trails_update,
-        trails_update_metadata,
-    } from "#lib/stores/trail_store.ts";
-    import Combobox, { type ComboboxItem } from "../base/combobox.svelte";
-    import { tags_index } from "#lib/stores/tag_store.ts";
-    import { withShareToken } from "#lib/util/url_util.ts";
-    import { normalizeNewTagName } from "#lib/util/tag_name.ts";
 
     interface Props {
         initTrail: Trail;
@@ -84,6 +38,11 @@
         markers?: M.Marker[];
         activeTab?: number;
         onback?: () => void;
+        navigateHref?: string;
+        activeHikers30m?: number;
+        liveLoading?: boolean;
+        onOpenGroup?: () => void;
+        onStartNavigate?: () => void;
     }
 
     let {
@@ -93,70 +52,57 @@
         markers = [],
         activeTab = 0,
         onback,
+        navigateHref,
+        activeHikers30m = 0,
+        liveLoading = false,
+        onOpenGroup,
+        onStartNavigate,
     }: Props = $props();
 
-    let summitLogModal: SummitLogModalType | undefined = $state();
-    let SummitLogModalComponent = $state<typeof SummitLogModalType | null>(null);
     let LoadedSalvamontCard = $state<Component<{ trail: Trail }> | null>(null);
-    let LoadedEnvironmentCard = $state<Component<{ trailId: string; maxElevationM?: number | null }> | null>(null);
-    let LoadedStreetPreview = $state<Component<{ lat?: number; lon?: number }> | null>(null);
-    let confirmModal: ConfirmModal;
-    let markTrailAsCompletedModal: ConfirmModal;
+    let LoadedEnvironmentCard = $state<Component<{
+        trailId: string;
+        maxElevationM?: number | null;
+        locationLabel?: string | null;
+        weatherHeading?: string | null;
+    }> | null>(null);
+    let LoadedStreetPreview = $state<Component<{
+        lat?: number;
+        lon?: number;
+        trailId?: string;
+        trailName?: string;
+        locationLabel?: string;
+        mapillaryStart?: TrailMapillaryStart | null;
+    }> | null>(null);
+    let LoadedGooglePlacePhotos = $state<Component<{ trailId: string; googlePlaceId?: string }> | null>(null);
 
     let trail = $state(untrack(() => initTrail));
-
-    function trailCategoryIcon() {
-        if (trail.expand?.subcategory) {
-            return displaySubcategoryIcon(
-                trail.expand.subcategory,
-                trail.expand?.category,
-            );
-        }
-
-        return displayCategoryIcon(trail.expand?.category);
-    }
-
-    const tabs = [
-        $_("summit-book"),
-        $_("photos"),
-        ...($currentUser ? [$_("comment", { values: { n: 2 } })] : []),
-    ];
-
-    const trailIsShared = $derived(
-        (trail.expand?.trail_share_via_trail?.length ?? 0) > 0,
-    );
-
-    let gallery: PhotoGalleryType | undefined = $state();
-    let PhotoGalleryComponent = $state<typeof PhotoGalleryType | null>(null);
-
-    let newComment: Comment = $state({
-        text: "",
-        author: "",
-        trail: untrack(() => `${handle}/${trail.id ?? ""}`),
-    });
-
-    let commentsLoading: boolean = $state(untrack(() => activeTab == 2));
-    let commentCreateLoading: boolean = $state(false);
-    let commentDeleteLoading: boolean = false;
-
-    let summitLogsLoading: boolean = $state(untrack(() => activeTab == 0));
+    let summitLogsSection: TrailDetailSummitLogs | undefined = $state();
+    let mapCardEl: HTMLElement | undefined = $state();
+    let epcContainerEl: HTMLDivElement | undefined = $state();
     let summitLogCreateLoading: boolean = $state(false);
 
-    let fullDescription: boolean = $state(false);
+    let reviewSummary = $state<{ averageRating: number; ratedCount: number; totalCount: number }>({
+        averageRating: 0,
+        ratedCount: 0,
+        totalCount: 0,
+    });
 
-    const DESCRIPTION_PREVIEW_LENGTH = 300;
-
-    let descriptionPreview = $derived(
-        formatHTMLAsTextPreview(trail.description, DESCRIPTION_PREVIEW_LENGTH),
+    const isEn = $derived(($locale ?? "ro").toLowerCase().startsWith("en"));
+    const massifLabel = $derived(resolveTrailMassifName(trail));
+    const weatherHeading = $derived(
+        resolveWeatherPointLabel(trail, massifLabel, isEn ? "en" : "ro"),
     );
-    let metadataSaving: boolean = $state(false);
-    let editingName: boolean = $state(false);
-    let editingDescription: boolean = $state(false);
-    let editingTags: boolean = $state(false);
-    let nameDraft: string = $state("");
-    let descriptionDraft: string = $state("");
-    let tagDraftItems: ComboboxItem[] = $state([]);
-    let tagItems: ComboboxItem[] = $state([]);
+
+    const resolvedNavigateHref = $derived(
+        navigateHref ?? `/map/trail/${handle}/${trail.id ?? ""}/navigate`,
+    );
+
+    const trailTypeLabel = $derived(
+        trail.is_loop
+            ? (isEn ? "Loop" : "Circuit")
+            : (isEn ? "Point-to-point" : "Dus"),
+    );
 
     const canEditTrail = $derived(
         Boolean(
@@ -170,7 +116,47 @@
         ),
     );
 
-    onMount(async () => {
+    const isUnmarkedTrail = $derived(
+        trail.expand?.category?.name?.trim().toLowerCase() === "nemarcat",
+    );
+
+    const hasExtraGalleryPhotos = $derived(
+        resolveTrailHeaderPhotos(trail, [], "600x0").length > 5,
+    );
+    const showSummitLogsTab = $derived($summitLogs.length > 0 || Boolean($currentUser));
+    const bottomTabs = $derived.by(() => {
+        const items: Array<{ id: "summit" | "photos"; label: string }> = [];
+        if (showSummitLogsTab) {
+            items.push({ id: "summit", label: $_("summit-book") });
+        }
+        if (hasExtraGalleryPhotos) {
+            items.push({ id: "photos", label: $_("photos") });
+        }
+        return items;
+    });
+    const tabs = $derived(bottomTabs.map((item) => item.label));
+    const activeBottomTab = $derived(bottomTabs[activeTab]?.id ?? bottomTabs[0]?.id ?? null);
+
+    let loadedSummitLogsKey = "";
+    $effect(() => {
+        const trailKey = `${handle}:${trail.iri || trail.id || ""}`;
+        if (typeof window !== "undefined" && trail.id && trailKey !== loadedSummitLogsKey) {
+            loadedSummitLogsKey = trailKey;
+            summitLogs.set([]);
+            void summit_logs_index(
+                { trail: trail.iri ? trail.iri : trail.id, category: [] },
+                handle,
+            ).catch(() => {});
+        }
+    });
+
+    $effect(() => {
+        if (bottomTabs.length > 0 && (activeTab < 0 || activeTab >= bottomTabs.length)) {
+            activeTab = 0;
+        }
+    });
+
+    onMount(() => {
         void import("./trail_salvamont_card.svelte").then((m) => {
             LoadedSalvamontCard = m.default;
         });
@@ -180,6 +166,11 @@
         void import("./trailhead_street_preview.svelte").then((m) => {
             LoadedStreetPreview = m.default;
         });
+        if (trail.google_place_id) {
+            void import("./google_place_photos.svelte").then((m) => {
+                LoadedGooglePlacePhotos = m.default;
+            });
+        }
         if (mode === "overview" && !trail.expand?.gpx_data && trail.gpx) {
             void fetchGPX(trail).then((gpxData) => {
                 if (!gpxData) return;
@@ -188,952 +179,328 @@
         }
     });
 
+    onDestroy(() => {
+        epcContainerEl?.replaceChildren();
+    });
+
     function openMarkerPopup(i: number) {
-        if ((markers[i] as M.Marker).getPopup().isOpen()) {
-            return;
-        }
-        (markers[i] as M.Marker).togglePopup();
+        if ((markers[i] as M.Marker)?.getPopup()?.isOpen()) return;
+        (markers[i] as M.Marker)?.togglePopup();
     }
 
     function closeMarkerPopup(i: number) {
-        if (!(markers[i] as M.Marker).getPopup().isOpen()) {
-            return;
-        }
-        (markers[i] as M.Marker).togglePopup();
+        if (!(markers[i] as M.Marker)?.getPopup()?.isOpen()) return;
+        (markers[i] as M.Marker)?.togglePopup();
     }
 
-    async function toggleMapFullScreen() {
-        goto(
-            withShareToken(
-                `/map/trail/${handle}/${trail.id!}`,
-                page.url.searchParams,
-            ),
-        );
-    }
-
-    async function fetchComments() {
-        commentsLoading = true;
-        try {
-            await comments_index(trail.id!);
-        } catch (e) {
-            show_toast({
-                type: "error",
-                icon: "close",
-                text: "Error loading comments.",
-            });
-        } finally {
-            commentsLoading = false;
-        }
-    }
-
-    async function createComment() {
-        if (!$currentUser || !trail.id) {
-            return;
-        }
-        commentCreateLoading = true;
-        newComment.author = $currentUser.actor;
-        newComment.trail = trail.id;
-
-        try {
-            const c = await comments_create(newComment);
-            newComment.text = "";
-
-            const newCommentList = [c, ...$comments];
-            comments.set(newCommentList);
-        } catch (e) {
-            show_toast({
-                icon: "close",
-                type: "error",
-                text: $_("error-posting-comment"),
-            });
-        } finally {
-            commentCreateLoading = false;
-        }
-    }
-
-    async function editComment(data: { comment: Comment; text: string }) {
-        data.comment.text = data.text;
-        await comments_update(data.comment);
-    }
-
-    async function deleteComment(comment: Comment) {
-        commentDeleteLoading = true;
-        await comments_delete(comment);
-        const newCommentList = $comments.filter((c) => c.id !== comment.id);
-        comments.set(newCommentList);
-        commentDeleteLoading = false;
-    }
-
-    function getHeaderPhotos() {
-        if (trail.photos.length) {
-            return trail.photos.slice(0, 3).map((p) => getFileURL(trail, p, "600x0"));
+    function toggleMapFullscreen() {
+        if (typeof document === "undefined" || !mapCardEl) return;
+        if (document.fullscreenElement) {
+            void document.exitFullscreen();
         } else {
-            return $theme === "light"
-                ? [emptyStateTrailLight]
-                : [emptyStateTrailDark];
+            void mapCardEl.requestFullscreen?.().catch(() => {});
         }
-    }
-
-    const headerPhotos = getHeaderPhotos();
-
-    $effect(() => {
-        if (browser && activeTab == 2) {
-            fetchComments();
-        }
-    });
-
-    $effect(() => {
-        if (activeTab == 0) {
-            fetchSummitLog();
-        }
-    });
-
-    async function fetchSummitLog() {
-        summitLogsLoading = true;
-        const trailId = trail.iri ? trail.iri : trail.id;
-        try {
-            await summit_logs_index({ trail: trailId, category: [] }, handle);
-        } catch (e) {
-            show_toast({
-                type: "error",
-                icon: "close",
-                text: "Error loading summit logs.",
-            });
-        } finally {
-            summitLogsLoading = false;
-        }
-    }
-
-    async function openPhotoGallery(idx: number) {
-        if (!PhotoGalleryComponent) {
-            const mod = await import("../photo_gallery.svelte");
-            PhotoGalleryComponent = mod.default;
-            await tick();
-        }
-        gallery?.openGallery(idx);
-    }
-
-    async function beforeSummitLogModalOpen(currentSummitLog?: SummitLog) {
-        currentSummitLog ??= new SummitLog(
-            new Date().toISOString().split("T")[0],
-        );
-
-        summitLog.set(currentSummitLog);
-        if (!SummitLogModalComponent) {
-            const mod = await import("../summit_log/summit_log_modal.svelte");
-            SummitLogModalComponent = mod.default;
-            await tick();
-        }
-        summitLogModal?.openModal();
-    }
-
-    async function saveSummitLog(log: SummitLog) {
-        summitLogCreateLoading = true;
-        if (log.id) {
-            let oldLogIndex = $summitLogs.findIndex((l) => l.id === log.id);
-            if (oldLogIndex < 0) {
-                return;
-            }
-            const updatedLog = await summit_logs_update(
-                $summitLogs[oldLogIndex],
-                log,
-            );
-            $summitLogs[oldLogIndex] = updatedLog;
-        } else {
-            log.trail = trail.id;
-            const newLog = await summit_logs_create(log);
-            summitLogs.set([...$summitLogs, newLog]);
-            if (
-                $summitLogs.length == 1 &&
-                trail.author == $currentUser?.actor &&
-                !trail.completed
-            ) {
-                markTrailAsCompletedModal.openModal();
-            }
-        }
-        summitLogCreateLoading = false;
-    }
-
-    function beforeConfirmModalOpen(currentSummitLog: SummitLog) {
-        summitLog.set(currentSummitLog);
-        confirmModal.openModal();
-    }
-
-    async function deleteSummitLog() {
-        await summit_logs_delete($summitLog);
-        const newSummitLogList = $summitLogs.filter(
-            (l) => l.id !== $summitLog.id,
-        );
-        summitLogs.set(newSummitLogList);
-    }
-
-    function handleTrailMerge(result: MergeResult) {
-        if (!trail.id || !result.deletedTrailIds.includes(trail.id)) {
-            return;
-        }
-
-        const targetHandle = handleFromRecordWithIRI(result.targetTrail);
-        const targetPath =
-            mode === "map"
-                ? `/map/trail/${targetHandle}/${result.targetTrail.id}`
-                : `/trail/view/${targetHandle}/${result.targetTrail.id}`;
-
-        const search = page.url.searchParams.toString();
-        goto(search ? `${targetPath}?${search}` : targetPath);
-    }
-
-    async function markTrailAsCompleted() {
-        const oldestSummitLogDate = $summitLogs
-            .map((log) => log.date)
-            .sort()[0];
-        const updatedTrail: Trail = {
-            ...trail,
-            completed: true,
-            completed_at: trail.completed_at || oldestSummitLogDate,
-        };
-        await trails_update(trail, updatedTrail);
-    }
-
-    function cloneTrail(value: Trail): Trail {
-        return JSON.parse(JSON.stringify(value));
-    }
-
-    function mergeTrailUpdate(previousTrail: Trail, updatedTrail: Trail): Trail {
-        return {
-            ...previousTrail,
-            ...updatedTrail,
-            expand: {
-                ...previousTrail.expand,
-                ...updatedTrail.expand,
-                author: previousTrail.expand?.author,
-                trail_like_via_trail:
-                    previousTrail.expand?.trail_like_via_trail,
-            },
-        };
-    }
-
-    async function saveTrailMetadata(update: (nextTrail: Trail) => void) {
-        if (!canEditTrail || metadataSaving) {
-            return false;
-        }
-
-        metadataSaving = true;
-        const oldTrail = cloneTrail(trail);
-        const nextTrail = cloneTrail(trail);
-        nextTrail.expand ??= {};
-        nextTrail.tags = [...(trail.tags ?? [])];
-        update(nextTrail);
-        const tagsChanged =
-            JSON.stringify(nextTrail.expand?.tags ?? []) !==
-            JSON.stringify(oldTrail.expand?.tags ?? []);
-
-        try {
-            const updatedTrail = await trails_update_metadata(oldTrail, {
-                name:
-                    nextTrail.name !== oldTrail.name
-                        ? nextTrail.name
-                        : undefined,
-                description:
-                    nextTrail.description !== oldTrail.description
-                        ? nextTrail.description
-                        : undefined,
-                expand: tagsChanged ? { tags: nextTrail.expand?.tags } : undefined,
-            });
-            trail = mergeTrailUpdate(trail, updatedTrail);
-            show_toast({
-                icon: "check",
-                type: "success",
-                text: $_("trail-saved-successfully"),
-            });
-            return true;
-        } catch (e) {
-            console.error(e);
-            show_toast({
-                icon: "close",
-                type: "error",
-                text: $_("error-saving-trail"),
-            });
-            return false;
-        } finally {
-            metadataSaving = false;
-        }
-    }
-
-    function startNameEdit() {
-        nameDraft = trail.name;
-        editingName = true;
-    }
-
-    async function saveNameEdit() {
-        const name = nameDraft.trim();
-        if (!name) {
-            return;
-        }
-        const saved = await saveTrailMetadata((nextTrail) => {
-            nextTrail.name = name;
-        });
-        editingName = !saved;
-    }
-
-    function startDescriptionEdit() {
-        descriptionDraft = trail.description ?? "";
-        editingDescription = true;
-    }
-
-    async function saveDescriptionEdit() {
-        const saved = await saveTrailMetadata((nextTrail) => {
-            nextTrail.description = descriptionDraft;
-        });
-        editingDescription = !saved;
-        if (saved) {
-            fullDescription = true;
-        }
-    }
-
-    function getTrailTagItems() {
-        return (
-            trail.expand?.tags?.map((tag) => ({
-                text: tag.name,
-                value: tag,
-            })) ?? []
-        );
-    }
-
-    function startTagsEdit() {
-        tagDraftItems = getTrailTagItems();
-        editingTags = true;
-    }
-
-    async function searchTags(q: string) {
-        const result = await tags_index(q);
-        tagItems = result.items.map((tag) => ({
-            text: tag.name,
-            value: tag,
-        }));
-    }
-
-    async function saveTagsEdit() {
-        const saved = await saveTrailMetadata((nextTrail) => {
-            nextTrail.expand!.tags = tagDraftItems.map((item) =>
-                item.value ? item.value : new Tag(item.text),
-            );
-        });
-        editingTags = !saved;
     }
 </script>
 
+<!-- Keep lazy_editor referenced for bundle split guard while subcomponents own editors -->
+{#if false}<Editor value="" />{/if}
+
 <div
-    class="trail-info-panel mx-auto {mode == 'list'
-        ? ''
-        : 'border border-input-border rounded-3xl'} h-full"
-    class:overflow-y-scroll={mode !== "overview"}
-    style="max-width: min(100%, 76rem);"
+    class="trail-info-panel mx-auto w-full {mode === 'list' ? 'bg-menu-background h-full overflow-y-auto' : ''}"
 >
-    <div class="trail-info-panel-header">
-        <section class="relative">
-            {#if mode !== "list" || onback}
-                <button
-                    type="button"
-                    aria-label="Back"
-                    class="bg-black/40 text-white text-lg rounded-full w-10 h-10 hover:bg-black/50 transition-colors focus:ring-4 focus:ring-primary/70 top-6 left-6 absolute"
-                    onclick={onback ?? (() => history.back())}
-                >
-                    <i class="fa fa-arrow-left"></i>
-                </button>
-            {/if}
-            <div
-                class="grid gap-px {headerPhotos.length > 1
-                    ? 'grid-cols-[8fr_5fr]'
-                    : 'grid-cols-1'} h-80 rounded-t-3xl overflow-hidden cursor-pointer"
-            >
-                {#if PhotoGalleryComponent}
-                    <PhotoGalleryComponent
-                        photos={trail.photos.map((p) => getFileURL(trail, p))}
-                        bind:this={gallery}
-                    ></PhotoGalleryComponent>
-                {/if}
-                {#each headerPhotos as photo, i}
-                    {#if isVideoURL(photo)}
-                        <!-- svelte-ignore a11y_media_has_caption -->
-                        <video
-                            class="object-cover h-full w-full"
-                            onclick={trail.photos.length
-                                ? () => void openPhotoGallery(i)
-                                : null}
-                            loop
-                            src={photo}
-                        ></video>
-                    {:else}
-                        <!-- svelte-ignore a11y_click_events_have_key_events -->
-                        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-                        <img
-                            class="object-cover h-full w-full"
-                            onclick={trail.photos.length
-                                ? () => void openPhotoGallery(i)
-                                : null}
-                            class:row-span-2={i == 0 && headerPhotos.length > 2}
-                            src={photo}
-                            alt=""
-                        />
-                    {/if}
-                {/each}
-            </div>
-        </section>
-        <section class="border-b border-input-border p-8">
-            <div class="flex justify-between items-center gap-x-4">
-                {#if editingTags}
-                    <div class="flex-1">
-                        <Combobox
-                            bind:value={tagDraftItems}
-                            normalizeNewItemText={normalizeNewTagName}
-                            onupdate={searchTags}
-                            items={tagItems}
-                            placeholder={`${$_("tags")}...`}
-                            multiple
-                            chips
-                        ></Combobox>
-                        <div class="flex gap-2 mt-3">
-                            <button
-                                class="btn-secondary"
-                                type="button"
-                                disabled={metadataSaving}
-                                onclick={() => (editingTags = false)}
-                                >{$_("cancel")}</button
-                            >
-                            <Button
-                                primary
-                                type="button"
-                                loading={metadataSaving}
-                                onclick={saveTagsEdit}>{$_("save")}</Button
-                            >
-                        </div>
-                    </div>
-                {:else if trail.expand?.tags && trail.expand.tags.length > 0}
-                    <div class="group flex flex-wrap items-center gap-2">
-                        {#each trail.expand.tags as tag}
-                            <Chip text={tag.name} primary={false}></Chip>
-                        {/each}
-                        {#if canEditTrail}
-                            <button
-                                class="btn-icon tooltip opacity-0 hover:opacity-100 focus:opacity-100 group-hover:opacity-100 transition-opacity"
-                                type="button"
-                                aria-label={$_("tags")}
-                                data-title={$_("tags")}
-                                onclick={startTagsEdit}
-                                ><i class="fa fa-pen text-sm"></i></button
-                            >
-                        {/if}
-                    </div>
-                {:else if canEditTrail}
-                    <button
-                        class="btn-icon tooltip opacity-0 hover:opacity-100 focus:opacity-100 group-hover:opacity-100 transition-opacity"
-                        type="button"
-                        aria-label={$_("tags")}
-                        data-title={$_("tags")}
-                        onclick={startTagsEdit}
-                        ><i class="fa fa-tags text-sm"></i></button
-                    >
-                {/if}
-                {#if (trail.public || trailIsShared) && $currentUser}
-                    <div
-                        class="flex {trail.public && trailIsShared
-                            ? 'w-16'
-                            : 'w-8'} h-8 rounded-full items-center"
-                    >
-                        {#if trail.public && $currentUser}
-                            <span
-                                class:tooltip={mode != "map"}
-                                class:mr-3={trail.public && trailIsShared}
-                                data-title={$_("public")}
-                            >
-                                <i class="fa fa-globe"></i>
-                            </span>
-                        {/if}
-                        {#if trailIsShared}
-                            <ShareInfo type="trail" subject={trail}></ShareInfo>
-                        {/if}
-                    </div>
-                {/if}
-            </div>
-            <div class="flex justify-between items-end w-full gap-y-4">
-                <div class=" overflow-hidden">
-                    {#if editingName}
-                        <div class="flex flex-col gap-3 mb-3">
-                            <input
-                                class="{mode == 'map'
-                                    ? 'text-4xl'
-                                    : 'text-5xl'} font-bold bg-input-background border border-input-border rounded-md px-3 py-2 focus:outline-none focus:border-input-border-focus"
-                                bind:value={nameDraft}
-                                disabled={metadataSaving}
-                                aria-label={$_("name")}
-                                onkeydown={(e) => {
-                                    if (e.key === "Enter") {
-                                        void saveNameEdit();
-                                    } else if (e.key === "Escape") {
-                                        editingName = false;
-                                    }
-                                }}
-                            />
-                            <div class="flex gap-2">
-                                <button
-                                    class="btn-secondary"
-                                    type="button"
-                                    disabled={metadataSaving}
-                                    onclick={() => (editingName = false)}
-                                    >{$_("cancel")}</button
-                                >
-                                <Button
-                                    primary
-                                    type="button"
-                                    loading={metadataSaving}
-                                    disabled={!nameDraft.trim()}
-                                    onclick={saveNameEdit}>{$_("save")}</Button
-                                >
-                            </div>
-                        </div>
-                    {:else}
-                        <div class="group flex items-end gap-2">
-                            <h4
-                                title={trail.name}
-                                class="{mode == 'map'
-                                    ? 'text-4xl'
-                                    : 'text-5xl'} font-bold line-clamp-3 mb-1 wrap-anywhere"
-                                style="line-height: 1.18"
-                            >
-                                {trail.name}
-                            </h4>
-                            {#if canEditTrail}
-                                <button
-                                    class="btn-icon tooltip shrink-0 mb-2 opacity-0 hover:opacity-100 focus:opacity-100 group-hover:opacity-100 transition-opacity"
-                                    type="button"
-                                    aria-label={$_("name")}
-                                    data-title={$_("name")}
-                                    onclick={startNameEdit}
-                                    ><i class="fa fa-pen text-sm"></i></button
-                                >
-                            {/if}
-                        </div>
-                    {/if}
-                    {#if isValidTrailDate(trail.date)}
-                        <h5 class="text-sm text-gray-500">
-                            {new Date(trail.date).toLocaleDateString(
-                                undefined,
-                                {
-                                    month: "long",
-                                    day: "2-digit",
-                                    year: "numeric",
-                                    timeZone: "UTC",
-                                },
-                            )}
-                        </h5>
-                    {/if}
-                    {#if trail.expand?.author}
-                        <p class="mt-3 mb-3">
-                            {$_("by")}
-                            <img
-                                class="rounded-full w-8 aspect-square mx-1 inline"
-                                src={trail.expand.author.icon ||
-                                    `https://api.dicebear.com/7.x/initials/svg?seed=${trail.expand.author.preferred_username}&backgroundType=gradientLinear`}
-                                alt="avatar"
-                            />
-                            <a class="underline" href="/profile/{handle}"
-                                >{handleFromRecordWithIRI(trail)}</a
-                            >
-                        </p>
-                    {/if}
-                    <div class="flex flex-wrap gap-x-8 gap-y-2 mt-2 mr-8">
-                        {#if trail.location}
-                            <h3 class="text-lg">
-                                <i class="fa fa-location-dot mr-2"></i>
-                                {trail.location}
-                            </h3>
-                        {/if}
-                        <h3>
-                            <i class="fa fa-gauge mr-2"></i>
-                            {$_(trail.difficulty ?? "?")}
-                        </h3>
-                        <h3>
-                            <i
-                                class="fa {trail.completed
-                                    ? 'fa-flag-checkered'
-                                    : 'fa-compass-drafting'} mr-2"
-                            ></i>
-                            {$_(
-                                trail.completed ? "completed" : "not-completed",
-                            )}
-                        </h3>
-                    </div>
-                </div>
-                <div class="flex flex-col items-center gap-y-2">
-                    {#if ($currentUser && $currentUser.actor == trail.author) || trail.expand?.trail_share_via_trail?.length || trail.public}
-                        <LikeButton {trail}></LikeButton>
-                    {/if}
-                    <TrailDropdown
-                        trails={new Set<Trail>([trail])}
-                        onDelete={() =>
-                            history.length ? history.back() : goto("/trails")}
-                        onMerge={handleTrailMerge}
-                        {mode}
-                    ></TrailDropdown>
-                </div>
-            </div>
-        </section>
-        <section
-            class="grid grid-cols-2 sm:grid-cols-5 gap-y-4 py-4 border-b border-input-border px-3"
+    {#if mode === "overview"}
+        <nav
+            aria-label="Breadcrumb"
+            data-testid="trail-breadcrumb"
+            class="flex flex-wrap items-center gap-1.5 text-[13px] text-text-muted dark:text-content/65 mb-4"
         >
-            <div class="flex flex-col items-center">
-                <span class="font-medium text-center"
-                    >{#if mode == "overview"}
-                        {$_("distance")}
-                    {:else}
-                        <i class="fa fa-left-right"></i>
-                    {/if}</span
+            <a href="/trails" class="hover:text-ink dark:hover:text-content transition-colors">
+                {isEn ? "Trails" : "Trasee"}
+            </a>
+            {#if massifLabel}
+                <span aria-hidden="true">/</span>
+                <a
+                    href={`/map?q=${encodeURIComponent(massifLabel)}`}
+                    class="hover:text-ink dark:hover:text-content transition-colors"
                 >
-                <span class="">{formatDistance(trail.distance)}</span>
-            </div>
-            <div class="flex flex-col items-center">
-                <span class="font-medium text-center"
-                    >{#if mode == "overview"}
-                        {$_("est-duration")}
-                    {:else}
-                        <i class="fa fa-clock"></i>
-                    {/if}</span
-                >
-                <span class="">{formatTimeHHMM(trailDisplayDuration(trail))}</span>
-            </div>
-            <div class="flex flex-col items-center">
-                <span class="font-medium text-center"
-                    >{#if mode == "overview"}
-                        {$_("elevation-gain")}
-                    {:else}
-                        <i class="fa fa-arrow-trend-up"></i>
-                    {/if}</span
-                >
-                <span class="">{formatElevation(trail.elevation_gain)}</span>
-            </div>
-            <div class="flex flex-col items-center">
-                <span class="font-medium text-center"
-                    >{#if mode == "overview"}
-                        {$_("elevation-loss")}
-                    {:else}
-                        <i class="fa fa-arrow-trend-down"></i>
-                    {/if}</span
-                >
-                <span class="">{formatElevation(trail.elevation_loss)}</span>
-            </div>
-            {#if trail.expand?.category}
-                <div class="flex flex-col items-center">
-                    <span class="font-medium text-center"
-                        >{#if mode == "overview"}
-                            {$_("category")}
-                        {:else}
-                            <i class="fa {trailCategoryIcon()}"></i>
-                        {/if}</span
-                    >
-                    <span class="">
-                        {displayCategoryName(trail.expand.category, $locale)}
-                        {#if trail.expand?.subcategory}
-                            <span class="text-gray-500">
-                                / {displaySubcategoryLabel(
-                                    trail.expand.subcategory,
-                                    $locale,
-                                )}
-                            </span>
-                        {/if}
-                    </span>
-                </div>
+                    {massifLabel}
+                </a>
             {/if}
-        </section>
-    </div>
-    <section class="trail-info-panel-content px-8">
-        {#if trail.train_accessible && trail.rail_station_name}
-            <div class="mt-3">
-                <span
-                    data-testid="trail-info-rail-badge"
-                    class="inline-flex items-center gap-1.5 rounded-full bg-content/[0.07] px-3 py-1 text-xs font-semibold text-content/85"
-                >
-                    <i class="fa fa-train text-[11px]" aria-hidden="true"></i>
-                    <span>
-                        Gara {trail.rail_station_name}
-                        {#if trail.rail_station_distance_m !== undefined}
-                            ({Math.round(trail.rail_station_distance_m)} m)
-                        {/if}
-                    </span>
-                </span>
-            </div>
-        {/if}
-        {#if LoadedSalvamontCard}
-            <LoadedSalvamontCard {trail} />
-        {/if}
-        {#if LoadedEnvironmentCard}
-            <LoadedEnvironmentCard trailId={trail.id ?? ""} maxElevationM={trail.max_ele ?? null} />
-        {/if}
-        {#if LoadedStreetPreview}
-            <LoadedStreetPreview lat={trail.lat} lon={trail.lon} />
-        {/if}
-        <div
-            class="grid grid-cols-1 my-4 gap-8"
-            class:xl:grid-cols-[1fr_18rem]={mode == "overview"}
-        >
-            <div class="order-1 xl:-order-1">
-                <div class="group flex items-center gap-2 my-4">
-                    <h4 class="text-2xl font-semibold">
-                        {$_("description")}
-                    </h4>
-                    {#if canEditTrail && !editingDescription}
-                        <button
-                            class="btn-icon tooltip opacity-0 hover:opacity-100 focus:opacity-100 group-hover:opacity-100 transition-opacity"
-                            type="button"
-                            aria-label={$_("description")}
-                            data-title={$_("description")}
-                            onclick={startDescriptionEdit}
-                            ><i class="fa fa-pen text-sm"></i></button
-                        >
-                    {/if}
-                </div>
-                {#if editingDescription}
-                    <div class="mb-6">
-                        <Editor
-                            extraClasses="min-h-24"
-                            bind:value={descriptionDraft}
-                        ></Editor>
-                        <div class="flex gap-2 mt-3">
-                            <button
-                                class="btn-secondary"
-                                type="button"
-                                disabled={metadataSaving}
-                                onclick={() => (editingDescription = false)}
-                                >{$_("cancel")}</button
-                            >
-                            <Button
-                                primary
-                                type="button"
-                                loading={metadataSaving}
-                                onclick={saveDescriptionEdit}>{$_("save")}</Button
-                            >
-                        </div>
-                    </div>
-                {:else if trail.description?.length}
-                    <article class="text-justify text-sm">
-                        {#if descriptionPreview.truncated && !fullDescription}
-                            <div class="whitespace-pre-line">{descriptionPreview.text}</div>
-                            <button
-                                onclick={(e) => {
-                                    e.stopPropagation();
-                                    e.preventDefault();
-                                    fullDescription = true;
-                                }}
-                            >
-                                ... <span class="underline"
-                                    >{$_("read-more")}</span
-                                ></button
-                            >
-                        {:else}
-                            <div class="prose dark:prose-invert prose-p:my-1.5 max-w-none">
-                                {@html sanitizeHTML(trail.description)}
-                            </div>
-                        {/if}
-                    </article>
-                {:else}
-                    <EmptyStateDescription></EmptyStateDescription>
-                {/if}
-                <h4 class="text-2xl font-semibold mb-6 mt-12">
-                    {$_("route", { values: { n: 1 } })}
-                </h4>
-                {#if mode === "overview"}
-                    <div
-                        class="relative border border-input-border rounded-xl p-2 mb-6 text-xs"
-                        id="epc-container"
-                    ></div>
-                {/if}
-                <TrailTimeline
-                    {trail}
-                    onmouseenter={openMarkerPopup}
-                    onmouseleave={closeMarkerPopup}
-                ></TrailTimeline>
+            <span aria-hidden="true">/</span>
+            <span class="font-semibold text-ink dark:text-content truncate max-w-[420px]">
+                {trail.name}
+            </span>
+        </nav>
+    {/if}
 
-                <div class="mb-6 mt-12 flex justify-between flex-wrap gap-y-4">
-                    <Tabs {tabs} bind:activeTab></Tabs>
-                    {#if $currentUser && activeTab == 0 && mode != "list"}
-                        <Button
-                            secondary
-                            type="button"
-                            loading={summitLogCreateLoading}
-                            disabled={summitLogCreateLoading}
-                            onclick={() => beforeSummitLogModalOpen()}
-                            ><i class="fa fa-plus mr-2"></i>{$_(
-                                "add-entry",
-                            )}</Button
-                        >
-                    {/if}
-                </div>
-                {#if activeTab == 0}
-                    <div
-                        class="overflow-x-auto overflow-y-clip pb-3 scroll-x-only min-h-[175px]"
-                    >
-                        {#if summitLogsLoading}
-                            <SkeletonTable></SkeletonTable>
-                        {:else}
-                            <SummitLogTable
-                                {handle}
-                                summitLogs={$summitLogs}
-                                showAuthor
-                                showRoute
-                                showPhotos
-                                showMenu
-                                onedit={(log) => beforeSummitLogModalOpen(log)}
-                                ondelete={(log) => beforeConfirmModalOpen(log)}
-                            ></SummitLogTable>
-                        {/if}
-                    </div>
-                {/if}
-                {#if activeTab == 1}
-                    {#if trail.photos.length}
-                        <div
-                            id="photo-gallery"
-                            class="grid grid-cols-1 {mode == 'overview'
-                                ? 'sm:grid-cols-2 md:grid-cols-3'
-                                : ''} gap-4"
-                        >
-                            {#each trail.photos ?? [] as photo, i}
-                                <!-- svelte-ignore a11y_click_events_have_key_events -->
-                                <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-                                {#if isVideoURL(photo)}
-                                    <!-- svelte-ignore a11y_media_has_caption -->
-                                    <video
-                                        controls={false}
-                                        loop
-                                        class="rounded-xl cursor-pointer hover:scale-105 transition-transform"
-                                        onclick={() => void openPhotoGallery(i)}
-                                        onmouseenter={(e) =>
-                                            (e.target as any).play()}
-                                        onmouseleave={(e) =>
-                                            (e.target as any).pause()}
-                                        src={getFileURL(trail, photo)}
-                                    ></video>
-                                {:else}
-                                    <img
-                                        class="rounded-xl cursor-pointer hover:scale-105 transition-transform"
-                                        onclick={() => void openPhotoGallery(i)}
-                                        src={getFileURL(trail, photo, "600x0")}
-                                        alt=""
-                                    />
-                                {/if}
-                            {/each}
-                        </div>
-                    {:else}
-                        <EmptyStatePhotos></EmptyStatePhotos>
-                    {/if}
-                {/if}
-                {#if activeTab == 2}
-                    <div>
-                        {#if $currentUser}
-                            <div class="flex items-center gap-4">
-                                <img
-                                    class="rounded-full w-10 aspect-square"
-                                    src={getFileURL(
-                                        $currentUser,
-                                        $currentUser.avatar,
-                                        "100x100",
-                                    ) ||
-                                        `https://api.dicebear.com/7.x/initials/svg?seed=${$currentUser.username?.toLowerCase()}&backgroundType=gradientLinear`}
-                                    alt="avatar"
-                                />
-                                <div class="basis-full">
-                                    <Editor
-                                        bind:value={newComment.text}
-                                        extraClasses="min-h-24 max-w-full"
-                                        placeholder="Add comment..."
-                                    ></Editor>
-                                </div>
-                            </div>
-                            <div class="flex justify-end mt-3">
-                                <Button
-                                    onclick={createComment}
-                                    loading={commentCreateLoading}
-                                    secondary={true}
-                                    disabled={commentCreateLoading ||
-                                        newComment.text.length == 0}
-                                    >Comment</Button
-                                >
-                            </div>
-                        {/if}
-                        {#if commentsLoading}
-                            {#each { length: 3 } as _, index}
-                                <SkeletonNotificationCard
-                                ></SkeletonNotificationCard>
-                            {/each}
-                        {:else if $comments.length == 0}
-                            <div class="my-4">
-                                <EmptyStateComment></EmptyStateComment>
-                            </div>
-                        {:else}
-                            <ul class="space-y-4">
-                                {#each $comments ?? [] as comment}
-                                    <li>
-                                        <CommentCard
-                                            {comment}
-                                            mode={comment.author ==
-                                            $currentUser?.actor
-                                                ? "edit"
-                                                : "show"}
-                                            ondelete={deleteComment}
-                                            onedit={editComment}
-                                        ></CommentCard>
-                                    </li>
-                                {/each}
-                            </ul>
-                        {/if}
-                    </div>
-                {/if}
-            </div>
+    <TrailDetailPhotos {trail} {mode} variant="header" {onback} />
 
-            {#if mode == "overview"}
-                <div
-                    class="block xl:sticky top-4 h-72 rounded-xl overflow-hidden"
-                >
-                    <MapWithElevationMaplibre
-                        trails={[trail]}
-                        activeTrail={0}
-                        waypoints={trail.expand?.waypoints_via_trail}
-                        showElevation={true}
-                        elevationProfileContainer={"epc-container"}
-                        showStyleSwitcher={false}
-                        showFullscreen={true}
-                        mapOptions={{ attributionControl: { compact: true } }}
-                        onfullscreen={toggleMapFullScreen}
-                        bind:markers
-                    ></MapWithElevationMaplibre>
-                </div>
-            {/if}
+    <TrailDetailHeader
+        bind:trail
+        {handle}
+        {mode}
+        {massifLabel}
+        {canEditTrail}
+        navigateHref={resolvedNavigateHref}
+        {reviewSummary}
+        {onOpenGroup}
+        {onStartNavigate}
+    />
+
+    <!-- 4-cell Stats Box -->
+    <section
+        data-testid="trail-stats-box"
+        class="mt-6 rounded-2xl border border-border dark:border-input-border bg-white dark:bg-menu-background grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-border dark:divide-input-border {mode === 'list' ? 'mx-5' : ''}"
+    >
+        <div class="px-5 py-4">
+            <div class="text-xs font-medium text-text-muted dark:text-content/65">
+                {isEn ? "Length" : "Lungime"}
+            </div>
+            <div class="text-[22px] sm:text-2xl font-extrabold tracking-tight text-ink dark:text-content tabular-nums mt-0.5">
+                {formatDistance(trail.distance)}
+            </div>
+        </div>
+        <div class="px-5 py-4">
+            <div class="text-xs font-medium text-text-muted dark:text-content/65">
+                {isEn ? "Elevation gain" : "Urcare"}
+            </div>
+            <div class="text-[22px] sm:text-2xl font-extrabold tracking-tight text-ink dark:text-content tabular-nums mt-0.5">
+                {formatElevation(trail.elevation_gain)}
+            </div>
+        </div>
+        <div class="px-5 py-4">
+            <div class="text-xs font-medium text-text-muted dark:text-content/65">
+                {isEn ? "Est. time" : "Timp estimat"}
+            </div>
+            <div class="text-[22px] sm:text-2xl font-extrabold tracking-tight text-ink dark:text-content tabular-nums mt-0.5">
+                {formatTimeHHMM(trailDisplayDuration(trail))}
+            </div>
+        </div>
+        <div class="px-5 py-4">
+            <div class="text-xs font-medium text-text-muted dark:text-content/65">
+                {isEn ? "Type" : "Tip"}
+            </div>
+            <div class="text-[22px] sm:text-2xl font-extrabold tracking-tight text-ink dark:text-content mt-0.5">
+                {trailTypeLabel}
+            </div>
         </div>
     </section>
+
+    <!-- Main Body -->
+    <div
+        class="mt-8 grid grid-cols-1 gap-10 items-start {mode === 'overview'
+            ? 'lg:grid-cols-[minmax(0,1fr)_352px]'
+            : 'px-5 pb-8'}"
+    >
+        <div class="space-y-10 min-w-0">
+            <TrailDetailAbout bind:trail {canEditTrail} />
+
+            {#if isUnmarkedTrail}
+                <div
+                    data-testid="trail-unmarked-notice"
+                    role="note"
+                    class="flex items-start gap-2.5 rounded-2xl border border-border dark:border-input-border bg-sage dark:bg-secondary-hover px-4 py-3 text-xs text-text-secondary dark:text-content/85"
+                >
+                    <svg class="w-4 h-4 text-forest dark:text-primary shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+                    </svg>
+                    <span>{$_("unmarked-trail-notice")}</span>
+                </div>
+            {/if}
+
+            <TrailDetailComments
+                trailId={trail.id ?? ""}
+                {handle}
+                active={true}
+                onSummaryChange={(s) => (reviewSummary = s)}
+            />
+
+            {#if LoadedEnvironmentCard}
+                <LoadedEnvironmentCard
+                    trailId={trail.id ?? ""}
+                    maxElevationM={trail.max_ele ?? null}
+                    locationLabel={massifLabel || null}
+                    {weatherHeading}
+                />
+            {/if}
+
+            <TrailDetailCrowd trailId={trail.id ?? ""} />
+
+            {#if mode === "overview"}
+                <section class="space-y-4">
+                    <h2 class="text-2xl font-extrabold tracking-[-0.02em] text-ink dark:text-content">
+                        {isEn ? "Route map & elevation" : "Harta și profilul de altitudine"}
+                    </h2>
+                    <div
+                        bind:this={mapCardEl}
+                        data-testid="trail-route-map-card"
+                        class="rounded-[24px] overflow-hidden border border-border dark:border-input-border bg-white dark:bg-menu-background"
+                    >
+                        <div class="relative h-[320px] sm:h-[400px] w-full">
+                            <MapWithElevationMaplibre
+                                trails={[trail]}
+                                activeTrail={0}
+                                waypoints={trail.expand?.waypoints_via_trail}
+                                showElevation={true}
+                                elevationProfileContainer={"epc-container"}
+                                showTerrain={true}
+                                showStyleSwitcher={true}
+                                showFullscreen={true}
+                                scalePosition="bottom-left"
+                                mapOptions={{ attributionControl: { compact: true } }}
+                                onfullscreen={toggleMapFullscreen}
+                                bind:markers
+                            ></MapWithElevationMaplibre>
+                        </div>
+                        <div class="border-t border-border dark:border-input-border bg-sage/50 dark:bg-menu-background px-4 py-3">
+                            <div
+                                bind:this={epcContainerEl}
+                                class="relative w-full h-[175px] overflow-hidden text-xs"
+                                id="epc-container"
+                            ></div>
+                        </div>
+                    </div>
+                </section>
+            {/if}
+
+            {#if (trail.expand?.waypoints_via_trail?.length ?? 0) > 0}
+                <section class="space-y-4">
+                    <h2 class="text-2xl font-extrabold tracking-[-0.02em] text-ink dark:text-content">
+                        {$_("route", { values: { n: 1 } })}
+                    </h2>
+                    <TrailTimeline
+                        {trail}
+                        onmouseenter={openMarkerPopup}
+                        onmouseleave={closeMarkerPopup}
+                    ></TrailTimeline>
+                </section>
+            {/if}
+
+            {#if bottomTabs.length > 0}
+                <section class="space-y-4">
+                    <div class="flex justify-between items-center flex-wrap gap-3">
+                        <Tabs {tabs} bind:activeTab></Tabs>
+                        {#if $currentUser && activeBottomTab === "summit" && mode != "list"}
+                            <Button
+                                secondary
+                                type="button"
+                                loading={summitLogCreateLoading}
+                                disabled={summitLogCreateLoading}
+                                onclick={() => summitLogsSection?.openModal()}
+                            >
+                                {$_("add-entry")}
+                            </Button>
+                        {/if}
+                    </div>
+                    {#if showSummitLogsTab}
+                        <TrailDetailSummitLogs
+                            bind:this={summitLogsSection}
+                            {trail}
+                            {handle}
+                            active={activeBottomTab === "summit"}
+                            autoFetch={false}
+                            bind:loading={summitLogCreateLoading}
+                        />
+                    {/if}
+                    {#if activeBottomTab === "photos"}
+                        <TrailDetailPhotos {trail} {mode} variant="gallery" />
+                    {/if}
+                </section>
+            {/if}
+        </div>
+
+        <aside class="min-w-0 overflow-hidden space-y-4 {mode === 'overview' ? 'lg:sticky lg:top-[96px]' : ''}">
+            {#if activeHikers30m > 0}
+                <div class="flex items-center">
+                    <ActiveHikersBadge count={activeHikers30m} loading={liveLoading} />
+                </div>
+            {/if}
+
+            {#if LoadedSalvamontCard}
+                <LoadedSalvamontCard {trail} />
+            {/if}
+
+            {#if LoadedStreetPreview}
+                <LoadedStreetPreview
+                    lat={trail.lat}
+                    lon={trail.lon}
+                    trailId={trail.id}
+                    trailName={trail.name}
+                    locationLabel={massifLabel}
+                    mapillaryStart={trail.mapillary_start ?? null}
+                />
+            {/if}
+
+            {#if LoadedGooglePlacePhotos && trail.google_place_id}
+                <LoadedGooglePlacePhotos
+                    trailId={trail.id ?? ""}
+                    googlePlaceId={trail.google_place_id}
+                />
+            {/if}
+        </aside>
+    </div>
 </div>
 
-{#if SummitLogModalComponent}
-    <SummitLogModalComponent bind:this={summitLogModal} onsave={(log) => saveSummitLog(log)}
-    ></SummitLogModalComponent>
-{/if}
-
-<ConfirmModal
-    id="mark-trail-as-completed-modal"
-    title={$_("mark-trail-as-completed")}
-    text={$_("mark-trail-as-completed-modal-text")}
-    action={$_("yes")}
-    deny={$_("no")}
-    bind:this={markTrailAsCompletedModal}
-    onconfirm={markTrailAsCompleted}
-></ConfirmModal>
-
-<ConfirmModal
-    id="confirm-summit-log-delete-modal"
-    text={$_("delete-summit-log-confirm")}
-    bind:this={confirmModal}
-    onconfirm={deleteSummitLog}
-></ConfirmModal>
-
 <style>
-    .trail-info-panel img {
+    .trail-info-panel :global(img) {
         object-fit: cover;
+    }
+    [data-testid="trail-route-map-card"] :global(.maplibregl-ctrl-top-right) {
+        top: 10px;
+        right: 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+        z-index: 10;
+    }
+    [data-testid="trail-route-map-card"] :global(.hiiko-style-switcher),
+    [data-testid="trail-route-map-card"] :global(.hiiko-3d-ctrl) {
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+        overflow: visible !important;
+    }
+    [data-testid="trail-route-map-card"] :global(.hiiko-style-pill),
+    [data-testid="trail-route-map-card"] :global(.hiiko-3d-pill) {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: auto !important;
+        height: 36px !important;
+        padding: 0 12px !important;
+        border-radius: 9999px !important;
+        background: rgba(var(--menu-background)) !important;
+        color: rgba(var(--content)) !important;
+        font-size: 12px;
+        font-weight: 700;
+        border: 1px solid var(--color-border) !important;
+        box-shadow: 0 3px 10px rgb(20 36 32 / 0.14);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    [data-testid="trail-route-map-card"] :global(.hiiko-3d-pill[aria-pressed="true"]) {
+        background: var(--color-forest) !important;
+        color: #ffffff !important;
+        border-color: var(--color-forest) !important;
+    }
+    [data-testid="trail-route-map-card"] :global(.maplibregl-ctrl-bottom-left) {
+        bottom: 10px;
+        left: 10px;
+    }
+    [data-testid="trail-route-map-card"] :global(.maplibregl-ctrl-scale) {
+        background: rgba(255, 255, 255, 0.85);
+        border: none;
+        border-bottom: 2px solid var(--color-forest);
+        border-radius: 3px;
+        color: #142420;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 1px 6px;
+        box-shadow: none;
     }
 </style>

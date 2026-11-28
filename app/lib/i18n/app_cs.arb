@@ -4,10 +4,6 @@
   "@about": {
     "description": "Standalone heading used in three places: the 'About' tab on the trail detail panel (about the trail), prefixed to a username as 'About <username>' on the account screen, and the settings entry and title of the screen about the app itself. Needs to read as a section heading in all of them."
   },
-  "about_changelog": "What's new",
-  "@about_changelog": {
-    "description": "About screen: link to the wanderer changelog website."
-  },
   "about_discord_subtitle": "Chat with the community",
   "@about_discord_subtitle": {
     "description": "About screen: subtitle under the 'Discord' link."
@@ -18,7 +14,7 @@
   },
   "about_license": "License",
   "@about_license": {
-    "description": "About screen: link to wanderer's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
+    "description": "About screen: link to hiiko's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
   },
   "about_licenses": "Open source licenses",
   "@about_licenses": {
@@ -60,8 +56,7 @@
   "@author": {
     "description": "Noun. Heading and input placeholder for the filter that narrows trails to a specific author's username."
   },
-  "average_speed": "Průměrná rychlost",
-  "background_location_body": "Aplikace Wanderer shromažďuje údaje o poloze na pozadí, takže se vaše trasa nadále zaznamenává i při vypnuté obrazovce nebo zavřené aplikaci. Zaznamenaná trasa zůstává ve vašem zařízení, dokud se nerozhodnete ji uložit.\n\nSystém Android nabízí tuto možnost pouze v nastavení systému: otevřete Oprávnění → Poloha a vyberte možnost „Povolit vždy“.",
+  "background_location_body": "Aplikace hiiko shromažďuje údaje o poloze na pozadí, takže se vaše trasa nadále zaznamenává i při vypnuté obrazovce nebo zavřené aplikaci. Zaznamenaná trasa zůstává ve vašem zařízení, dokud se nerozhodnete ji uložit.\n\nSystém Android nabízí tuto možnost pouze v nastavení systému: otevřete Oprávnění → Poloha a vyberte možnost „Povolit vždy“.",
   "background_location_confirm": "Otevřít nastavení",
   "background_location_title": "Pokračovat v zaznamenávání na pozadí",
   "basic_info": "Základní informace",
@@ -102,7 +97,6 @@
   },
   "completed": "Dokončeno",
   "completion_status": "Stav dokončení",
-  "confirm_deletion": "Potvrdit odstranění",
   "couldnt_start_navigation": "Navigaci se nepodařilo spustit. Zkontrolujte připojení a zkuste to znovu.",
   "location_services_disabled": "Polohové služby jsou vypnuté. Chcete-li používat navigaci, zapněte GPS.",
   "location_permission_denied": "Navigace vyžaduje oprávnění k poloze.",
@@ -123,7 +117,6 @@
   "@open": {
     "description": "Verb. Menu action that opens a downloaded trail from the library. Not the adjective 'open' and not the opposite of 'closed'."
   },
-  "delete_account": "Odstranit účet",
   "delete_trail_confirm": "Doopravdy chcete tuto trasu smazat? Tuto akci nelze vrátit zpět.",
   "delete_blocked_while_uploading": "Tato trasa se právě nahrává. Počkejte na dokončení nahrávání a poté to zkuste znovu.",
   "delete_unsynced_trail_confirm": "Smazat tuto trasu? Ještě nebyla nahrána, takže tuto akci nelze vrátit zpět.",
@@ -156,10 +149,7 @@
   "error_updating_password": "Chyba během aktualizace hesla",
   "explore": "Objevování",
   "exit_navigation": "Ukončit",
-  "stop_navigation_confirm": "Zastavit navigaci a vrátit se k trase?",
   "stop_recording": "Zastavit nahrávání",
-  "stop_recording_confirm": "Zastavit nahrávání?",
-  "search_this_area": "Hledat v této oblasti",
   "filter_tags": "Filtrovat podle štítků",
   "filter_trails": "Filtrovat trasy",
   "finish": "Konec",
@@ -200,7 +190,7 @@
   "location": "Poloha",
   "locations": "Místa",
   "center_on_my_location": "Vycentrovat na mou polohu",
-  "location_tracking_notification_title": "Wanderer",
+  "location_tracking_notification_title": "hiiko",
   "location_tracking_notification_text": "Probíhá záznam trasy",
   "location_tracking_notification_text_navigating": "Navigace po trase {trail}",
   "@location_tracking_notification_text_navigating": {
@@ -234,11 +224,6 @@
   "new_password_success": "Nové heslo bylo nastaveno",
   "new_trail": "Nová trasa",
   "trail_source_planner": "Otevřít plánovač tras",
-  "trail_source_planner_description": "Nakreslete na mapu novou trasu bod po bodu.",
-  "trail_source_record": "Zaznamenat trasu",
-  "trail_source_record_description": "Sledujte své aktuální souřadnice a zaznamenávejte cestu v reálném čase.",
-  "trail_source_import": "Importovat soubor",
-  "trail_source_import_description": "Nahrajte soubory GPX, KML, KMZ, TCX nebo FIT přímo z úložiště zařízení.",
   "trail_source_import_error": "Soubor se nepodařilo importovat",
   "trail_source_offline_import_error": "Offline lze importovat pouze soubory GPX",
   "@trail_source_offline_import_error": {
@@ -322,7 +307,6 @@
   "recalculate_heights": "Přepočítat nadmořské výšky",
   "recalculate_heights_description": "Nahradit zaznamenané údaje o nadmořské výšce z GPS přesnějšími hodnotami z mapy.",
   "save": "Uložit",
-  "save_track": "Uložit trasu",
   "search": "Vyhledat",
   "search_for_trails_places": "Vyhledat trasy, seznamy, místa",
   "select_date": "Vybrat datum",
@@ -427,13 +411,9 @@
       }
     }
   },
-  "welcome_to": "Vítejte v",
-  "@welcome_to": {
-    "description": "Sentence fragment on the welcome screen, followed by the untranslated product name: 'Welcome to wanderer'. Keep it as a fragment; the brand name is appended in code and must not be included in the translation."
-  },
   "wrong_username_or_password": "Nesprávné uživatelské jméno nebo heslo",
   "server_incompatible_title": "Server not supported",
-  "server_incompatible": "This server runs a version of wanderer that the app does not support. Signing in becomes possible once it is updated.",
+  "server_incompatible": "This server runs a version of hiiko that the app does not support. Signing in becomes possible once it is updated.",
   "server_incompatible_version": "Server version: {version}",
   "@server_incompatible_version": {
     "placeholders": {
@@ -442,7 +422,6 @@
       }
     }
   },
-  "server_incompatible_docs": "How to update the server",
   "you_have_arrived": "Dorazili jste",
   "settings_categories_confirm_disable_title": "Skrýt tuto kategorii?",
   "settings_categories_confirm_disable_subcategory_title": "Skrýt tuto podkategorii?",
@@ -478,8 +457,6 @@
   "travel_profile": "Způsob přesunu",
   "no_track_data": "Žádná data trasy",
   "available_offline": "Dostupné offline",
-  "no_lists_found": "Nebyly nalezeny žádné seznamy",
-  "search_lists": "Vyhledat v seznamech…",
   "search_for_a_location": "Vyhledat místo",
   "no_results_for_query": "Pro „{query}“ nebyly nalezeny žádné výsledky",
   "@no_results_for_query": {
@@ -533,20 +510,6 @@
   "library_empty_body": "Stažené trasy jsou uloženy zde, abyste je mohli otevírat offline.",
   "library_empty_search_body": "Zkuste jiný hledaný výraz nebo vymažte filtry.",
   "search_location": "Vyhledat místo",
-  "no_servers_match_query": "Výrazu „{query}“ neodpovídají žádné servery",
-  "@no_servers_match_query": {
-    "placeholders": {
-      "query": {
-        "type": "String",
-        "description": "The search query the user entered, echoed back when no server instances match"
-      }
-    }
-  },
-  "use_custom_url_instead": "Místo toho použít vlastní URL",
-  "select_instance": "Vybrat instanci",
-  "enter_server_url_hint": "Zadejte URL serveru (např. wanderer.to)",
-  "last_used": "Naposledy použité",
-  "community_instances": "Komunitní instance",
   "search_library": "Prohledat knihovnu…",
   "language_and_units": "{language} a {units}",
   "@language_and_units": {
@@ -573,8 +536,6 @@
   "library": "Knihovna",
   "settings_offline_regions_title": "Offline mapy a oblasti",
   "regions_search_hint": "Vyhledat oblasti",
-  "regions_dem_toggle_label": "Stáhnout výšková data (DEM)",
-  "regions_dem_toggle_caption": "Přidá stínování reliéfu; zvětší velikost stahovaných dat",
   "regions_update_available": "Je dostupná aktualizace",
   "regions_update_action": "Aktualizovat",
   "regions_retry": "Opakovat",
@@ -604,7 +565,7 @@
   "regions_empty_search_title": "Žádné odpovídající oblasti",
   "regions_empty_search_body": "Zkuste jiný hledaný výraz.",
   "regions_empty_catalog_title": "Nejsou dostupné žádné offline oblasti",
-  "regions_empty_catalog_body": "Požádejte správce své instance Wandereru, aby nastavil oblasti ke stažení.",
+  "regions_empty_catalog_body": "Požádejte správce své instance hiiko, aby nastavil oblasti ke stažení.",
   "regions_vector_tile_title": "Vektorová mapa",
   "regions_dem_tile_title": "Výšková data",
   "regions_download_failed": "Stahování selhalo",

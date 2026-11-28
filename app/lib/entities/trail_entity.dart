@@ -2,14 +2,14 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:objectbox/objectbox.dart';
-import 'package:wanderer/entities/actor_entity.dart';
-import 'package:wanderer/entities/category_entity.dart';
-import 'package:wanderer/entities/waypoint_entity.dart';
-import 'package:wanderer/models/tag.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/local/id.dart';
+import 'package:hiiko/entities/actor_entity.dart';
+import 'package:hiiko/entities/category_entity.dart';
+import 'package:hiiko/entities/waypoint_entity.dart';
+import 'package:hiiko/models/tag.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/local/id.dart';
 
 /// `Trail.author`'s `@Default` — a placeholder, not a real actor record id.
 /// It must never be persisted as [TrailEntity.authorRecordId] or compared
@@ -34,7 +34,7 @@ class TrailEntity {
   double? elevationGain;
   double? elevationLoss;
   double? duration;
-  // Moving time in seconds for trails recorded in the Wanderer app. No
+  // Moving time in seconds for trails recorded in the hiiko app. No
   // default and stays nullable: absence is the meaningful "no moving time
   // known" state -- `duration` always means GPX-derived
   // elapsed time.
@@ -143,12 +143,28 @@ class TrailEntity {
   @Index()
   String? owner;
 
+  /// When [owner] was cleared to `null` by `releaseUnsyncedTrailsToGuest`
+  /// (e.g. session expiry or server reset), records the account id that
+  /// originally captured this trail.
+  ///
+  /// Only genuinely anonymous captures (`releasedFromAccountId == null`) or
+  /// captures released from the returning account (`releasedFromAccountId ==
+  /// accountId`) are offered in the guest-upload prompt and reassigned; rows
+  /// released from another account stay in "Ture fără cont" on the device.
+  /// When the same account returns, its existing server trail/waypoint ids are
+  /// preserved so partial uploads resume instead of duplicating.
+  String? releasedFromAccountId;
+
   /// Permanent local identity minted once at first local save.
   ///
   /// Never changed, including after the trail gains a server id — it
   /// outlives the promotion to synced because the drain still needs it to
   /// find the trail's photo directory and its in-flight-set key.
   String? localId;
+
+  /// Client-minted PocketBase-shaped id (`[a-z0-9]{15}`) persisted before the
+  /// first create attempt so retries are idempotent against `409 already_exists`.
+  String? pendingServerId;
 
   /// The Trail half: app-owned copies of picked photos for a trail that
   /// has not uploaded yet. Declared as a plain field with an initializer,
@@ -225,7 +241,9 @@ class TrailEntity {
     this.navCacheJson,
     this.description = "",
     this.owner,
+    this.releasedFromAccountId,
     this.localId,
+    this.pendingServerId,
     this.syncAttempts = 0,
     this.syncNextAttemptAt,
     this.syncState = TrailSyncState.synced,

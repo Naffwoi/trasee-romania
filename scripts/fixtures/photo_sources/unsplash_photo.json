@@ -1,0 +1,29 @@
+{
+  "id": "uns-omu-1",
+  "description": "Sunrise over Vârful Omu in Munții Bucegi",
+  "alt_description": "Mountain hut at summit in Romania",
+  "location": {
+    "name": "Vârful Omu, Munții Bucegi, Romania",
+    "city": "Bușteni",
+    "country": "Romania",
+    "position": {
+      "latitude": 45.44585,
+      "longitude": 25.45640
+    }
+  },
+  "urls": {
+    "regular": "https://images.unsplash.com/photo-omu-1?w=1080",
+    "small": "https://images.unsplash.com/photo-omu-1?w=400"
+  },
+  "links": {
+    "html": "https://unsplash.com/photos/uns-omu-1",
+    "download_location": "https://api.unsplash.com/photos/uns-omu-1/download"
+  },
+  "user": {
+    "name": "Andrei Munteanu",
+    "username": "andreim",
+    "links": {
+      "html": "https://unsplash.com/@andreim"
+    }
+  }
+}

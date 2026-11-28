@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/util/format.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/util/format.dart';
 
 // ---------------------------------------------------------------------------
-// Tests for formatSpeed and formatElapsed (stats formatters).
+// Tests for formatElapsed (stats formatters).
 //
 // Mirrors the import/group/test structure of
 // test/provider/navigation_provider_test.dart.
@@ -11,19 +11,56 @@ import 'package:wanderer/util/format.dart';
 
 void main() {
   group('formatDistance', () {
-    test('metric (default) formats meters >= 1000 as km', () {
-      expect(formatDistance(1000), '1.00 km');
+    test('metric (default) formats meters < 1000 and km with Romanian comma', () {
+      expect(formatDistance(640.4), '640 m');
+      expect(formatDistance(999), '999 m');
+      expect(formatDistance(1000), '1 km');
+      expect(formatDistance(9450), '9,5 km');
+      expect(formatDistance(12400), '12,4 km');
+      expect(formatDistance(100400), '100 km');
+      expect(formatDistance(1200400), '1 200 km');
     });
 
     test('imperial converts meters to miles (×0.000621371)', () {
-      // 1000 * 0.000621371 = 0.621371 → "0.62 mi"
-      expect(formatDistance(1000, unit: 'imperial'), '0.62 mi');
+      expect(formatDistance(1000, unit: 'imperial', fractionDigits: 2), '0.62 mi');
+      expect(formatDistance(9500, unit: 'imperial'), '5.9 mi');
+    });
+
+    group('formatCoordinates', () {
+      test('always uses dot decimal separator and 5 decimals', () {
+        expect(formatCoordinates(45.418, 25.531), '45.41800, 25.53100');
+        expect(formatCoordinates(45.48395, 25.59129), '45.48395, 25.59129');
+        expect(
+          formatCoordinates(45.4457, 25.4563, separator: ' · '),
+          '45.44570 · 25.45630',
+        );
+        expect(formatCoordinates(double.nan, 25.5), '-');
+      });
+    });
+
+    test('SAFE-07: locale-aware metric formatting defaults to RO comma', () {
+      expect(formatDistance(640.4, fractionDigits: 1, locale: 'ro'), '640 m');
+      expect(formatDistance(1250, fractionDigits: 1, locale: 'ro'), '1,3 km');
+      expect(formatDistance(1250, fractionDigits: 1, locale: 'en'), '1.3 km');
+      expect(formatDistance(1250, fractionDigits: 1), '1,3 km');
+      expect(formatDistance(1250, fractionDigits: 2), '1,25 km');
+      expect(
+        formatDistance(1250, fractionDigits: 1, asciiDot: true),
+        '1.3 km',
+      );
+      expect(
+        formatDistance(1250, fractionDigits: 2, asciiDot: true),
+        '1.25 km',
+      );
     });
   });
 
   group('formatElevation', () {
-    test('metric (default) formats meters with m suffix', () {
+    test('metric (default) formats meters with space grouping', () {
       expect(formatElevation(100), '100 m');
+      expect(formatElevation(880), '880 m');
+      expect(formatElevation(1420), '1 420 m');
+      expect(formatElevation(2505), '2 505 m');
     });
 
     test('imperial converts meters to feet (×3.28084)', () {
@@ -32,30 +69,15 @@ void main() {
     });
   });
 
-  group('formatSpeed', () {
-    test('null returns "-"', () {
-      expect(formatSpeed(null), '-');
-    });
-
-    test('NaN returns "-"', () {
-      expect(formatSpeed(double.nan), '-');
-    });
-
-    test('negative returns "-"', () {
-      expect(formatSpeed(-1.0), '-');
-    });
-
-    test('metric (default) formats to one decimal with km/h suffix', () {
-      expect(formatSpeed(12.34), '12.3 km/h');
-    });
-
-    test('zero metric is "0.0 km/h"', () {
-      expect(formatSpeed(0.0), '0.0 km/h');
-    });
-
-    test('imperial converts km/h to mph (×0.621371) with one decimal', () {
-      // 10.0 km/h * 0.621371 = 6.21371 → "6.2 mph"
-      expect(formatSpeed(10.0, unit: 'imperial'), '6.2 mph');
+  group('formatDuration / formatDurationSeconds', () {
+    test('formats Romanian H h MM, H h, and M min', () {
+      expect(formatDurationSeconds(null), '-');
+      expect(formatDurationSeconds(0), '0 min');
+      expect(formatDurationSeconds(30), '1 min');
+      expect(formatDurationSeconds(45 * 60), '45 min');
+      expect(formatDurationSeconds(2 * 3600 + 38 * 60), '2 h 38');
+      expect(formatDurationSeconds(7 * 3600 + 2 * 60), '7 h 02');
+      expect(formatDuration(const Duration(hours: 4)), '4 h');
     });
   });
 
@@ -80,6 +102,36 @@ void main() {
 
     test('zero duration → 00:00', () {
       expect(formatElapsed(Duration.zero), '00:00');
+    });
+  });
+
+  group('formatNavElapsed', () {
+    test('uses M:SS under 1 hour, H:MM:SS at >= 1 hour, and clamps negative to 0:00', () {
+      expect(formatNavElapsed(const Duration(seconds: -4)), '0:00');
+      expect(formatNavElapsed(Duration.zero), '0:00');
+      expect(formatNavElapsed(const Duration(seconds: 5)), '0:05');
+      expect(
+        formatNavElapsed(const Duration(minutes: 3, seconds: 7)),
+        '3:07',
+      );
+      expect(
+        formatNavElapsed(const Duration(hours: 1, minutes: 2, seconds: 3)),
+        '1:02:03',
+      );
+    });
+  });
+
+  group('formatClock', () {
+    test('zero-pads single-digit hours and minutes', () {
+      expect(formatClock(DateTime(2026, 1, 1, 0, 0)), '00:00');
+      expect(formatClock(DateTime(2026, 5, 10, 7, 5)), '07:05');
+      expect(formatClock(DateTime(2026, 5, 10, 9, 45)), '09:45');
+      expect(formatClock(DateTime(2026, 5, 10, 14, 3)), '14:03');
+    });
+
+    test('formats 24-hour afternoon/evening and UTC timestamps', () {
+      expect(formatClock(DateTime(2026, 12, 31, 23, 59)), '23:59');
+      expect(formatClock(DateTime.utc(2026, 6, 15, 6, 8)), '06:08');
     });
   });
 

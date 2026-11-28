@@ -1,5 +1,5 @@
 import { SummitLog, type SummitLogFilter } from "#lib/models/summit_log.ts";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 import { type AuthRecord, type ListResult } from "pocketbase";
 import { get, writable, type Writable } from "svelte/store";
 import { currentUser } from "./user_store";
@@ -13,7 +13,7 @@ export const summitLogs: Writable<SummitLog[]> = writable([]);
 
 export async function summit_logs_index(filter?: SummitLogFilter, handle?: string, f: (url: RequestInfo | URL, config?: RequestInit) => Promise<Response> = fetch) {
 
-    const r = await f('/api/v1/summit-log?' + new URLSearchParams({
+    const r = await ensureOk(await f('/api/v1/summit-log?' + new URLSearchParams({
         ...(filter ? { filter: buildFilterText(filter) } : {}),
         perPage: "-1",
         expand: "trail.category,trail.subcategory,trail.subcategory.category,author",
@@ -21,12 +21,7 @@ export async function summit_logs_index(filter?: SummitLogFilter, handle?: strin
         ...(handle ? { handle } : {})
     }), {
         method: 'GET',
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     const fetchedSummitLogs: ListResult<SummitLog> = await r.json();
 
@@ -58,17 +53,12 @@ export async function summit_logs_create(summitLog: SummitLog, f: (url: RequestI
         }
     }
 
-    let r = await f('/api/v1/summit-log/form?' + new URLSearchParams({
+    const r = await ensureOk(await f('/api/v1/summit-log/form?' + new URLSearchParams({
         expand: "author"
     }), {
         method: 'PUT',
         body: formData,
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     let model: SummitLog = await r.json();
 
@@ -110,29 +100,20 @@ export async function summit_logs_update(oldSummitLog: SummitLog, newSummitLog: 
         formData.append("gpx", "");
     }
 
-    let r = await fetch('/api/v1/summit-log/form/' + newSummitLog.id + '?' + new URLSearchParams({
+    const r = await ensureOk(await fetch('/api/v1/summit-log/form/' + newSummitLog.id + '?' + new URLSearchParams({
         expand: "author"
     }), {
         method: 'POST',
         body: formData,
-    })
-
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     return await r.json();
 }
 
 export async function summit_logs_delete(summitLog: SummitLog) {
-    const r = await fetch('/api/v1/summit-log/' + summitLog.id, {
+    const r = await ensureOk(await fetch('/api/v1/summit-log/' + summitLog.id, {
         method: 'DELETE',
-    })
-    if (!r.ok) {
-        const response = await r.json();
-        throw new APIError(r.status, response.message, response.detail)
-    }
+    }));
 
     return await r.json();
 

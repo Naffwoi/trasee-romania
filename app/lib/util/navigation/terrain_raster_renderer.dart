@@ -2,7 +2,7 @@ import 'dart:io' show zlib;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:wanderer/util/navigation/dem_tile_grid.dart';
+import 'package:hiiko/util/navigation/dem_tile_grid.dart';
 
 const double _radToDeg = 180.0 / math.pi;
 const double _degToRad = math.pi / 180.0;

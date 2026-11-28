@@ -181,7 +181,7 @@ func TestPickNodeInfo21HrefSelectsFromMultiple(t *testing.T) {
 }
 
 // TestPickNodeInfo21HrefErrorWhenMissing verifies that a JRD with no 2.1 link
-// returns an error containing "not a Wanderer instance".
+// returns an error containing "not a hiiko instance".
 func TestPickNodeInfo21HrefErrorWhenMissing(t *testing.T) {
 	links := []nodeInfoLink{
 		{Rel: "http://nodeinfo.diaspora.software/ns/schema/2.0", Href: "https://remote.example.com/.well-known/nodeinfo/2.0"},
@@ -193,21 +193,21 @@ func TestPickNodeInfo21HrefErrorWhenMissing(t *testing.T) {
 	if err.Error() == "" {
 		t.Fatal("expected non-empty error message")
 	}
-	// Error should indicate this is not a Wanderer instance
-	wantSubstring := "not a Wanderer instance"
+	// Error should indicate this is not a hiiko instance
+	wantSubstring := "not a hiiko instance"
 	if !containsString(err.Error(), wantSubstring) {
 		t.Errorf("error = %q, want string containing %q", err.Error(), wantSubstring)
 	}
 }
 
 // TestPickNodeInfo21HrefErrorWhenEmpty verifies an empty links slice returns an
-// error containing "not a Wanderer instance".
+// error containing "not a hiiko instance".
 func TestPickNodeInfo21HrefErrorWhenEmpty(t *testing.T) {
 	_, err := pickNodeInfo21Href(nil)
 	if err == nil {
 		t.Fatal("expected error for empty links, got nil")
 	}
-	wantSubstring := "not a Wanderer instance"
+	wantSubstring := "not a hiiko instance"
 	if !containsString(err.Error(), wantSubstring) {
 		t.Errorf("error = %q, want string containing %q", err.Error(), wantSubstring)
 	}
@@ -267,12 +267,12 @@ func TestFindLocalInstanceActorErrorWhenNone(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// TestFederationDiscover — pure-logic tests for the Wanderer identity check
+// TestFederationDiscover — pure-logic tests for the hiiko identity check
 // ---------------------------------------------------------------------------
 
-// TestFederationDiscoverRejectsNonWanderer verifies that a NodeInfo payload
-// with software.name != "wanderer" is rejected.
-func TestFederationDiscoverRejectsNonWanderer(t *testing.T) {
+// TestFederationDiscoverRejectsNonHiiko verifies that a NodeInfo payload
+// with software.name != "hiiko" is rejected.
+func TestFederationDiscoverRejectsNonHiiko(t *testing.T) {
 	ni := nodeInfo21{
 		Software: struct {
 			Name    string `json:"name"`
@@ -282,25 +282,25 @@ func TestFederationDiscoverRejectsNonWanderer(t *testing.T) {
 			Version: "4.2.0",
 		},
 	}
-	if ni.Software.Name == "wanderer" {
-		t.Error("expected non-wanderer software name to be rejected, but check passed")
+	if ni.Software.Name == "hiiko" {
+		t.Error("expected non-hiiko software name to be rejected, but check passed")
 	}
 }
 
-// TestFederationDiscoverAcceptsWanderer verifies that a NodeInfo payload with
-// software.name == "wanderer" passes the identity check.
-func TestFederationDiscoverAcceptsWanderer(t *testing.T) {
+// TestFederationDiscoverAcceptsHiiko verifies that a NodeInfo payload with
+// software.name == "hiiko" passes the identity check.
+func TestFederationDiscoverAcceptsHiiko(t *testing.T) {
 	ni := nodeInfo21{
 		Software: struct {
 			Name    string `json:"name"`
 			Version string `json:"version"`
 		}{
-			Name:    "wanderer",
+			Name:    "hiiko",
 			Version: "1.0.0",
 		},
 	}
-	if ni.Software.Name != "wanderer" {
-		t.Errorf("software.name = %q, want \"wanderer\"", ni.Software.Name)
+	if ni.Software.Name != "hiiko" {
+		t.Errorf("software.name = %q, want \"hiiko\"", ni.Software.Name)
 	}
 }
 

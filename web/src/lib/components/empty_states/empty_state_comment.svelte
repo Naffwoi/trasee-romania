@@ -16,7 +16,7 @@
         style="width: {width}px"
         class="rounded-full aspect-square"
         src={$theme === "light" ? emptyStateCommentLight : emptyStateCommentDark}
-        alt="Empty State showing a wanderer going into the distance"
+        alt=""
     />
 
     <h3 class="text-xl font-medium text-center text-gray-500">{$_("no-comments-so-far")}...</h3>

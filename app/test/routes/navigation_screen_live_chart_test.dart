@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/routes/navigation_screen.dart';
+import 'package:hiiko/routes/navigation_screen.dart';
 
 void main() {
   group('liveElevationChartRevision', () {

@@ -1,4 +1,4 @@
-module github.com/open-wanderer/wanderer/plugins/sdk
+module hiiko.ro/plugins/sdk
 
 go 1.25.0
 

@@ -1,16 +1,57 @@
 import { page } from "$app/state";
 import { Parser } from "htmlparser2";
 
+export function formatGroupedInt(value: number): string {
+    const rounded = Math.round(value);
+    const neg = rounded < 0;
+    const digits = Math.abs(rounded).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    return neg ? `-${digits}` : digits;
+}
+
+export function formatDecimal(
+    value: number,
+    options: { maxDecimals?: number; locale?: string } = {},
+): string {
+    if (!Number.isFinite(value)) return "-";
+    const maxDecimals = options.maxDecimals ?? 1;
+    const locale = (options.locale ?? "ro").toLowerCase();
+    const sep = locale.startsWith("en") ? "." : ",";
+    const factor = Math.pow(10, maxDecimals);
+    const scaled = Math.round(value * factor);
+    const neg = scaled < 0;
+    const absScaled = Math.abs(scaled);
+    const whole = Math.floor(absScaled / factor);
+    const frac = absScaled % factor;
+    const wholeStr = formatGroupedInt(whole);
+    const sign = neg && (whole > 0 || frac > 0) ? "-" : "";
+    if (maxDecimals <= 0 || frac === 0) {
+        return `${sign}${wholeStr}`;
+    }
+    const fracStr = frac.toString().padStart(maxDecimals, "0").replace(/0+$/, "");
+    return `${sign}${wholeStr}${sep}${fracStr}`;
+}
+
 export function formatTimeHHMM(seconds?: number) {
-    if (seconds == null || isNaN(seconds)) {
+    if (seconds == null || !Number.isFinite(seconds)) {
         return "-";
     }
+    if (seconds <= 0) {
+        return "0 min";
+    }
 
-    const totalMinutes = Math.floor(seconds / 60);
+    const totalMinutes = Math.max(1, Math.round(seconds / 60));
     const m = totalMinutes % 60;
     const h = Math.floor(totalMinutes / 60);
 
-    return (h < 10 ? "0" : "") + h.toString() + "h " + (m < 10 ? "0" : "") + m.toString() + "m";
+    if (h > 0 && m > 0) return `${h} h ${m.toString().padStart(2, "0")}`;
+    if (h > 0) return `${h} h`;
+    return `${m} min`;
+}
+
+export function formatClock24h(date: Date): string {
+    const hh = date.getHours().toString().padStart(2, "0");
+    const mm = date.getMinutes().toString().padStart(2, "0");
+    return `${hh}:${mm}`;
 }
 
 /**
@@ -51,48 +92,52 @@ export function isValidTrailDate(raw: unknown): raw is string | number | Date {
 
 export function formatDistance(
     meters?: number,
-    options: { compact?: boolean } = {},
+    options: { compact?: boolean; locale?: string } = {},
 ) {
-    if (meters === undefined) {
+    if (meters === undefined || !Number.isFinite(meters)) {
         return "-";
     }
 
-    const unit = page.data.settings?.unit ?? "metric";
+    let unit = "metric";
+    try {
+        unit = page.data?.settings?.unit ?? "metric";
+    } catch {
+        unit = "metric";
+    }
 
     if (unit == "metric") {
         if (meters >= 1000) {
             const kilometers = meters / 1000;
-            if (options.compact && kilometers >= 100) {
-                return `${kilometers.toFixed(0)} km`;
+            if (kilometers >= 100) {
+                return `${formatGroupedInt(kilometers)} km`;
             }
-            if (options.compact && kilometers >= 10) {
-                return `${kilometers.toFixed(1)} km`;
-            }
-            return `${kilometers.toFixed(2)} km`
+            return `${formatDecimal(kilometers, { maxDecimals: 1, locale: options.locale ?? "ro" })} km`;
         } else {
-            return meters % 1 == 0 ? `${meters} m` : `${Math.round(meters)} m`;
+            return `${formatGroupedInt(meters)} m`;
         }
     } else {
         const miles = meters * 0.000621371;
-        const roundedMiles = miles.toFixed(2);
-
-        return `${roundedMiles} mi`;
+        return `${formatDecimal(miles, { maxDecimals: 1, locale: options.locale ?? "en" })} mi`;
     }
 }
 
 export function formatElevation(meters?: number) {
-    if (meters === undefined) {
+    if (meters === undefined || !Number.isFinite(meters)) {
         return "-";
     }
 
-    const unit = page.data.settings?.unit ?? "metric";
+    let unit = "metric";
+    try {
+        unit = page.data?.settings?.unit ?? "metric";
+    } catch {
+        unit = "metric";
+    }
 
     if (unit == "metric") {
-        return `${Math.round(meters)} m`
+        return `${formatGroupedInt(meters)} m`;
     } else {
         const feet = meters * 3.28084;
-
-        return `${Math.round(feet)} ft`;
+        return `${formatGroupedInt(feet)} ft`;
     }
 }
 

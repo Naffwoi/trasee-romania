@@ -1,6 +1,6 @@
 import 'package:dio/io.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/services/platform_http_adapter.dart';
+import 'package:hiiko/services/platform_http_adapter.dart';
 
 void main() {
   group('createPlatformHttpClientAdapter', () {

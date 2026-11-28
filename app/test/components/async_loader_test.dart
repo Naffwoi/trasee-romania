@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import 'package:wanderer/components/async_loader.dart';
+import 'package:hiiko/components/async_loader.dart';
 
 void main() {
   Future<bool> skeletonOn(

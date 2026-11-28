@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:wanderer/util/navigation/dem_tile_grid.dart';
-import 'package:wanderer/util/navigation/eta_calculator.dart';
-import 'package:wanderer/util/navigation/sun_calc.dart';
+import 'package:hiiko/util/geo/geo_math.dart' show kEarthRadiusM;
+import 'package:hiiko/util/navigation/dem_tile_grid.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/navigation/sun_calc.dart';
+
+export 'package:hiiko/util/geo/geo_math.dart' show kEarthRadiusM;
 
 const double _degToRad = math.pi / 180.0;
 const double _radToDeg = 180.0 / math.pi;
-const double kEarthRadiusM = 6371000.0;
 const double kCurvatureRefractionCoeff = (1.0 - 0.13) / (2.0 * kEarthRadiusM);
 const double _eyeHeightM = 1.7;
 const double _solarUpperLimbDeg = 0.266;

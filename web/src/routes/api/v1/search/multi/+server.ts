@@ -1,5 +1,6 @@
 import { withTrailPreferenceMeiliFilter } from "#lib/server/category_preference_filter.ts";
-import { error, type RequestEvent } from "@sveltejs/kit";
+import { meilisearchErrorResponse } from "#lib/server/backend_proxy.ts";
+import type { RequestEvent } from "@sveltejs/kit";
 
 /**
  * @swagger
@@ -57,6 +58,6 @@ export async function POST(event: RequestEvent) {
         return Response.json(r);
     } catch (e: any) {
         console.error(e);
-        throw error(e.httpStatus || 500, e)
+        return meilisearchErrorResponse(e, "Search failed");
     }
 }

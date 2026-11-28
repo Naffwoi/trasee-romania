@@ -3,6 +3,7 @@ import { TrailCreateSchema } from '#lib/models/api/trail_schema.ts';
 import type { Trail } from '#lib/models/trail.ts';
 import { withTrailPreferencePocketBaseFilter } from '#lib/server/category_preference_filter.ts';
 import { Collection, create, handleError } from '#lib/util/api_util.ts';
+import { truncateTrailDates } from '#lib/util/date_util.ts';
 import type { RequestEvent } from '@sveltejs/kit';
 
 /**
@@ -114,16 +115,9 @@ export async function GET(event: RequestEvent) {
 export async function PUT(event: RequestEvent) {
     try {        
         const r = await create<Trail>(event, TrailCreateSchema, Collection.trails)
-        enrichRecord(r);
+        truncateTrailDates(r);
         return Response.json(r);
     } catch (e) {
         return handleError(e)
-    }
-}
-
-function enrichRecord(r: Trail) {
-    r.date = r.date?.substring(0, 10) ?? "";
-    for (const log of r.expand?.summit_logs_via_trail ?? []) {
-        log.date = log.date.substring(0, 10);
     }
 }

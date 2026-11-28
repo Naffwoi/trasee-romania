@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"pocketbase/federation"
 	"pocketbase/services/live"
 	"pocketbase/util"
@@ -23,7 +22,7 @@ const trailGeometryPrecomputedKey = "__geometry_precomputed"
 // when an uploaded GPX file is attached, eliminating 2 redundant post-commit UPDATE statements.
 func PrepareTrailBeforeSaveHandler() func(e *core.RecordEvent) error {
 	return func(e *core.RecordEvent) error {
-		if origin := os.Getenv("ORIGIN"); origin != "" && e.Record.Id != "" && e.Record.GetString("iri") == "" {
+		if origin := util.Origin(); origin != "" && e.Record.Id != "" && e.Record.GetString("iri") == "" {
 			e.Record.Set("iri", fmt.Sprintf("%s/api/v1/trail/%s", origin, e.Record.Id))
 		}
 		if len(e.Record.GetUnsavedFiles("gpx")) > 0 {
@@ -32,6 +31,8 @@ func PrepareTrailBeforeSaveHandler() func(e *core.RecordEvent) error {
 			} else {
 				e.Record.Set(trailGeometryPrecomputedKey, true)
 			}
+		} else if !e.Record.IsNew() {
+			e.Record.Set("is_loop", e.Record.Original().GetBool("is_loop"))
 		}
 		return e.Next()
 	}
@@ -52,7 +53,7 @@ func CreateTrailHandler(client meilisearch.ServiceManager) func(e *core.RecordEv
 		}
 
 		// add local iri
-		origin := os.Getenv("ORIGIN")
+		origin := util.Origin()
 		if origin == "" {
 			return fmt.Errorf("ORIGIN not set")
 		}

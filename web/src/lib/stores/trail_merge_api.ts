@@ -1,5 +1,5 @@
 import type { MergeSettings } from "#lib/components/trail/trail_merge_modal.svelte";
-import { APIError } from "#lib/util/api_util.ts";
+import { ensureOk } from "#lib/util/api_util.ts";
 
 export interface TrailMergeSuggestCandidate {
     trailId: string;
@@ -30,7 +30,7 @@ export interface TrailMergeSuggestGroupsResponse {
 }
 
 export async function trail_merge_suggest_manual(trailIds: string[]) {
-    const response = await fetch("/api/v1/trail-merge/suggest", {
+    const response = await ensureOk(await fetch("/api/v1/trail-merge/suggest", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -39,18 +39,13 @@ export async function trail_merge_suggest_manual(trailIds: string[]) {
             mode: "manual-selection",
             trailIds,
         }),
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        throw new APIError(response.status, error.message, error.detail);
-    }
+    }));
 
     return await response.json() as TrailMergeSuggestResponse;
 }
 
 export async function trail_merge_suggest_auto(sourceTrailId: string) {
-    const response = await fetch("/api/v1/trail-merge/suggest", {
+    const response = await ensureOk(await fetch("/api/v1/trail-merge/suggest", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -59,18 +54,13 @@ export async function trail_merge_suggest_auto(sourceTrailId: string) {
             mode: "auto-discovery",
             sourceTrailId,
         }),
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        throw new APIError(response.status, error.message, error.detail);
-    }
+    }));
 
     return await response.json() as TrailMergeSuggestResponse;
 }
 
 export async function trail_merge_suggest_groups() {
-    const response = await fetch("/api/v1/trail-merge/suggest", {
+    const response = await ensureOk(await fetch("/api/v1/trail-merge/suggest", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -78,18 +68,13 @@ export async function trail_merge_suggest_groups() {
         body: JSON.stringify({
             mode: "maintenance-groups",
         }),
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        throw new APIError(response.status, error.message, error.detail);
-    }
+    }));
 
     return await response.json() as TrailMergeSuggestGroupsResponse;
 }
 
 export async function trail_merge(sourceTrailId: string, targetTrailId: string, settings: MergeSettings) {
-    const response = await fetch("/api/v1/trail-merge", {
+    const response = await ensureOk(await fetch("/api/v1/trail-merge", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -99,12 +84,7 @@ export async function trail_merge(sourceTrailId: string, targetTrailId: string, 
             targetTrailId,
             settings,
         }),
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        throw new APIError(response.status, error.message, error.detail);
-    }
+    }));
 
     return await response.json();
 }

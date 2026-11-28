@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -123,7 +124,7 @@ func TestTrailLiveGroupsLifecyclePrivacyAndPrivateSSE(t *testing.T) {
 	creatorHash := "secret-device-hash-creator-999111"
 	joinerHash := "secret-device-hash-joiner-888222"
 
-	// 1. POST /live/groups creates a 6-char unambiguous code, upserts creator, and never leaks device_hash.
+	// 1. POST /live/groups creates an 8-char unambiguous code, upserts creator, and never leaks device_hash.
 	st, createRaw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
 		method:     http.MethodPost,
 		target:     "/live/groups",
@@ -142,8 +143,8 @@ func TestTrailLiveGroupsLifecyclePrivacyAndPrivateSSE(t *testing.T) {
 	if err := json.Unmarshal(createRaw, &created); err != nil {
 		t.Fatalf("unmarshal CreateGroup response: %v", err)
 	}
-	if len(created.Code) != 6 {
-		t.Fatalf("group code length = %d (%q), want 6", len(created.Code), created.Code)
+	if len(created.Code) != 8 {
+		t.Fatalf("group code length = %d (%q), want 8", len(created.Code), created.Code)
 	}
 	for i := 0; i < len(created.Code); i++ {
 		if strings.IndexByte(expectedGroupAlphabet, created.Code[i]) < 0 {
@@ -681,5 +682,779 @@ func TestTrailLiveGroupsRegisteredRouterAndZeroOptionalMetrics(t *testing.T) {
 	_ = json.Unmarshal(getAfterLeave, &session)
 	if len(session.Members) != 1 {
 		t.Fatalf("mux expected 1 member after leave, got %d", len(session.Members))
+	}
+}
+
+func TestTrailLiveGroupsPrivacyNonMemberLegacy6CharAndSSEAuth(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	hub := live.NewTrailLiveHub()
+	handler := NewTrailLiveHandler(hub)
+	t0 := time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)
+	handler.Now = func() time.Time { return t0 }
+
+	creatorHash := "member-creator-hash"
+	joinerHash := "member-joiner-hash"
+	strangerHash := "stranger-nonmember-hash"
+
+	// Create new group -> 8-char code.
+	st, raw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups",
+		body:       `{"trailId":"trail-fagaras","displayName":"SecretCreator","lat":45.6,"lon":24.7}`,
+		secret:     testLiveSecret,
+		deviceHash: creatorHash,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("CreateGroup = %d: %s", st, raw)
+	}
+	var created GroupSessionDto
+	_ = json.Unmarshal(raw, &created)
+	if len(created.Code) != 8 {
+		t.Fatalf("new group code len = %d (%q), want 8", len(created.Code), created.Code)
+	}
+
+	// Join second member.
+	st, _ = invokeLiveHandler(t, app, handler.JoinGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups/" + created.Code + "/join",
+		body:       `{"displayName":"SecretJoiner","lat":45.61,"lon":24.71}`,
+		secret:     testLiveSecret,
+		deviceHash: joinerHash,
+		pathValues: map[string]string{"code": created.Code},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("JoinGroup = %d", st)
+	}
+
+	// Non-member GET /live/groups/{code} returns ONLY {"code", "member_count"} (no member list/names/coords).
+	for _, caller := range []string{strangerHash, ""} {
+		st, nonMemRaw := invokeLiveHandler(t, app, handler.GetGroup, liveCallOptions{
+			method:     http.MethodGet,
+			target:     "/live/groups/" + created.Code,
+			secret:     testLiveSecret,
+			deviceHash: caller,
+			pathValues: map[string]string{"code": created.Code},
+		})
+		if st != http.StatusOK {
+			t.Fatalf("non-member (%q) GetGroup = %d: %s", caller, st, nonMemRaw)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(nonMemRaw, &m); err != nil {
+			t.Fatalf("unmarshal non-member GetGroup: %v", err)
+		}
+		if len(m) != 2 || m["code"] != created.Code || m["member_count"] != float64(2) {
+			t.Fatalf("non-member (%q) GetGroup body = %s, want only {code:%q, member_count:2}", caller, nonMemRaw, created.Code)
+		}
+		if strings.Contains(string(nonMemRaw), "SecretCreator") || strings.Contains(string(nonMemRaw), "SecretJoiner") {
+			t.Fatalf("non-member GetGroup leaked member names: %s", nonMemRaw)
+		}
+	}
+
+	// Member GET /live/groups/{code} gets full session with members.
+	st, memRaw := invokeLiveHandler(t, app, handler.GetGroup, liveCallOptions{
+		method:     http.MethodGet,
+		target:     "/live/groups/" + created.Code,
+		secret:     testLiveSecret,
+		deviceHash: creatorHash,
+		pathValues: map[string]string{"code": created.Code},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("member GetGroup = %d: %s", st, memRaw)
+	}
+	var full GroupSessionDto
+	_ = json.Unmarshal(memRaw, &full)
+	if len(full.Members) != 2 {
+		t.Fatalf("member GetGroup members = %d, want 2", len(full.Members))
+	}
+
+	// Group SSE subscription for non-member or missing device hash -> 403.
+	for _, tc := range []struct {
+		name string
+		hash string
+		code string
+	}{
+		{"stranger", strangerHash, created.Code},
+		{"anonymous", "", created.Code},
+		{"unknown group", creatorHash, "ZZZZ9999"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/live/stream?groupCode="+tc.code, nil)
+		req.Header.Set("X-Internal-Secret", testLiveSecret)
+		if tc.hash != "" {
+			req.Header.Set("X-Device-Hash", tc.hash)
+		}
+		rec := httptest.NewRecorder()
+		ev := &core.RequestEvent{App: app}
+		ev.Request = req
+		ev.Response = rec
+		err := handler.Stream(ev)
+		if err == nil {
+			t.Fatalf("Stream (%s) returned nil error, want 403", tc.name)
+		}
+		if !strings.Contains(err.Error(), "403") && rec.Code != http.StatusForbidden {
+			// PocketBase ForbiddenError wraps status 403 inside *router.ApiError.
+			if errStr := err.Error(); !strings.Contains(strings.ToLower(errStr), "member") && !strings.Contains(strings.ToLower(errStr), "device") {
+				t.Fatalf("Stream (%s) unexpected error: %v", tc.name, err)
+			}
+		}
+	}
+
+	// Legacy 6-char group code continues to work for creation, lookup, and join.
+	st, legacyRaw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups",
+		body:       `{"preferredCode":"ABC234","displayName":"LegacyHost","lat":45.5,"lon":25.5}`,
+		secret:     testLiveSecret,
+		deviceHash: creatorHash,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("legacy 6-char CreateGroup = %d: %s", st, legacyRaw)
+	}
+	st, legacyGet := invokeLiveHandler(t, app, handler.GetGroup, liveCallOptions{
+		method:     http.MethodGet,
+		target:     "/live/groups/ABC234",
+		secret:     testLiveSecret,
+		deviceHash: creatorHash,
+		pathValues: map[string]string{"code": "ABC234"},
+	})
+	if st != http.StatusOK || !strings.Contains(string(legacyGet), "LegacyHost") {
+		t.Fatalf("legacy 6-char GetGroup = %d: %s", st, legacyGet)
+	}
+}
+
+func TestTrailLiveGroupsFailedLookupRateLimit(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	hub := live.NewTrailLiveHub()
+	handler := NewTrailLiveHandler(hub)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	handler.Now = func() time.Time { return now }
+
+	// Seed a real active group.
+	st, raw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups",
+		body:       `{"displayName":"Host","lat":45.5,"lon":25.5}`,
+		secret:     testLiveSecret,
+		deviceHash: "host-dev",
+	})
+	if st != http.StatusOK {
+		t.Fatalf("CreateGroup = %d", st)
+	}
+	var grp GroupSessionDto
+	_ = json.Unmarshal(raw, &grp)
+
+	callGet := func(code, devHash, remoteAddr string) (int, http.Header) {
+		req := httptest.NewRequest(http.MethodGet, "/live/groups/"+code, nil)
+		req.Header.Set("X-Internal-Secret", testLiveSecret)
+		if devHash != "" {
+			req.Header.Set("X-Device-Hash", devHash)
+		}
+		req.RemoteAddr = remoteAddr
+		req.SetPathValue("code", code)
+		rec := httptest.NewRecorder()
+		ev := &core.RequestEvent{App: app}
+		ev.Request = req
+		ev.Response = rec
+		if err := handler.GetGroup(ev); err != nil {
+			// Return ApiError status if returned directly
+			if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "expired") {
+				return http.StatusNotFound, rec.Header()
+			}
+			if strings.Contains(err.Error(), "Invalid") {
+				return http.StatusBadRequest, rec.Header()
+			}
+			return http.StatusInternalServerError, rec.Header()
+		}
+		return rec.Code, rec.Header()
+	}
+
+	// 1. Successful lookups never consume the failed-lookup limiter (20x 200 OK).
+	for i := 0; i < 20; i++ {
+		code, _ := callGet(grp.Code, "host-dev", "198.51.100.1:12345")
+		if code != http.StatusOK {
+			t.Fatalf("successful lookup #%d = %d, want 200", i+1, code)
+		}
+	}
+
+	// 2. Per-IP limiter (carrier NAT friendly): 50 failed lookups from same IP with different device hashes -> 404; 51st -> 429.
+	for i := 0; i < 50; i++ {
+		code, _ := callGet("ZZZZ9999", "rotating-dev-"+strconv.Itoa(i), "203.0.113.10:4000")
+		if code != http.StatusNotFound {
+			t.Fatalf("per-IP failure #%d = %d, want 404", i+1, code)
+		}
+	}
+	code11, hdr11 := callGet(grp.Code, "brand-new-dev", "203.0.113.10:4001")
+	if code11 != http.StatusTooManyRequests {
+		t.Fatalf("51st lookup from blocked IP = %d, want 429", code11)
+	}
+	if hdr11.Get("Retry-After") == "" {
+		t.Fatal("expected Retry-After header on 429")
+	}
+
+	// 3. Per-device limiter: 10 failed lookups with same device hash from 10 different IPs -> 404; 11th -> 429.
+	for i := 0; i < 10; i++ {
+		ip := "192.0.2." + string(rune('1'+i)) + ":5000"
+		code, _ := callGet("ZZZZ8888", "brute-force-dev", ip)
+		if code != http.StatusNotFound {
+			t.Fatalf("per-device failure #%d = %d, want 404", i+1, code)
+		}
+	}
+	codeDev11, _ := callGet(grp.Code, "brute-force-dev", "192.0.2.99:5000")
+	if codeDev11 != http.StatusTooManyRequests {
+		t.Fatalf("11th lookup from blocked device = %d, want 429", codeDev11)
+	}
+
+	// 4. After 10m01s window expires, lookups succeed again.
+	now = now.Add(10*time.Minute + time.Second)
+	codeAfter, _ := callGet(grp.Code, "brute-force-dev", "203.0.113.10:4002")
+	if codeAfter != http.StatusOK {
+		t.Fatalf("lookup after 10m expiry = %d, want 200", codeAfter)
+	}
+}
+
+func TestTrailLiveGroupsLookupLimiterProxyIsolationAndMemberBypass(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	hub := live.NewTrailLiveHub()
+	handler := NewTrailLiveHandler(hub)
+	now := time.Date(2026, 11, 19, 13, 0, 0, 0, time.UTC)
+	handler.Now = func() time.Time { return now }
+
+	memberHash := "existing-member-dev"
+	st, raw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups",
+		body:       `{"displayName":"Elena","lat":45.5,"lon":25.5}`,
+		secret:     testLiveSecret,
+		deviceHash: memberHash,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("CreateGroup = %d: %s", st, raw)
+	}
+	var grp GroupSessionDto
+	_ = json.Unmarshal(raw, &grp)
+
+	callGetWithXFF := func(code, devHash, remoteAddr, xff string) (int, []byte) {
+		req := httptest.NewRequest(http.MethodGet, "/live/groups/"+code, nil)
+		req.Header.Set("X-Internal-Secret", testLiveSecret)
+		if devHash != "" {
+			req.Header.Set("X-Device-Hash", devHash)
+		}
+		if xff != "" {
+			req.Header.Set("X-Forwarded-For", xff)
+		}
+		req.RemoteAddr = remoteAddr
+		req.SetPathValue("code", code)
+		rec := httptest.NewRecorder()
+		ev := &core.RequestEvent{App: app}
+		ev.Request = req
+		ev.Response = rec
+		if err := handler.GetGroup(ev); err != nil {
+			if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "expired") {
+				return http.StatusNotFound, []byte(err.Error())
+			}
+			if strings.Contains(err.Error(), "Invalid") {
+				return http.StatusBadRequest, []byte(err.Error())
+			}
+			return http.StatusInternalServerError, []byte(err.Error())
+		}
+		return rec.Code, rec.Body.Bytes()
+	}
+
+	// (a) Behind proxy (loopback 127.0.0.1, no TrustedProxy configured):
+	// 20 failed lookups from device A must NOT block device B nor a member of an existing group!
+	for i := 0; i < 20; i++ {
+		code, _ := callGetWithXFF("ZZZZ9999", "device-a", "127.0.0.1:41000", "")
+		if i < 10 && code != http.StatusNotFound {
+			t.Fatalf("device-a loopback fail #%d = %d, want 404", i+1, code)
+		}
+		if i >= 10 && code != http.StatusTooManyRequests {
+			t.Fatalf("device-a loopback fail #%d = %d, want 429", i+1, code)
+		}
+	}
+	if codeB, bodyB := callGetWithXFF(grp.Code, "device-b", "127.0.0.1:41001", ""); codeB != http.StatusOK {
+		t.Fatalf("device-b behind same loopback proxy = %d (%s), want 200 (must not be blocked by device-a)", codeB, bodyB)
+	}
+	if codeMem, bodyMem := callGetWithXFF(grp.Code, memberHash, "127.0.0.1:41002", ""); codeMem != http.StatusOK || !strings.Contains(string(bodyMem), "Elena") {
+		t.Fatalf("member behind same loopback proxy = %d (%s), want 200 with member data", codeMem, bodyMem)
+	}
+
+	// Same isolation for Docker private bridge proxy IP (172.18.0.3, no XFF).
+	for i := 0; i < 20; i++ {
+		code, _ := callGetWithXFF("ZZZZ8888", "device-docker-a", "172.18.0.3:50000", "")
+		if i < 10 && code != http.StatusNotFound {
+			t.Fatalf("device-docker-a fail #%d = %d, want 404", i+1, code)
+		}
+		if i >= 10 && code != http.StatusTooManyRequests {
+			t.Fatalf("device-docker-a fail #%d = %d, want 429", i+1, code)
+		}
+	}
+	if codeB, bodyB := callGetWithXFF(grp.Code, "device-docker-b", "172.18.0.3:50001", ""); codeB != http.StatusOK {
+		t.Fatalf("device-docker-b behind same docker proxy = %d (%s), want 200", codeB, bodyB)
+	}
+
+	// (b) With TrustedProxy configured (X-Forwarded-For, UseLeftmostIP=false):
+	// Real client IP from rightmost XFF is enforced for non-members, does not affect other IPs,
+	// and NEVER blocks an existing group member (even from the blocked IP or after own failed lookups).
+	app.Settings().TrustedProxy.Headers = []string{"X-Forwarded-For"}
+	app.Settings().TrustedProxy.UseLeftmostIP = false
+
+	for i := 0; i < 20; i++ {
+		// Spoofed leftmost IP rotates, rightmost (Caddy-added) IP stays 203.0.113.50.
+		xff := "198.51.100." + string(rune('1'+(i%9))) + ", 203.0.113.50"
+		code, _ := callGetWithXFF("ZZZZ7777", "xff-attacker-a", "127.0.0.1:42000", xff)
+		if i < 10 && code != http.StatusNotFound {
+			t.Fatalf("xff attacker fail #%d = %d, want 404", i+1, code)
+		}
+		if i >= 10 && code != http.StatusTooManyRequests {
+			t.Fatalf("xff attacker fail #%d = %d, want 429", i+1, code)
+		}
+	}
+	// Different real client IP through same Caddy loopback is NOT blocked.
+	if codeOther, bodyOther := callGetWithXFF(grp.Code, "xff-clean-dev", "127.0.0.1:42001", "203.0.113.60"); codeOther != http.StatusOK {
+		t.Fatalf("clean client IP behind Caddy = %d (%s), want 200", codeOther, bodyOther)
+	}
+	// Drive the real client IP 203.0.113.50 to the per-IP threshold (50) with rotating device hashes.
+	for i := 0; i < 40; i++ {
+		callGetWithXFF("ZZZZ7777", "xff-rot-"+strconv.Itoa(i), "127.0.0.1:42010", "203.0.113.50")
+	}
+	// Non-member rotating device hash from the SAME blocked real client IP 203.0.113.50 IS blocked.
+	if codeRot, _ := callGetWithXFF(grp.Code, "xff-rotated-dev", "127.0.0.1:42002", "203.0.113.50"); codeRot != http.StatusTooManyRequests {
+		t.Fatalf("non-member from blocked real IP = %d, want 429", codeRot)
+	}
+	// Existing member from the SAME blocked real client IP 203.0.113.50 is NEVER blocked.
+	if codeMemSameIP, bodyMemSameIP := callGetWithXFF(grp.Code, memberHash, "127.0.0.1:42003", "203.0.113.50"); codeMemSameIP != http.StatusOK || !strings.Contains(string(bodyMemSameIP), "Elena") {
+		t.Fatalf("member from blocked real IP = %d (%s), want 200 with member data", codeMemSameIP, bodyMemSameIP)
+	}
+	// Even if member itself makes 20 failed lookups on bogus codes, member is STILL never limited on its own group.
+	for i := 0; i < 20; i++ {
+		callGetWithXFF("ZZZZ6666", memberHash, "127.0.0.1:42004", "203.0.113.70")
+	}
+	if codeMemSelf, bodyMemSelf := callGetWithXFF(grp.Code, memberHash, "127.0.0.1:42005", "203.0.113.70"); codeMemSelf != http.StatusOK || !strings.Contains(string(bodyMemSelf), "Elena") {
+		t.Fatalf("member on own group after own failed lookups = %d (%s), want 200", codeMemSelf, bodyMemSelf)
+	}
+}
+
+func TestTrailLiveGroupsPreferredCodeConflictAndLengths(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	hub := live.NewTrailLiveHub()
+	handler := NewTrailLiveHandler(hub)
+	now := time.Date(2026, 11, 19, 14, 0, 0, 0, time.UTC)
+	handler.Now = func() time.Time { return now }
+
+	// Reject invalid lengths (5, 7, 9) and ambiguous chars (0, O, 1, I).
+	for _, bad := range []string{"ABCDE", "ABCDEFG", "ABCDEFGHJ", "ABCD01OI"} {
+		st, _ := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+			method:     http.MethodPost,
+			target:     "/live/groups",
+			body:       `{"preferredCode":"` + bad + `","displayName":"Host"}`,
+			secret:     testLiveSecret,
+			deviceHash: "dev-len-check",
+		})
+		if st != http.StatusBadRequest {
+			t.Fatalf("CreateGroup(preferredCode=%q) = %d, want 400", bad, st)
+		}
+	}
+
+	// Both 6-char and 8-char preferredCode work for creation; reusing an active code -> 409 {"error":"code_taken"} with NO member data.
+	for _, code := range []string{"ABC234", "ABCD2345"} {
+		st, createRaw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+			method:     http.MethodPost,
+			target:     "/live/groups",
+			body:       `{"trailId":"trail-bucegi","preferredCode":"` + strings.ToLower(code) + `","displayName":"SecretOwner","lat":45.4,"lon":25.5}`,
+			secret:     testLiveSecret,
+			deviceHash: "owner-" + code,
+		})
+		if st != http.StatusOK {
+			t.Fatalf("CreateGroup(preferredCode=%q) = %d: %s", code, st, createRaw)
+		}
+
+		// Second caller trying to claim the same active preferredCode -> 409 {"error":"code_taken"} and NO member data.
+		st2, conflictRaw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+			method:     http.MethodPost,
+			target:     "/live/groups",
+			body:       `{"trailId":"trail-bucegi","preferredCode":"` + code + `","displayName":"Intruder","lat":45.41,"lon":25.51}`,
+			secret:     testLiveSecret,
+			deviceHash: "intruder-" + code,
+		})
+		if st2 != http.StatusConflict {
+			t.Fatalf("CreateGroup duplicate preferredCode=%q = %d, want 409 (body: %s)", code, st2, conflictRaw)
+		}
+		var errBody map[string]any
+		if err := json.Unmarshal(conflictRaw, &errBody); err != nil {
+			t.Fatalf("unmarshal 409 body: %v (%s)", err, conflictRaw)
+		}
+		if errBody["error"] != "code_taken" || errBody["code"] != "code_taken" {
+			t.Fatalf("409 body = %s, want code=code_taken and error=code_taken", conflictRaw)
+		}
+		for k := range errBody {
+			if k != "code" && k != "error" && k != "message" {
+				t.Fatalf("409 body leaked unexpected key %q: %s", k, conflictRaw)
+			}
+		}
+		if strings.Contains(string(conflictRaw), "SecretOwner") || strings.Contains(string(conflictRaw), "members") {
+			t.Fatalf("409 response leaked member data: %s", conflictRaw)
+		}
+		// Intruder must NOT have been added to the group.
+		if _, added := handler.memoryStore().GetGroupMember(code, "intruder-"+code); added {
+			t.Fatalf("intruder was unexpectedly added to group %s on 409 conflict", code)
+		}
+	}
+
+	// After 12h TTL expiry, preferredCode can be reclaimed cleanly.
+	now = now.Add(13 * time.Hour)
+	stExp, rawExp := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups",
+		body:       `{"trailId":"trail-new","preferredCode":"ABCD2345","displayName":"FreshOwner"}`,
+		secret:     testLiveSecret,
+		deviceHash: "fresh-owner",
+	})
+	if stExp != http.StatusOK {
+		t.Fatalf("CreateGroup reclaiming expired preferredCode = %d: %s", stExp, rawExp)
+	}
+}
+
+func TestTrailLiveGroupsJoinAndPingFailedLookupRateLimit(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	hub := live.NewTrailLiveHub()
+	handler := NewTrailLiveHandler(hub)
+	now := time.Date(2026, 11, 19, 15, 0, 0, 0, time.UTC)
+	handler.Now = func() time.Time { return now }
+
+	st, raw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups",
+		body:       `{"displayName":"Host","lat":45.5,"lon":25.5}`,
+		secret:     testLiveSecret,
+		deviceHash: "host-dev",
+	})
+	if st != http.StatusOK {
+		t.Fatalf("CreateGroup = %d", st)
+	}
+	var grp GroupSessionDto
+	_ = json.Unmarshal(raw, &grp)
+
+	callPost := func(fn func(*core.RequestEvent) error, path, code, body, devHash, remoteAddr string) (int, http.Header) {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Internal-Secret", testLiveSecret)
+		req.Header.Set("X-Device-Hash", devHash)
+		req.RemoteAddr = remoteAddr
+		req.SetPathValue("code", code)
+		rec := httptest.NewRecorder()
+		ev := &core.RequestEvent{App: app}
+		ev.Request = req
+		ev.Response = rec
+		if err := fn(ev); err != nil {
+			if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "expired") {
+				return http.StatusNotFound, rec.Header()
+			}
+			if strings.Contains(err.Error(), "Invalid") {
+				return http.StatusBadRequest, rec.Header()
+			}
+			return http.StatusInternalServerError, rec.Header()
+		}
+		return rec.Code, rec.Header()
+	}
+
+	// 1. Valid joins and pings on an existing group do NOT consume the failed-lookup limiter.
+	for i := 0; i < 15; i++ {
+		code, _ := callPost(handler.JoinGroup, "/live/groups/"+grp.Code+"/join", grp.Code, `{"displayName":"Friend"}`, "friend-dev", "127.0.0.1:43000")
+		if code != http.StatusOK {
+			t.Fatalf("valid join #%d = %d, want 200", i+1, code)
+		}
+		code, _ = callPost(handler.PingGroup, "/live/groups/"+grp.Code+"/ping", grp.Code, `{"lat":45.51,"lon":25.51,"accuracy":5}`, "friend-dev", "127.0.0.1:43000")
+		if code != http.StatusOK {
+			t.Fatalf("valid ping #%d = %d, want 200", i+1, code)
+		}
+	}
+
+	// 2. Enumeration via POST /join on unknown codes -> 10x 404, 11th -> 429 (both unknown and existing code!).
+	for i := 0; i < 10; i++ {
+		code, _ := callPost(handler.JoinGroup, "/live/groups/ZZZZ9999/join", "ZZZZ9999", `{"displayName":"Probe"}`, "enum-join-dev", "127.0.0.1:43001")
+		if code != http.StatusNotFound {
+			t.Fatalf("join unknown #%d = %d, want 404", i+1, code)
+		}
+	}
+	if code11, hdr11 := callPost(handler.JoinGroup, "/live/groups/ZZZZ9999/join", "ZZZZ9999", `{"displayName":"Probe"}`, "enum-join-dev", "127.0.0.1:43001"); code11 != http.StatusTooManyRequests || hdr11.Get("Retry-After") == "" {
+		t.Fatalf("11th join unknown = %d (Retry-After=%q), want 429", code11, hdr11.Get("Retry-After"))
+	}
+	if codeHit, _ := callPost(handler.JoinGroup, "/live/groups/"+grp.Code+"/join", grp.Code, `{"displayName":"Probe"}`, "enum-join-dev", "127.0.0.1:43001"); codeHit != http.StatusTooManyRequests {
+		t.Fatalf("join on existing code by blocked enumerator = %d, want 429", codeHit)
+	}
+
+	// 3. Enumeration via POST /ping on unknown codes -> 10x 404, 11th -> 429 (both unknown and existing code as non-member!).
+	for i := 0; i < 10; i++ {
+		code, _ := callPost(handler.PingGroup, "/live/groups/ZZZZ8888/ping", "ZZZZ8888", `{"lat":45.5,"lon":25.5}`, "enum-ping-dev", "127.0.0.1:43002")
+		if code != http.StatusNotFound {
+			t.Fatalf("ping unknown #%d = %d, want 404", i+1, code)
+		}
+	}
+	if code11, hdr11 := callPost(handler.PingGroup, "/live/groups/ZZZZ8888/ping", "ZZZZ8888", `{"lat":45.5,"lon":25.5}`, "enum-ping-dev", "127.0.0.1:43002"); code11 != http.StatusTooManyRequests || hdr11.Get("Retry-After") == "" {
+		t.Fatalf("11th ping unknown = %d (Retry-After=%q), want 429", code11, hdr11.Get("Retry-After"))
+	}
+	if codeHit, _ := callPost(handler.PingGroup, "/live/groups/"+grp.Code+"/ping", grp.Code, `{"lat":45.5,"lon":25.5}`, "enum-ping-dev", "127.0.0.1:43002"); codeHit != http.StatusTooManyRequests {
+		t.Fatalf("ping on existing code by blocked non-member enumerator = %d, want 429", codeHit)
+	}
+
+	// 4. Shared budget across GET + join + ping: 6 unknown joins + 4 unknown pings = 10 -> next ping returns 429.
+	for i := 0; i < 6; i++ {
+		code, _ := callPost(handler.JoinGroup, "/live/groups/ZZZZ7777/join", "ZZZZ7777", `{}`, "enum-mixed-dev", "127.0.0.1:43003")
+		if code != http.StatusNotFound {
+			t.Fatalf("mixed join #%d = %d, want 404", i+1, code)
+		}
+	}
+	for i := 0; i < 4; i++ {
+		code, _ := callPost(handler.PingGroup, "/live/groups/ZZZZ7777/ping", "ZZZZ7777", `{"lat":45.5,"lon":25.5}`, "enum-mixed-dev", "127.0.0.1:43003")
+		if code != http.StatusNotFound {
+			t.Fatalf("mixed ping #%d = %d, want 404", i+1, code)
+		}
+	}
+	if code11, _ := callPost(handler.PingGroup, "/live/groups/ZZZZ7777/ping", "ZZZZ7777", `{"lat":45.5,"lon":25.5}`, "enum-mixed-dev", "127.0.0.1:43003"); code11 != http.StatusTooManyRequests {
+		t.Fatalf("11th mixed call = %d, want 429", code11)
+	}
+
+	// 5. Existing member is NEVER blocked from pinging their own group even after failed lookups.
+	if codeHost, _ := callPost(handler.PingGroup, "/live/groups/"+grp.Code+"/ping", grp.Code, `{"lat":45.52,"lon":25.52}`, "host-dev", "127.0.0.1:43004"); codeHost != http.StatusOK {
+		t.Fatalf("host member ping = %d, want 200", codeHost)
+	}
+
+	// 6. After 10m01s window expiry, previously blocked device can join again.
+	now = now.Add(10*time.Minute + time.Second)
+	if codeAfter, _ := callPost(handler.JoinGroup, "/live/groups/"+grp.Code+"/join", grp.Code, `{"displayName":"Recovered"}`, "enum-join-dev", "127.0.0.1:43001"); codeAfter != http.StatusOK {
+		t.Fatalf("join after 10m expiry = %d, want 200", codeAfter)
+	}
+}
+
+func TestTrailLiveGroupsCodeTakenConflictCountsTowardFailedLookupLimit(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	handler := NewTrailLiveHandler(live.NewTrailLiveHub())
+	now := time.Date(2026, 11, 19, 16, 0, 0, 0, time.UTC)
+	handler.Now = func() time.Time { return now }
+
+	st, raw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+		method: http.MethodPost, target: "/live/groups", secret: testLiveSecret, deviceHash: "owner-dev",
+		body: `{"preferredCode":"ABCD2345","displayName":"Owner"}`,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("seed CreateGroup = %d: %s", st, raw)
+	}
+	try := func() int {
+		st, _ := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+			method: http.MethodPost, target: "/live/groups", secret: testLiveSecret, deviceHash: "guesser-dev",
+			body: `{"preferredCode":"ABCD2345","displayName":"Guesser"}`,
+		})
+		return st
+	}
+	for i := 0; i < 10; i++ {
+		if st := try(); st != http.StatusConflict {
+			t.Fatalf("code_taken #%d = %d, want 409", i+1, st)
+		}
+	}
+	if st := try(); st != http.StatusTooManyRequests {
+		t.Fatalf("11th code_taken probe = %d, want 429", st)
+	}
+}
+
+func TestLeaveGroupNonMemberDoesNotRevokeWatchOrEmitSSE(t *testing.T) {
+	app := newRemoteRealSchemaApp(t)
+	t.Setenv("POCKETBASE_PROXY_SECRET", testLiveSecret)
+
+	hub := live.NewTrailLiveHub()
+	handler := NewTrailLiveHandler(hub)
+	now := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	handler.Now = func() time.Time { return now }
+
+	ownerHash := "owner-device-hash-f22"
+	nonMemberHash := "stranger-device-hash-f22"
+
+	// 1. Create group as owner and mint a family watch link.
+	st, createRaw := invokeLiveHandler(t, app, handler.CreateGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups",
+		body:       `{"trailId":"trail-bucegi","displayName":"Mara","lat":45.408,"lon":25.542}`,
+		secret:     testLiveSecret,
+		deviceHash: ownerHash,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("CreateGroup = %d: %s", st, createRaw)
+	}
+	var created GroupSessionDto
+	if err := json.Unmarshal(createRaw, &created); err != nil {
+		t.Fatalf("unmarshal CreateGroup: %v", err)
+	}
+	code := created.Code
+
+	st, watchRaw := invokeLiveHandler(t, app, handler.CreateGroupWatch, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups/" + code + "/watch",
+		secret:     testLiveSecret,
+		deviceHash: ownerHash,
+		pathValues: map[string]string{"code": code},
+	})
+	if st != http.StatusCreated {
+		t.Fatalf("CreateGroupWatch = %d: %s", st, watchRaw)
+	}
+	var watchResp WatchTokenResponseDto
+	if err := json.Unmarshal(watchRaw, &watchResp); err != nil {
+		t.Fatalf("unmarshal CreateGroupWatch: %v", err)
+	}
+	wantWatchHash := hashWatchToken(watchResp.Token)
+
+	// Subscribe owner to the group SSE channel to observe any group_member_left frames.
+	sub, unsub := hub.SubscribeWithGroup(45.408, 25.542, true, "trail-bucegi", ownerHash, code)
+	defer unsub()
+
+	// 2. Non-member calls POST /groups/{code}/leave while group has an active member.
+	st, leaveRaw := invokeLiveHandler(t, app, handler.LeaveGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups/" + code + "/leave",
+		secret:     testLiveSecret,
+		deviceHash: nonMemberHash,
+		pathValues: map[string]string{"code": code},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("non-member LeaveGroup = %d: %s", st, leaveRaw)
+	}
+	var leaveBody map[string]any
+	if err := json.Unmarshal(leaveRaw, &leaveBody); err != nil {
+		t.Fatalf("unmarshal non-member LeaveGroup: %v", err)
+	}
+	if leaveBody["ok"] != true || leaveBody["wasMember"] != false || leaveBody["groupCode"] != code {
+		t.Fatalf("unexpected non-member LeaveGroup body: %s", leaveRaw)
+	}
+
+	// Verify NO group_member_left SSE event was published.
+	select {
+	case leaked := <-sub.Ch:
+		t.Fatalf("non-member LeaveGroup unexpectedly emitted SSE event: %s", string(leaked))
+	default:
+	}
+
+	// Verify DB watch_token_hash and RAM watch token are completely intact.
+	rec, err := app.FindFirstRecordByData("trail_groups", "code", code)
+	if err != nil {
+		t.Fatalf("find trail_groups: %v", err)
+	}
+	if got := rec.GetString("watch_token_hash"); got != wantWatchHash {
+		t.Fatalf("watch_token_hash mutated by non-member leave: got %q, want %q", got, wantWatchHash)
+	}
+	if _, active := handler.memoryStore().GetActiveGroupByWatchHash(wantWatchHash, now); !active {
+		t.Fatal("RAM watch token unexpectedly revoked by non-member leave")
+	}
+
+	// 3. Even when RAM has 0 members (e.g., right after server restart hydration before any member pings),
+	// a non-member calling LeaveGroup MUST NOT revoke watch_token_hash or emit group_member_left!
+	restartedHub := live.NewTrailLiveHub()
+	restartedHandler := NewTrailLiveHandler(restartedHub)
+	restartedHandler.Now = func() time.Time { return now }
+	restartedStore := restartedHandler.readyStore(app)
+	if err := hydrateGroupWatchTokens(app, restartedStore); err != nil {
+		t.Fatalf("hydrateGroupWatchTokens: %v", err)
+	}
+	restartedSub, unsubRestarted := restartedHub.SubscribeWithGroup(45.408, 25.542, true, "trail-bucegi", ownerHash, code)
+	defer unsubRestarted()
+
+	st, restartLeaveRaw := invokeLiveHandler(t, app, restartedHandler.LeaveGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups/" + code + "/leave",
+		secret:     testLiveSecret,
+		deviceHash: nonMemberHash,
+		pathValues: map[string]string{"code": code},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("non-member LeaveGroup after restart = %d: %s", st, restartLeaveRaw)
+	}
+	var restartLeaveBody map[string]any
+	_ = json.Unmarshal(restartLeaveRaw, &restartLeaveBody)
+	if restartLeaveBody["wasMember"] != false {
+		t.Fatalf("expected wasMember=false after restart, got %s", restartLeaveRaw)
+	}
+	select {
+	case leaked := <-restartedSub.Ch:
+		t.Fatalf("non-member LeaveGroup after restart emitted SSE event: %s", string(leaked))
+	default:
+	}
+	recAfterRestart, err := app.FindFirstRecordByData("trail_groups", "code", code)
+	if err != nil {
+		t.Fatalf("find trail_groups after restart non-member leave: %v", err)
+	}
+	if got := recAfterRestart.GetString("watch_token_hash"); got != wantWatchHash {
+		t.Fatalf("watch_token_hash revoked by non-member when RAM member count was 0: got %q, want %q", got, wantWatchHash)
+	}
+	if _, active := restartedHandler.memoryStore().GetActiveGroupByWatchHash(wantWatchHash, now); !active {
+		t.Fatal("RAM watch token revoked by non-member when RAM member count was 0")
+	}
+	stWatch, watchGetRaw := invokeLiveHandler(t, app, restartedHandler.GetWatch, liveCallOptions{
+		method:     http.MethodGet,
+		target:     "/live/watch/" + watchResp.Token,
+		secret:     testLiveSecret,
+		pathValues: map[string]string{"token": watchResp.Token},
+	})
+	if stWatch != http.StatusOK {
+		t.Fatalf("GetWatch after non-member leave = %d, want 200: %s", stWatch, watchGetRaw)
+	}
+
+	// 4. Actual last member leaving DOES revoke watch_token_hash and emits group_member_left;
+	// an idempotent second leave from the same member returns wasMember=false without emitting a duplicate SSE event.
+	st, ownerLeaveRaw := invokeLiveHandler(t, app, handler.LeaveGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups/" + code + "/leave",
+		secret:     testLiveSecret,
+		deviceHash: ownerHash,
+		pathValues: map[string]string{"code": code},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("owner LeaveGroup = %d: %s", st, ownerLeaveRaw)
+	}
+	var ownerLeaveBody map[string]any
+	_ = json.Unmarshal(ownerLeaveRaw, &ownerLeaveBody)
+	if ownerLeaveBody["ok"] != true || ownerLeaveBody["wasMember"] != true {
+		t.Fatalf("expected wasMember=true on owner leave, got %s", ownerLeaveRaw)
+	}
+	select {
+	case rawEvt := <-sub.Ch:
+		if !strings.Contains(string(rawEvt), "event: group_member_left\n") {
+			t.Fatalf("expected group_member_left event, got %s", string(rawEvt))
+		}
+	default:
+		t.Fatal("expected group_member_left SSE event when owner left")
+	}
+	recAfterOwnerLeave, _ := app.FindFirstRecordByData("trail_groups", "code", code)
+	if got := recAfterOwnerLeave.GetString("watch_token_hash"); got != "" {
+		t.Fatalf("expected watch_token_hash cleared when last real member left, got %q", got)
+	}
+
+	// Idempotent retry by owner -> 200 wasMember=false, no duplicate SSE event.
+	st, retryRaw := invokeLiveHandler(t, app, handler.LeaveGroup, liveCallOptions{
+		method:     http.MethodPost,
+		target:     "/live/groups/" + code + "/leave",
+		secret:     testLiveSecret,
+		deviceHash: ownerHash,
+		pathValues: map[string]string{"code": code},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("idempotent retry LeaveGroup = %d: %s", st, retryRaw)
+	}
+	var retryBody map[string]any
+	_ = json.Unmarshal(retryRaw, &retryBody)
+	if retryBody["wasMember"] != false {
+		t.Fatalf("expected wasMember=false on idempotent retry, got %s", retryRaw)
+	}
+	select {
+	case dup := <-sub.Ch:
+		t.Fatalf("idempotent retry LeaveGroup emitted duplicate SSE event: %s", string(dup))
+	default:
 	}
 }

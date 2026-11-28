@@ -65,4 +65,4 @@ final class MapStyleJsonProvider
   }
 }
 
-String _$mapStyleJsonHash() => r'541f9e4daae9da194cc5c6ab4f2c0a35ced22657';
+String _$mapStyleJsonHash() => r'829a1283bf3c8f26817f4007ce928c2098331d6d';

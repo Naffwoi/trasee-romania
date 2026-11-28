@@ -2,17 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/components/trail/sync_status_chip.dart';
-import 'package:wanderer/components/trail/sync_status_section.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/record.dart';
-import 'package:wanderer/models/trail_summary.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/provider/online_status_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
-import 'package:wanderer/theme/sync_state_colors.dart';
-import 'package:wanderer/theme/theme.dart';
+import 'package:hiiko/components/trail/sync_status_chip.dart';
+import 'package:hiiko/components/trail/sync_status_section.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/record.dart';
+import 'package:hiiko/models/trail_summary.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/online_status_provider.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/provider/trail/trail_library_provider.dart';
+import 'package:hiiko/services/guest_upload_service.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/theme/sync_state_colors.dart';
+import 'package:hiiko/theme/theme.dart';
 
 /// Minimal `TrailSummary` fake -- only `syncState`/`localId` vary per test,
 /// every other getter returns an inert default.
@@ -133,6 +138,24 @@ class _StubTrailSync extends TrailSync {
   }
 }
 
+class _StubAuth extends Auth {
+  @override
+  UserEntity? build() => UserEntity(
+    id: 'user-test-id',
+    collectionId: 'users',
+    collectionName: 'users',
+    actorId: 'actor-id',
+    username: 'tester',
+    preferredUsername: 'tester',
+    email: 'tester@example.com',
+    iri: 'https://trasee.skillfy.ro/u/tester',
+    serverUrl: 'https://trasee.skillfy.ro',
+    created: DateTime(2024),
+    updated: DateTime(2024),
+    avatar: null,
+  );
+}
+
 class _StubOnline extends OnlineStatus {
   _StubOnline(this.value);
   final bool value;
@@ -154,13 +177,49 @@ class _RecordingToast extends Toast {
   }
 }
 
+class _RecordingGuestRepo implements GuestTrailRepository {
+  final List<String> reassignedSingle = [];
+  int drains = 0;
+
+  @override
+  Future<List<Trail>> findUnsyncedGuestTrails({String? forAccountId}) async =>
+      const [];
+
+  @override
+  Future<List<String>> reassignAllToAccount({
+    required String accountId,
+    required String authorActorId,
+  }) async => const [];
+
+  @override
+  Future<bool> reassignSingleToAccount({
+    required String localId,
+    required String accountId,
+    required String authorActorId,
+  }) async {
+    reassignedSingle.add(localId);
+    return true;
+  }
+
+  @override
+  Future<void> triggerSyncDrain() async {
+    drains++;
+  }
+}
+
 class _Rig {
   _Rig({
     Set<String> inFlight = const {},
     this._online = true,
     bool discardResult = true,
+    this.guestLocalIds = const {},
+    this.foreignLocalIds = const {},
   }) : sync = _StubTrailSync(inFlight, discardResult: discardResult),
        toast = _RecordingToast();
+
+  final Set<String> guestLocalIds;
+  final Set<String> foreignLocalIds;
+  final _RecordingGuestRepo guestRepo = _RecordingGuestRepo();
 
   final _StubTrailSync sync;
   final _RecordingToast toast;
@@ -169,9 +228,18 @@ class _Rig {
   Widget harness(Widget child, {ThemeData? theme, Widget? home}) {
     return ProviderScope(
       overrides: [
+        authProvider.overrideWith(_StubAuth.new),
         trailSyncProvider.overrideWith(() => sync),
         onlineStatusProvider.overrideWith(() => _StubOnline(_online)),
         toastProvider.overrideWith(() => toast),
+        signedInGuestTrailsProvider.overrideWithValue([
+          for (final id in guestLocalIds)
+            Trail.empty().copyWith(id: '', localId: id),
+        ]),
+        foreignGuestLocalIdsProvider.overrideWithValue(foreignLocalIds),
+        guestUploadServiceProvider.overrideWithValue(
+          GuestUploadService(guestRepo),
+        ),
       ],
       child: MaterialApp(
         localizationsDelegates: const [
@@ -352,6 +420,35 @@ void main() {
         0,
         reason: 'Upload now goes through retry, which clears any backoff.',
       );
+    });
+
+    testWidgets('own guest row: Upload now reassigns it to the account', (
+      tester,
+    ) async {
+      final rig = _Rig(guestLocalIds: {'local-1'});
+      await tester.pumpWidget(rig.harness(SyncStatusSection(trail: trail)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(_elevated('Upload now'));
+      await tester.pumpAndSettle();
+
+      expect(rig.guestRepo.reassignedSingle, ['local-1']);
+      expect(rig.guestRepo.drains, 1);
+      expect(rig.sync.retried, isEmpty);
+    });
+
+    testWidgets('guest row released from another account: no upload button', (
+      tester,
+    ) async {
+      final rig = _Rig(
+        guestLocalIds: {'local-1'},
+        foreignLocalIds: {'local-1'},
+      );
+      await tester.pumpWidget(rig.harness(SyncStatusSection(trail: trail)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Waiting to upload'), findsOneWidget);
+      expect(_elevated('Upload now'), findsNothing);
     });
 
     testWidgets('offline: explains itself and offers no button at all', (

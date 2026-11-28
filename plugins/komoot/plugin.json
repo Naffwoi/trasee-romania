@@ -3,7 +3,7 @@
   "id": "komoot",
   "type": "trails",
   "name": "komoot",
-  "description": "Imports planned and completed komoot tours, including photos and waypoints, into wanderer.",
+  "description": "Imports planned and completed komoot tours, including photos and waypoints, into hiiko.",
   "version": "0.1.2",
   "runtime": {
     "type": "wasm",
@@ -132,26 +132,26 @@
   },
   "metadata": {
     "descriptions": {
-      "cs": "Synchronizuje vaše trasy z aplikace Komoot s Wandererem v pravidelných intervalech.",
-      "de": "Importiert geplante und abgeschlossene komoot-Touren inklusive Fotos und Wegpunkten in wanderer.",
-      "en": "Imports planned and completed komoot tours, including photos and waypoints, into wanderer.",
-      "es": "Sincroniza tus recorridos de Komoot con Wanderer en intervalos regulares.",
-      "eu": "Zure komooteko ibilbideak wandererekin sinkronizatzen ditu aldian behin.",
-      "fr": "Synchronisez vos Tours Komoot avec wanderer à intervalles réguliers.",
-      "it": "Syncs your komoot tours with wanderer in regular intervals.",
-      "hu": "Syncs your komoot tours with wanderer in regular intervals.",
-      "nl": "Synchroniseert je Komoot-tochten met Wanderer op regelmatige tijdstippen.",
-      "no": "Synkroniserer dine Komoot-turer med Wanderer med jevne mellomrom.",
-      "pl": "Synchronizuje trasy kamoot z wanderer w równych odstępach.",
-      "pt": "Syncs your komoot tours with wanderer in regular intervals.",
-      "ro": "Importă turele planificate și finalizate din komoot, inclusiv fotografiile și punctele de reper, în wanderer.",
+      "cs": "Synchronizuje vaše trasy z aplikace Komoot s hiiko v pravidelných intervalech.",
+      "de": "Importiert geplante und abgeschlossene komoot-Touren inklusive Fotos und Wegpunkten in hiiko.",
+      "en": "Imports planned and completed komoot tours, including photos and waypoints, into hiiko.",
+      "es": "Sincroniza tus recorridos de Komoot con hiiko en intervalos regulares.",
+      "eu": "Zure komooteko ibilbideak hiiko-rekin sinkronizatzen ditu aldian behin.",
+      "fr": "Synchronisez vos Tours Komoot avec hiiko à intervalles réguliers.",
+      "it": "Syncs your komoot tours with hiiko in regular intervals.",
+      "hu": "Syncs your komoot tours with hiiko in regular intervals.",
+      "nl": "Synchroniseert je Komoot-tochten met hiiko op regelmatige tijdstippen.",
+      "no": "Synkroniserer dine Komoot-turer med hiiko med jevne mellomrom.",
+      "pl": "Synchronizuje trasy kamoot z hiiko w równych odstępach.",
+      "pt": "Syncs your komoot tours with hiiko in regular intervals.",
+      "ro": "Importă turele planificate și finalizate din komoot, inclusiv fotografiile și punctele de reper, în hiiko.",
       "ru": "Синхронизирует ваши данные с Komoot.",
-      "zh": "定期与komoot同步您的wanderer。"
+      "zh": "定期与komoot同步您的hiiko。"
     },
     "information": {
-      "de": "Dieses Plugin verbindet wanderer mit deinem komoot-Konto. Es importiert geplante und abgeschlossene Touren zusammen mit Fotos und Wegpunkten. Neue und aktualisierte Touren werden bei den regelmäßig ausgeführten Synchronisierungsläufen importiert. Ein Startdatum begrenzt die Importmenge und reduziert das Risiko, dass komoot den Zugriff wegen zu vieler API-Anfragen vorübergehend einschränkt.",
-      "en": "This plugin connects wanderer with your komoot account. It imports planned and completed tours together with photos and waypoints. New and updated tours are imported during the regularly scheduled synchronization runs. A start date limits the import volume and reduces the risk of komoot temporarily restricting access because of too many API requests.",
-      "ro": "Acest plugin conectează wanderer la contul tău komoot. Importă turele planificate și finalizate împreună cu fotografiile și punctele de reper. Turele noi și actualizate sunt importate la sincronizările programate regulat. O dată de început limitează volumul de import și reduce riscul ca komoot să restricționeze temporar accesul din cauza prea multor cereri API."
+      "de": "Dieses Plugin verbindet hiiko mit deinem komoot-Konto. Es importiert geplante und abgeschlossene Touren zusammen mit Fotos und Wegpunkten. Neue und aktualisierte Touren werden bei den regelmäßig ausgeführten Synchronisierungsläufen importiert. Ein Startdatum begrenzt die Importmenge und reduziert das Risiko, dass komoot den Zugriff wegen zu vieler API-Anfragen vorübergehend einschränkt.",
+      "en": "This plugin connects hiiko with your komoot account. It imports planned and completed tours together with photos and waypoints. New and updated tours are imported during the regularly scheduled synchronization runs. A start date limits the import volume and reduces the risk of komoot temporarily restricting access because of too many API requests.",
+      "ro": "Acest plugin conectează hiiko la contul tău komoot. Importă turele planificate și finalizate împreună cu fotografiile și punctele de reper. Turele noi și actualizate sunt importate la sincronizările programate regulat. O dată de început limitează volumul de import și reduce riscul ca komoot să restricționeze temporar accesul din cauza prea multor cereri API."
     },
     "homepageUrl": "https://www.komoot.com/",
     "icons": {

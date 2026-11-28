@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/emergency/salvamont_models.dart';
-import 'package:wanderer/util/emergency/salvamont_resolver.dart';
+import 'package:hiiko/models/emergency/salvamont_models.dart';
+import 'package:hiiko/util/emergency/salvamont_resolver.dart';
 
 void main() {
   late SalvamontDataset dataset;

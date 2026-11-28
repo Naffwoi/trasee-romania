@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:hiiko/util/geo/geo_math.dart'
+    show bearingDeg, cardinal8, haversineMeters;
+
 const double _wgs84A = 6378137.0;
 const double _wgs84F = 1.0 / 298.257223563;
 const double _utmK0 = 0.9996;
@@ -74,8 +77,8 @@ class RescueCoordinateBundle {
   final String clipboardFullCardRo;
 }
 
-String stripRomanianDiacritics(String input) {
-  return input
+String stripRomanianDiacritics(String input, {bool asciiOnly = true}) {
+  final folded = input
       .replaceAll('ă', 'a')
       .replaceAll('â', 'a')
       .replaceAll('î', 'i')
@@ -89,7 +92,9 @@ String stripRomanianDiacritics(String input) {
       .replaceAll('Ș', 'S')
       .replaceAll('Ş', 'S')
       .replaceAll('Ț', 'T')
-      .replaceAll('Ţ', 'T')
+      .replaceAll('Ţ', 'T');
+  if (!asciiOnly) return folded;
+  return folded
       .replaceAll('—', '-')
       .replaceAll('–', '-')
       .replaceAll(RegExp(r'[^\x20-\x7E\n]'), '');
@@ -269,33 +274,6 @@ Uri buildEmergencySmsUri({
   return Uri.parse('sms:${recipient.trim()}${sep}body=$encoded');
 }
 
-double _haversineM(double lat1, double lon1, double lat2, double lon2) {
-  const r = 6371000.0;
-  final dLat = _toRad(lat2 - lat1);
-  final dLon = _toRad(lon2 - lon1);
-  final a =
-      math.pow(math.sin(dLat / 2), 2) +
-      math.cos(_toRad(lat1)) *
-          math.cos(_toRad(lat2)) *
-          math.pow(math.sin(dLon / 2), 2);
-  return 2 * r * math.atan2(math.sqrt(a), math.sqrt(math.max(0.0, 1.0 - a)));
-}
-
-double _bearingDeg(double lat1, double lon1, double lat2, double lon2) {
-  final p1 = _toRad(lat1);
-  final p2 = _toRad(lat2);
-  final dl = _toRad(lon2 - lon1);
-  final y = math.sin(dl) * math.cos(p2);
-  final x =
-      math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl);
-  return ((math.atan2(y, x) * 180.0 / math.pi) + 360.0) % 360.0;
-}
-
-String _cardinal8Ro(double deg) {
-  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV'];
-  return dirs[((((deg % 360.0) + 360.0) % 360.0) / 45.0).round() % 8];
-}
-
 RescueCoordinateBundle formatRescueCoordinates({
   required double lat,
   required double lon,
@@ -322,9 +300,10 @@ RescueCoordinateBundle formatRescueCoordinates({
 
   NearbyLandmarkRef? lmRef;
   if (landmark != null) {
-    final distM = _haversineM(landmark.lat, landmark.lon, lat, lon).round();
-    final dirRo = _cardinal8Ro(
-      _bearingDeg(landmark.lat, landmark.lon, lat, lon),
+    final distM = haversineMeters(landmark.lat, landmark.lon, lat, lon).round();
+    final dirRo = cardinal8(
+      bearingDeg(landmark.lat, landmark.lon, lat, lon),
+      isRo: true,
     );
     final distText =
         distM >= 1000 ? '${(distM / 1000.0).toStringAsFixed(1)}km' : '${distM}m';

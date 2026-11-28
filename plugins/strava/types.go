@@ -1,8 +1,7 @@
 package main
 
-import "github.com/open-wanderer/wanderer/plugins/sdk"
+import "hiiko.ro/plugins/sdk"
 
-type instanceRef = sdk.InstanceRef
 type listInput = sdk.ListInput
 type listOutput = sdk.ListOutput
 type detailInput = sdk.DetailInput

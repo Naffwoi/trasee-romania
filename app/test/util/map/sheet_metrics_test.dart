@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/util/map/sheet_metrics.dart';
+import 'package:hiiko/util/map/sheet_metrics.dart';
 
 /// Two size-triple shapes exercised for both functions: `map_screen.dart`'s
 /// (bottom-nav-inclusive `sheetMinSize`) and the profile map's (smaller

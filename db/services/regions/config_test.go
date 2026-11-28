@@ -47,9 +47,9 @@ func TestRegionIDCannotProduceTraversalPath(t *testing.T) {
 }
 
 func TestArchivePathsFollowTheDataDir(t *testing.T) {
-	app := core.NewBaseApp(core.BaseAppConfig{DataDir: filepath.Join("srv", "wanderer", "pb_data")})
+	app := core.NewBaseApp(core.BaseAppConfig{DataDir: filepath.Join("srv", "hiiko", "pb_data")})
 
-	if got, want := CacheDir(app), filepath.Join("srv", "wanderer", "pb_data", "region_archives"); got != want {
+	if got, want := CacheDir(app), filepath.Join("srv", "hiiko", "pb_data", "region_archives"); got != want {
 		t.Errorf("CacheDir = %q, want %q", got, want)
 	}
 	if got, want := RegionArchivePath(app, "bavaria"), filepath.Join(CacheDir(app), "bavaria", "vector.pmtiles"); got != want {

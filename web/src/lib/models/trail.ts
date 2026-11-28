@@ -30,7 +30,7 @@ class Trail {
     elevation_gain?: number;
     elevation_loss?: number;
     duration?: number;
-    // Moving time in seconds for trails recorded in the Wanderer app; `duration`
+    // Moving time in seconds for trails recorded in the hiiko app; `duration`
     // always means GPX-derived elapsed time.
     moving_duration?: number;
     difficulty?: "easy" | "moderate" | "difficult"
@@ -38,6 +38,8 @@ class Trail {
     lon?: number;
     thumbnail?: number;
     photos: string[];
+    photo_credits?: TrailPhotoCredit[];
+    mapillary_start?: TrailMapillaryStart | null;
     gpx?: string;
     created?: string;
     updated?: string;
@@ -61,6 +63,8 @@ class Trail {
     rail_station_lat?: number;
     rail_station_lon?: number;
     is_water_gorge?: boolean;
+    is_loop?: boolean;
+    google_place_id?: string;
     expand?: {
         tags?: Tag[]
         category?: Category;
@@ -96,6 +100,8 @@ class Trail {
             lon?: number,
             thumbnail?: number,
             photos?: string[],
+            photo_credits?: TrailPhotoCredit[],
+            mapillary_start?: TrailMapillaryStart | null,
             gpx?: string,
             gpx_data?: string,
             category?: Category,
@@ -128,6 +134,8 @@ class Trail {
         this.lon = params?.lon;
         this.thumbnail = params?.thumbnail ?? 0;
         this.photos = params?.photos ?? [];
+        this.photo_credits = params?.photo_credits;
+        this.mapillary_start = params?.mapillary_start;
         this.tags = [];
         this.gpx = params?.gpx;
         this.category = params?.category?.id;
@@ -313,6 +321,7 @@ interface TrailFilter {
     completed?: boolean;
     liked?: boolean;
     trainAccessible?: boolean;
+    isLoop?: boolean;
     sort: "relevance" | "name" | "distance" | "duration" | "difficulty" | "elevation_gain" | "elevation_loss" | "like_count" | "created" | "date";
     sortOrder: "+" | "-"
 }
@@ -324,7 +333,7 @@ interface TrailFilterValues {
     max_elevation_gain: number,
     min_elevation_loss: number,
     max_elevation_loss: number,
-    min_durtation: number,
+    min_duration: number,
     max_duration: number,
 }
 
@@ -376,6 +385,8 @@ interface TrailSearchResult {
     rail_station_name?: string;
     rail_station_distance_m?: number;
     is_water_gorge?: boolean;
+    is_loop?: boolean;
+    google_place_id?: string;
     _geo: {
         lat: number,
         lng: number
@@ -420,12 +431,36 @@ export const defaultTrailSearchAttributes = [
     "rail_station_name",
     "rail_station_distance_m",
     "is_water_gorge",
+    "is_loop",
     "_geo",]
 
 export const trailCardSearchAttributes = defaultTrailSearchAttributes.filter(
     (attr) => attr !== "polyline",
 );
 
+
+interface TrailPhotoCredit {
+    file?: string;
+    author?: string;
+    author_url?: string;
+    license?: string;
+    license_url?: string;
+    source_name?: string;
+    source_url?: string;
+    notice?: string;
+    match?: "place" | "illustrative" | string;
+    hotlink_required?: boolean;
+    image_url?: string;
+}
+
+interface TrailMapillaryStart {
+    image_id: string;
+    lat: number;
+    lon: number;
+    captured_at?: string | number;
+    is_pano?: boolean;
+    creator_username?: string;
+}
 
 export {
     Trail,
@@ -439,5 +474,7 @@ export type {
     TrailDuplicateOptions,
     TrailFilter,
     TrailFilterValues,
+    TrailMapillaryStart,
+    TrailPhotoCredit,
     TrailSearchResult,
 };

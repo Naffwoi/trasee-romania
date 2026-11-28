@@ -6,7 +6,7 @@ import { tags_create } from "./tag_store";
 afterEach(() => vi.unstubAllGlobals());
 
 function expectLookup(input: RequestInfo | URL, options: RequestInit | undefined, name: string) {
-    const url = new URL(String(input), "https://wanderer.test");
+    const url = new URL(String(input), "https://hiiko.test");
     expect(url.pathname).toBe("/api/v1/tag/lookup");
     expect(url.search).toBe("");
     expect(options?.method).toBe("POST");
@@ -27,7 +27,7 @@ describe("tag creation", () => {
     ])("creates an API-valid copy after an empty lookup for %s", async (_label, name, expectedName) => {
         const tag: Tag = Object.freeze({ id: "tag000000000001", name });
         const request = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
-            if (new URL(String(input), "https://wanderer.test").pathname === "/api/v1/tag/lookup") {
+            if (new URL(String(input), "https://hiiko.test").pathname === "/api/v1/tag/lookup") {
                 expectLookup(input, options, expectedName);
                 expect(TagCreateSchema.parse(JSON.parse(String(options?.body))).name).toBe(expectedName);
                 return Response.json({ items: [] });

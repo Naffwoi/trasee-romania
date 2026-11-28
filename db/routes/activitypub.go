@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"pocketbase/federation"
 	"pocketbase/util"
 	"regexp"
@@ -152,7 +151,7 @@ func reloadKnownInboxActor(app core.App, ctx context.Context, actor *core.Record
 // Unlike the instance inbox it accepts signed content from any host.
 func ActivitypubActivityProcess(e *core.RequestEvent) error {
 	received := time.Now()
-	origin := os.Getenv("ORIGIN")
+	origin := util.Origin()
 	if origin == "" {
 		return fmt.Errorf("ORIGIN not set")
 	}

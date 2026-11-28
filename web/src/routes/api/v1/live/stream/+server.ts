@@ -9,6 +9,9 @@ import type { RequestEvent } from "@sveltejs/kit";
 
 const STREAM_CONNECT_TIMEOUT_MS = 15_000;
 
+// Note: In production, deploy/Caddyfile routes /api/v1/live/stream directly to
+// the Go binary (127.0.0.1:8090) to avoid Node.js buffering/RAM overhead. This
+// SvelteKit handler remains for local dev mode and unit/integration tests.
 export async function GET(event: RequestEvent) {
 	const identity = resolveDeviceIdentity(event, {
 		optional: true,
@@ -32,6 +35,14 @@ export async function GET(event: RequestEvent) {
 	const qs = forwardParams.toString();
 	const upstreamPath = qs ? `/stream?${qs}` : "/stream";
 
+	const upstreamHeaders: Record<string, string> = {
+		Accept: "text/event-stream",
+	};
+	const lastEventId = event.request.headers.get("Last-Event-ID")?.trim();
+	if (lastEventId) {
+		upstreamHeaders["Last-Event-ID"] = lastEventId;
+	}
+
 	const upstreamController = new AbortController();
 	const onClientAbort = () => upstreamController.abort();
 	if (event.request.signal.aborted) {
@@ -51,9 +62,7 @@ export async function GET(event: RequestEvent) {
 			upstreamPath,
 			{
 				method: "GET",
-				headers: {
-					Accept: "text/event-stream",
-				},
+				headers: upstreamHeaders,
 				signal: upstreamController.signal,
 			},
 			identity.deviceHash,

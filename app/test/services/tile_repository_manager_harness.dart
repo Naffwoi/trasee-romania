@@ -27,20 +27,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre/maplibre.dart' show LngLatBounds;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/objectbox.g.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/cookie_jar_provider.dart';
-import 'package:wanderer/provider/objectbox_store_provider.dart';
-import 'package:wanderer/provider/region/region_provider.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/objectbox.g.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/cookie_jar_provider.dart';
+import 'package:hiiko/provider/objectbox_store_provider.dart';
+import 'package:hiiko/provider/region/region_provider.dart';
 // Drives `tileRepositoryManagerProvider` (the construction-only manager
 // seam from 23-05); `TileRepositoryStatus` is the notifier the
 // Settings UI will subscribe to, referenced here only in doc comments since
 // this harness talks to the manager directly to observe raw
 // received/total byte counts, which `TileRepositoryStatus` collapses into a
 // UI-only progress fraction.
-import 'package:wanderer/provider/region/tile_repository_provider.dart';
+import 'package:hiiko/provider/region/tile_repository_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -112,10 +112,12 @@ class _TileRepositoryHarnessScreenState
   }
 
   void _connect() {
-    ref
-        .read(apiProvider.notifier)
-        .updateBaseUrl(_serverUrlController.text.trim());
-    debugPrint('[harness] api baseUrl -> ${_serverUrlController.text.trim()}');
+    final url = _serverUrlController.text.trim().replaceFirst(
+      RegExp(r'/+$'),
+      '',
+    );
+    ref.read(apiProvider).options.baseUrl = '$url/api/v1';
+    debugPrint('[harness] api baseUrl -> $url');
   }
 
   Future<void> _refreshCatalog() async {

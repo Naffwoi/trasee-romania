@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/route/map_matcher.dart';
+import 'package:hiiko/util/route/map_matcher.dart';
 
 // ---------------------------------------------------------------------------
 // Helpers

@@ -8,28 +8,18 @@ part of 'auth_methods_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Fetches the sign-in options of the currently selected server.
+/// Fetches the sign-in options of the fixed backend server.
 ///
-/// Keyed by [serverUrl] so switching servers (and re-triggering a login after
-/// a failed/cancelled attempt) naturally refetches: `state`/`codeVerifier` are
-/// single-use PKCE values minted per request and must never be cached across
-/// login attempts.
-///
-/// Assumes [apiProvider]'s base URL has already been pointed at [serverUrl]
-/// (done by [ServerSelector]/server selection before this is watched).
+/// Auto-disposed so re-triggering a login after a failed/cancelled attempt
+/// refetches fresh single-use PKCE `state`/`codeVerifier` values.
 
 @ProviderFor(authMethods)
-final authMethodsProvider = AuthMethodsFamily._();
+final authMethodsProvider = AuthMethodsProvider._();
 
-/// Fetches the sign-in options of the currently selected server.
+/// Fetches the sign-in options of the fixed backend server.
 ///
-/// Keyed by [serverUrl] so switching servers (and re-triggering a login after
-/// a failed/cancelled attempt) naturally refetches: `state`/`codeVerifier` are
-/// single-use PKCE values minted per request and must never be cached across
-/// login attempts.
-///
-/// Assumes [apiProvider]'s base URL has already been pointed at [serverUrl]
-/// (done by [ServerSelector]/server selection before this is watched).
+/// Auto-disposed so re-triggering a login after a failed/cancelled attempt
+/// refetches fresh single-use PKCE `state`/`codeVerifier` values.
 
 final class AuthMethodsProvider
     extends
@@ -39,35 +29,23 @@ final class AuthMethodsProvider
           FutureOr<AuthMethods>
         >
     with $FutureModifier<AuthMethods>, $FutureProvider<AuthMethods> {
-  /// Fetches the sign-in options of the currently selected server.
+  /// Fetches the sign-in options of the fixed backend server.
   ///
-  /// Keyed by [serverUrl] so switching servers (and re-triggering a login after
-  /// a failed/cancelled attempt) naturally refetches: `state`/`codeVerifier` are
-  /// single-use PKCE values minted per request and must never be cached across
-  /// login attempts.
-  ///
-  /// Assumes [apiProvider]'s base URL has already been pointed at [serverUrl]
-  /// (done by [ServerSelector]/server selection before this is watched).
-  AuthMethodsProvider._({
-    required AuthMethodsFamily super.from,
-    required String super.argument,
-  }) : super(
-         retry: null,
-         name: r'authMethodsProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
+  /// Auto-disposed so re-triggering a login after a failed/cancelled attempt
+  /// refetches fresh single-use PKCE `state`/`codeVerifier` values.
+  AuthMethodsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'authMethodsProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
 
   @override
   String debugGetCreateSourceHash() => _$authMethodsHash();
-
-  @override
-  String toString() {
-    return r'authMethodsProvider'
-        ''
-        '($argument)';
-  }
 
   @$internal
   @override
@@ -77,57 +55,8 @@ final class AuthMethodsProvider
 
   @override
   FutureOr<AuthMethods> create(Ref ref) {
-    final argument = this.argument as String;
-    return authMethods(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is AuthMethodsProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
+    return authMethods(ref);
   }
 }
 
-String _$authMethodsHash() => r'cf3fd3d3a6d681dedb8e7f40da5d9c0ba32448cc';
-
-/// Fetches the sign-in options of the currently selected server.
-///
-/// Keyed by [serverUrl] so switching servers (and re-triggering a login after
-/// a failed/cancelled attempt) naturally refetches: `state`/`codeVerifier` are
-/// single-use PKCE values minted per request and must never be cached across
-/// login attempts.
-///
-/// Assumes [apiProvider]'s base URL has already been pointed at [serverUrl]
-/// (done by [ServerSelector]/server selection before this is watched).
-
-final class AuthMethodsFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<AuthMethods>, String> {
-  AuthMethodsFamily._()
-    : super(
-        retry: null,
-        name: r'authMethodsProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  /// Fetches the sign-in options of the currently selected server.
-  ///
-  /// Keyed by [serverUrl] so switching servers (and re-triggering a login after
-  /// a failed/cancelled attempt) naturally refetches: `state`/`codeVerifier` are
-  /// single-use PKCE values minted per request and must never be cached across
-  /// login attempts.
-  ///
-  /// Assumes [apiProvider]'s base URL has already been pointed at [serverUrl]
-  /// (done by [ServerSelector]/server selection before this is watched).
-
-  AuthMethodsProvider call(String serverUrl) =>
-      AuthMethodsProvider._(argument: serverUrl, from: this);
-
-  @override
-  String toString() => r'authMethodsProvider';
-}
+String _$authMethodsHash() => r'7e892e177f1c9bce5d68c6038a1016b05bdcdc79';

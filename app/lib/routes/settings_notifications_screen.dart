@@ -1,16 +1,105 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/components/settings/settings_offline_banner.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/settings.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/actions/guard_online.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/settings/settings_offline_banner.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/settings.dart';
+import 'package:hiiko/provider/settings_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/actions/guard_online.dart';
+import 'package:hiiko/provider/smart_outdoor_prefs_provider.dart'
+    show smartOutdoorPrefsProvider;
+import 'package:hiiko/services/navigation/offline_voice_coach.dart';
+import 'package:hiiko/util/navigation/smart_outdoor_prefs_store.dart';
 
-class SettingsNotificationsScreen extends ConsumerWidget {
-  const SettingsNotificationsScreen({super.key});
+class SettingsNotificationsScreen extends ConsumerStatefulWidget {
+  const SettingsNotificationsScreen({
+    super.key,
+    this.prefsStore,
+    this.voiceCoach,
+  });
+
+  final SmartOutdoorPrefsStore? prefsStore;
+  final OfflineVoiceCoach? voiceCoach;
+
+  @override
+  ConsumerState<SettingsNotificationsScreen> createState() =>
+      _SettingsNotificationsScreenState();
+}
+
+class _SettingsNotificationsScreenState
+    extends ConsumerState<SettingsNotificationsScreen> {
+  late final OfflineVoiceCoach _voiceCoach =
+      widget.voiceCoach ?? OfflineVoiceCoach();
+  SmartOutdoorPrefs _injectedOutdoorPrefs = const SmartOutdoorPrefs();
+  bool _testingVoice = false;
+  int _injectedMutationEpoch = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.prefsStore != null) {
+      unawaited(_loadInjectedOutdoorPrefs());
+    }
+  }
+
+  Future<void> _loadInjectedOutdoorPrefs() async {
+    final store = widget.prefsStore;
+    if (store == null) return;
+    final epochAtStart = _injectedMutationEpoch;
+    final loaded = await store.load();
+    if (!mounted || _injectedMutationEpoch != epochAtStart) return;
+    setState(() => _injectedOutdoorPrefs = loaded);
+  }
+
+  Future<void> _updateOutdoorPrefs(
+    SmartOutdoorPrefs Function(SmartOutdoorPrefs current) transform,
+  ) async {
+    final injected = widget.prefsStore;
+    if (injected == null) {
+      await ref.read(smartOutdoorPrefsProvider.notifier).update(transform);
+      return;
+    }
+    final myEpoch = ++_injectedMutationEpoch;
+    setState(() => _injectedOutdoorPrefs = transform(_injectedOutdoorPrefs));
+    final persisted = await injected.update(transform);
+    if (mounted && _injectedMutationEpoch == myEpoch) {
+      setState(() => _injectedOutdoorPrefs = persisted);
+    }
+  }
+
+  Future<void> _testVoice(AppLocalizations l10n) async {
+    if (_testingVoice) return;
+    setState(() => _testingVoice = true);
+    try {
+      await _voiceCoach.init(localeCode: l10n.localeName);
+      if (!mounted) return;
+      final isRo = l10n.localeName.toLowerCase().startsWith('ro');
+      if (_voiceCoach.missingPreferredVoice && isRo) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('Instalează vocea română în setările telefonului'),
+          ),
+        );
+      }
+      final sample = isRo
+          ? 'Traseu verificat. Urmează Bandă Roșie.'
+          : 'Route verified. Follow Red Stripe.';
+      await _voiceCoach.speak(sample, localeCode: l10n.localeName);
+    } finally {
+      if (mounted) setState(() => _testingVoice = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_voiceCoach.dispose());
+    super.dispose();
+  }
 
   /// Persists [updated] to the server. `saveToServer` has no internal error
   /// handling, so the DioException is caught here and surfaced as a toast. On
@@ -87,9 +176,12 @@ class SettingsNotificationsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final settings = ref.watch(settingsProvider);
+    final outdoorPrefs = widget.prefsStore == null
+        ? ref.watch(smartOutdoorPrefsProvider)
+        : _injectedOutdoorPrefs;
     final colorScheme = Theme.of(context).colorScheme;
     final activeColor = Theme.of(context).brightness == Brightness.dark
         ? colorScheme.onSurface
@@ -119,7 +211,94 @@ class SettingsNotificationsScreen extends ConsumerWidget {
       ),
     ];
 
-    final children = <Widget>[const SettingsOfflineBanner()];
+    final children = <Widget>[
+      const SettingsOfflineBanner(),
+      _sectionHeader(context, l10n.voiceCoachToggleLabel),
+      ListTile(
+        title: Text(l10n.voiceCoachToggleLabel),
+        trailing: Switch(
+          key: const ValueKey('voice-coach-toggle'),
+          value: outdoorPrefs.voiceCoachEnabled,
+          activeThumbColor: activeColor,
+          onChanged: (value) => unawaited(
+            _updateOutdoorPrefs((p) => p.copyWith(voiceCoachEnabled: value)),
+          ),
+        ),
+        onTap: () => unawaited(
+          _updateOutdoorPrefs(
+            (p) => p.copyWith(voiceCoachEnabled: !p.voiceCoachEnabled),
+          ),
+        ),
+      ),
+      ListTile(
+        title: Text(l10n.voiceCoachMarkingsToggle),
+        trailing: Switch(
+          key: const ValueKey('voice-coach-markings-toggle'),
+          value: outdoorPrefs.voiceAnnounceMarkings,
+          activeThumbColor: activeColor,
+          onChanged: (value) => unawaited(
+            _updateOutdoorPrefs(
+              (p) => p.copyWith(voiceAnnounceMarkings: value),
+            ),
+          ),
+        ),
+        onTap: () => unawaited(
+          _updateOutdoorPrefs(
+            (p) => p.copyWith(voiceAnnounceMarkings: !p.voiceAnnounceMarkings),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const ValueKey('voice-coach-test-btn'),
+            onPressed: _testingVoice ? null : () => unawaited(_testVoice(l10n)),
+            icon: const Icon(Icons.volume_up),
+            label: Text(l10n.voiceCoachTestButton),
+          ),
+        ),
+      ),
+      const Divider(height: 1),
+      _sectionHeader(context, l10n.navScreenTimeoutTitle),
+      RadioGroup<ScreenTimeoutMode>(
+        key: const ValueKey('nav-screen-timeout-group'),
+        groupValue: outdoorPrefs.screenTimeoutMode,
+        onChanged: (value) {
+          if (value != null) {
+            unawaited(
+              _updateOutdoorPrefs(
+                (p) => p.copyWith(screenTimeoutMode: value),
+              ),
+            );
+          }
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            RadioListTile<ScreenTimeoutMode>(
+              key: const ValueKey('nav-screen-timeout-keepOn'),
+              title: Text(l10n.navScreenTimeoutKeepOn),
+              value: ScreenTimeoutMode.keepOn,
+              activeColor: activeColor,
+            ),
+            RadioListTile<ScreenTimeoutMode>(
+              key: const ValueKey('nav-screen-timeout-systemDefault'),
+              title: Text(l10n.navScreenTimeoutSystem),
+              value: ScreenTimeoutMode.systemDefault,
+              activeColor: activeColor,
+            ),
+            RadioListTile<ScreenTimeoutMode>(
+              key: const ValueKey('nav-screen-timeout-wakeForTurns'),
+              title: Text(l10n.navScreenTimeoutWakeForTurns),
+              value: ScreenTimeoutMode.wakeForTurns,
+              activeColor: activeColor,
+            ),
+          ],
+        ),
+      ),
+    ];
     for (final type in types) {
       children.add(_sectionHeader(context, type.label));
       children.add(
@@ -155,12 +334,9 @@ class SettingsNotificationsScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(l10n.notifications),
+      appBar: HiikoPageHeader(
+        onBack: () => context.pop(),
+        titleText: l10n.notifications,
       ),
       body: ListView(children: children),
     );

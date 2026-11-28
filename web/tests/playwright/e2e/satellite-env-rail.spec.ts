@@ -24,7 +24,7 @@ test.describe("Phase 4: Satellite Layers, Snow/Radar Overlays, Hazards & 'Cu tre
 		await page.locator("#weatherRadar-layer-checkbox").check();
 
 		const stored = await page.evaluate(() =>
-			JSON.parse(localStorage.getItem("wanderer-ro-map-state-v3") ?? "{}"),
+			JSON.parse(localStorage.getItem("hiiko-ro-map-state-v3") ?? "{}"),
 		);
 		expect(stored.base).toBe("Satelit (Esri HD)");
 		expect(stored.overlays.snowCover).toBe(true);

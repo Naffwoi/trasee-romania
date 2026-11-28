@@ -6,10 +6,11 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/navigation/dem_tile_grid.dart';
-import 'package:wanderer/util/navigation/eta_calculator.dart';
-import 'package:wanderer/util/navigation/off_trail_router.dart';
-import 'package:wanderer/util/route/track_position_matcher.dart';
+import 'package:hiiko/util/navigation/dem_tile_grid.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/navigation/off_trail_router.dart';
+import 'package:hiiko/util/navigation/peak_finder_engine.dart';
+import 'package:hiiko/util/route/track_position_matcher.dart';
 
 class WorkerMatchResponse {
   const WorkerMatchResponse({required this.detail, required this.eta});
@@ -40,13 +41,11 @@ class WorkerRerouteResponse {
 /// 60/120 FPS navigation.
 class NavTerrainWorkerIsolate {
   NavTerrainWorkerIsolate._({
-    required Isolate isolate,
-    required ReceivePort receivePort,
-    required SendPort workerPort,
+    required this._isolate,
+    required this._receivePort,
+    required this._workerPort,
     this.onHybridRerouteReady,
-  }) : _isolate = isolate,
-       _receivePort = receivePort,
-       _workerPort = workerPort {
+  }) {
     _sub = _receivePort.listen(_handleWorkerMessage);
   }
 
@@ -137,6 +136,20 @@ class NavTerrainWorkerIsolate {
         completer.complete(_decodeMatchPayload(raw));
       case 'reroute_ok':
         completer.complete(_decodeReroutePayload(raw));
+      case 'alt_ok':
+        completer.complete(
+          ValhallaRouteToPoint(
+            ValhallaRouteStatus.ok,
+            points: _unpackNavPoints(raw[2] as TransferableTypedData),
+            valhallaSeconds: raw[3] as int?,
+          ),
+        );
+      case 'alt_offline':
+        completer.complete(const ValhallaRouteToPoint(ValhallaRouteStatus.offline));
+      case 'alt_none':
+        completer.complete(const ValhallaRouteToPoint(ValhallaRouteStatus.none));
+      case 'peak_panorama_ok':
+        completer.complete(raw[2] as HorizonPanorama);
       case 'ack':
       case 'null':
       case 'err':
@@ -188,12 +201,29 @@ class NavTerrainWorkerIsolate {
     required OffTrailMode mode,
     required String localeCode,
     required bool tryValhalla,
+    List<List<Geographic>> preferredPaths = const [],
   }) async {
     if (_disposed) return null;
     final reqId = _nextReqId++;
     final completer = Completer<Object?>();
     _pending[reqId] = completer;
 
+    TransferableTypedData? packedPaths;
+    List<int>? pathLengths;
+    if (preferredPaths.isNotEmpty) {
+      final total = preferredPaths.fold<int>(0, (n, l) => n + l.length);
+      final flat = Float64List(total * 2);
+      var o = 0;
+      pathLengths = <int>[];
+      for (final line in preferredPaths) {
+        pathLengths.add(line.length);
+        for (final g in line) {
+          flat[o++] = g.lat;
+          flat[o++] = g.lon;
+        }
+      }
+      packedPaths = TransferableTypedData.fromList(<TypedData>[flat]);
+    }
     _workerPort.send(<Object?>[
       reqId,
       'reroute',
@@ -205,9 +235,55 @@ class NavTerrainWorkerIsolate {
       mode.index,
       localeCode,
       tryValhalla,
+      packedPaths,
+      pathLengths,
     ]);
     final res = await completer.future;
     return res is WorkerRerouteResponse ? res : null;
+  }
+
+  /// G3 C2: Valhalla route on real paths from [userPos] to [destination]
+  /// (the planned trail's end), elevation from the worker's DEM.
+  Future<ValhallaRouteToPoint> computeAltRoute({
+    required Geographic userPos,
+    double? userEleM,
+    required Geographic destination,
+    double? destinationEleM,
+    required String localeCode,
+  }) async {
+    if (_disposed) return const ValhallaRouteToPoint(ValhallaRouteStatus.offline);
+    final reqId = _nextReqId++;
+    final completer = Completer<Object?>();
+    _pending[reqId] = completer;
+    _workerPort.send(<Object?>[
+      reqId,
+      'alt_route',
+      userPos.lat,
+      userPos.lon,
+      userEleM,
+      destination.lat,
+      destination.lon,
+      destinationEleM,
+      localeCode,
+    ]);
+    final res = await completer.future;
+    return res is ValhallaRouteToPoint
+        ? res
+        : const ValhallaRouteToPoint(ValhallaRouteStatus.none);
+  }
+
+  static List<NavTrackPoint> _unpackNavPoints(TransferableTypedData data) {
+    final flat = data.materialize().asFloat64List();
+    return <NavTrackPoint>[
+      for (var i = 0; i + 4 < flat.length; i += 5)
+        NavTrackPoint(
+          lat: flat[i],
+          lon: flat[i + 1],
+          ele: flat[i + 2],
+          distanceM: flat[i + 3],
+          gradePct: flat[i + 4],
+        ),
+    ];
   }
 
   Future<void> prefetchCorridor(List<Geographic> corridorPoints) async {
@@ -227,6 +303,37 @@ class NavTerrainWorkerIsolate {
       TransferableTypedData.fromList(<TypedData>[flat]),
     ]);
     await completer.future;
+  }
+
+  /// Computes a 720-ray Peak Finder horizon panorama on the persistent terrain
+  /// worker isolate (`NAV-07`), keeping DEM raymarching off the UI isolate.
+  Future<HorizonPanorama?> computePeakPanorama({
+    required DemTerrainSnapshot terrain,
+    required List<PeakEntryModel> peaks,
+    required double lat,
+    required double lon,
+    double? observerGroundEleM,
+    String localeCode = 'ro',
+    double maxRadiusM = 35000.0,
+  }) async {
+    if (_disposed) return null;
+    final reqId = _nextReqId++;
+    final completer = Completer<Object?>();
+    _pending[reqId] = completer;
+
+    _workerPort.send(<Object?>[
+      reqId,
+      'peak_panorama',
+      terrain,
+      peaks,
+      lat,
+      lon,
+      observerGroundEleM,
+      localeCode,
+      maxRadiusM,
+    ]);
+    final res = await completer.future;
+    return res is HorizonPanorama ? res : null;
   }
 
   void cancelActiveReroutes(int newGeneration) {
@@ -420,7 +527,9 @@ void _terrainWorkerEntryPoint(_WorkerInitPayload init) {
 
   SendPort? mainPort;
   var latestGen = 0;
-  CancelToken? activeValhallaCancel;
+  final latestGenByMode = <OffTrailMode, int>{};
+  final activeValhallaCancels =
+      <OffTrailMode, ({int gen, CancelToken token})>{};
 
   List<Object?> encodeEta(EtaSnapshot e) => <Object?>[
     e.remainingDistanceM,
@@ -512,12 +621,21 @@ void _terrainWorkerEntryPoint(_WorkerInitPayload init) {
     if (cmd == 'cancel_reroute') {
       final gen = raw[2] as int;
       if (gen > latestGen) latestGen = gen;
-      activeValhallaCancel?.cancel('superseded');
-      activeValhallaCancel = null;
+      for (final m in OffTrailMode.values) {
+        final cur = latestGenByMode[m] ?? 0;
+        if (gen > cur) latestGenByMode[m] = gen;
+      }
+      for (final entry in activeValhallaCancels.values) {
+        entry.token.cancel('superseded');
+      }
+      activeValhallaCancels.clear();
       return;
     }
     if (cmd == 'dispose') {
-      activeValhallaCancel?.cancel('dispose');
+      for (final entry in activeValhallaCancels.values) {
+        entry.token.cancel('dispose');
+      }
+      activeValhallaCancels.clear();
       await demGrid.closeArchives();
       port.close();
       return;
@@ -581,15 +699,98 @@ void _terrainWorkerEntryPoint(_WorkerInitPayload init) {
         return;
       }
 
+      if (cmd == 'peak_panorama') {
+        final terrain = raw[2] as DemTerrainSnapshot;
+        final peaks = (raw[3] as List).cast<PeakEntryModel>();
+        final lat = raw[4] as double;
+        final lon = raw[5] as double;
+        final observerGroundEleM = raw[6] as double?;
+        final locale = raw[7] as String;
+        final maxRadiusM = raw[8] as double;
+        final pano = computeHorizonPanorama(
+          sample: (sLat, sLon) =>
+              terrain.sample(sLat, sLon) ??
+              demGrid.sampleElevationAnyZoom(sLat, sLon),
+          peaks: peaks,
+          lat: lat,
+          lon: lon,
+          observerGroundEleM: observerGroundEleM,
+          localeCode: locale,
+          maxRadiusM: maxRadiusM,
+        );
+        out.send(<Object?>[reqId, 'peak_panorama_ok', pano]);
+        return;
+      }
+
+      if (cmd == 'alt_route') {
+        final userPos = Geographic(lat: raw[2] as double, lon: raw[3] as double);
+        final dest = Geographic(lat: raw[5] as double, lon: raw[6] as double);
+        final res = await OffTrailRouter.computeValhallaRouteToPoint(
+          dio: valhallaDio,
+          userPos: userPos,
+          userEleM: raw[4] as double?,
+          target: dest,
+          targetEleM: raw[7] as double?,
+          sampler: demGrid.sampleElevation,
+          localeCode: raw[8] as String,
+          isCycling: init.isCycling,
+          prefetchElevation: demGrid.prefetchCorridor,
+        );
+        switch (res.status) {
+          case ValhallaRouteStatus.ok:
+            final packed = Float64List(res.points.length * 5);
+            for (var i = 0; i < res.points.length; i++) {
+              final p = res.points[i];
+              final b = i * 5;
+              packed[b] = p.lat;
+              packed[b + 1] = p.lon;
+              packed[b + 2] = p.ele;
+              packed[b + 3] = p.distanceM;
+              packed[b + 4] = p.gradePct;
+            }
+            out.send(<Object?>[
+              reqId,
+              'alt_ok',
+              TransferableTypedData.fromList(<TypedData>[packed]),
+              res.valhallaSeconds,
+            ]);
+          case ValhallaRouteStatus.offline:
+            out.send(<Object?>[reqId, 'alt_offline']);
+          case ValhallaRouteStatus.none:
+            out.send(<Object?>[reqId, 'alt_none']);
+        }
+        return;
+      }
+
       if (cmd == 'reroute') {
         final gen = raw[2] as int;
-        if (gen < latestGen) {
+        final mode = OffTrailMode.values[raw[7] as int];
+        final modeLatestGen = latestGenByMode[mode] ?? 0;
+        if (gen < latestGen || gen < modeLatestGen) {
           out.send(<Object?>[reqId, 'null']);
           return;
         }
-        latestGen = gen;
-        activeValhallaCancel?.cancel('superseded');
-        activeValhallaCancel = null;
+        if (gen > latestGen) {
+          latestGen = gen;
+          final staleModes = <OffTrailMode>[];
+          activeValhallaCancels.forEach((m, entry) {
+            if (entry.gen < gen) {
+              entry.token.cancel('superseded');
+              staleModes.add(m);
+            }
+          });
+          for (final m in staleModes) {
+            activeValhallaCancels.remove(m);
+          }
+        }
+        if (gen > modeLatestGen) {
+          latestGenByMode[mode] = gen;
+        }
+        final existingForMode = activeValhallaCancels[mode];
+        if (existingForMode != null && existingForMode.gen <= gen) {
+          existingForMode.token.cancel('superseded');
+          activeValhallaCancels.remove(mode);
+        }
 
         final userPos = Geographic(
           lat: raw[3] as double,
@@ -597,9 +798,20 @@ void _terrainWorkerEntryPoint(_WorkerInitPayload init) {
         );
         final userEleM = raw[5] as double?;
         final alongM = raw[6] as double;
-        final mode = OffTrailMode.values[raw[7] as int];
         final locale = raw[8] as String;
         final tryValhalla = raw[9] as bool;
+        final preferredPaths = <List<Geographic>>[];
+        if (raw.length > 11 && raw[10] is TransferableTypedData && raw[11] is List) {
+          final flat = (raw[10] as TransferableTypedData).materialize().asFloat64List();
+          var o = 0;
+          for (final n in (raw[11] as List).cast<int>()) {
+            if (o + n * 2 > flat.length) break;
+            preferredPaths.add(<Geographic>[
+              for (var i = 0; i < n; i++) Geographic(lat: flat[o + i * 2], lon: flat[o + i * 2 + 1]),
+            ]);
+            o += n * 2;
+          }
+        }
 
         if (demGrid.sampleElevation(userPos.lat, userPos.lon) == null) {
           await demGrid.prefetchCorridor(<Geographic>[userPos]);
@@ -620,6 +832,7 @@ void _terrainWorkerEntryPoint(_WorkerInitPayload init) {
           isCycling: init.isCycling,
           precomputedEta: etaCalc,
           isCancelled: () => gen < latestGen,
+          preferredPaths: preferredPaths,
         );
         if (local == null || gen < latestGen) {
           out.send(<Object?>[reqId, 'null']);
@@ -639,34 +852,41 @@ void _terrainWorkerEntryPoint(_WorkerInitPayload init) {
 
         if (tryValhalla && valhallaDio != null && gen == latestGen) {
           final token = CancelToken();
-          activeValhallaCancel = token;
-          final hybrid = await OffTrailRouter.computeHybridWithValhalla(
-            dio: valhallaDio,
-            userPos: userPos,
-            userEleM: userEleM,
-            trailPoints: trailPoints,
-            lastAlongTrackM: alongM,
-            sampler: demGrid.sampleElevation,
-            mode: mode,
-            localeCode: locale,
-            isCycling: init.isCycling,
-            cancelToken: token,
-            precomputedLocalResult: local,
-            precomputedEta: etaCalc,
-          );
-          if (hybrid != null &&
-              !identical(hybrid, local) &&
-              gen == latestGen) {
-            final hybridEta = etaCalc.compute(
-              alongM,
-              offTrailDistanceM: hybrid.distanceM,
-              offTrailDurationSec: hybrid.estimatedSeconds,
-              offTrailAscentM: hybrid.ascentM,
-              rejoinAlongTrackM: hybrid.rejoinAlongTrackM,
+          activeValhallaCancels[mode] = (gen: gen, token: token);
+          try {
+            final hybrid = await OffTrailRouter.computeHybridWithValhalla(
+              dio: valhallaDio,
+              userPos: userPos,
+              userEleM: userEleM,
+              trailPoints: trailPoints,
+              lastAlongTrackM: alongM,
+              sampler: demGrid.sampleElevation,
+              mode: mode,
+              localeCode: locale,
+              isCycling: init.isCycling,
+              cancelToken: token,
+              precomputedLocalResult: local,
+              precomputedEta: etaCalc,
             );
-            out.send(
-              encodeReroute(0, 'hybrid_push', gen, true, hybrid, hybridEta),
-            );
+            if (hybrid != null &&
+                !identical(hybrid, local) &&
+                !token.isCancelled &&
+                gen == latestGen) {
+              final hybridEta = etaCalc.compute(
+                alongM,
+                offTrailDistanceM: hybrid.distanceM,
+                offTrailDurationSec: hybrid.estimatedSeconds,
+                offTrailAscentM: hybrid.ascentM,
+                rejoinAlongTrackM: hybrid.rejoinAlongTrackM,
+              );
+              out.send(
+                encodeReroute(0, 'hybrid_push', gen, true, hybrid, hybridEta),
+              );
+            }
+          } finally {
+            if (identical(activeValhallaCancels[mode]?.token, token)) {
+              activeValhallaCancels.remove(mode);
+            }
           }
         }
       }

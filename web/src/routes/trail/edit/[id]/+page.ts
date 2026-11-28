@@ -23,32 +23,50 @@ export const load: Load = async ({ params, fetch, url }) => {
     if (!params.id) {
         return error(400, "Bad Request")
     }
-    const categories = await categories_index(fetch)
-    const categoryPreferences = await category_preferences_index(fetch)
-    await subcategories_index(fetch)
-    await subcategory_preferences_index(fetch)
-    const lists = await lists_index({ q: "", author: user?.actor ?? "" }, 1, -1, fetch)
 
-    let trail: Trail;
     let duplicateSourceTrail: Trail | undefined;
     let duplicateOptions: TrailDuplicateOptions | undefined;
+    const trailPromise: Promise<Trail | undefined> =
+        params.id === "new"
+            ? url.searchParams.has("orig")
+                ? (() => {
+                      duplicateOptions = duplicateOptionsFromURL(url);
+                      const originalId = url.searchParams.get("orig")!;
+                      return trails_show(
+                          originalId,
+                          undefined,
+                          undefined,
+                          true,
+                          fetch,
+                          Boolean(duplicateOptions?.summitLogs),
+                      );
+                  })()
+                : Promise.resolve(undefined)
+            : trails_show(
+                  params.id,
+                  undefined,
+                  url.searchParams.get("share") ?? undefined,
+                  true,
+                  fetch,
+              );
+
+    const [categories, categoryPreferences, , , lists, loadedTrail] = await Promise.all([
+        categories_index(fetch),
+        category_preferences_index(fetch),
+        subcategories_index(fetch),
+        subcategory_preferences_index(fetch),
+        lists_index({ q: "", author: user?.actor ?? "" }, 1, -1, fetch),
+        trailPromise,
+    ]);
+
+    let trail: Trail;
     if (params.id === "new") {
         // duplicate trail
-        if (url.searchParams.has("orig")) {
-            duplicateOptions = duplicateOptionsFromURL(url);
-            const originalId = url.searchParams.get("orig")!;
-            const originalTrail = await trails_show(
-                originalId,
-                undefined,
-                undefined,
-                true,
-                fetch,
-                Boolean(duplicateOptions?.summitLogs),
-            );
+        if (loadedTrail && duplicateOptions) {
             if (hasDuplicatePhotos(duplicateOptions)) {
-                duplicateSourceTrail = originalTrail;
+                duplicateSourceTrail = loadedTrail;
             }
-            trail = Trail.from(originalTrail, user?.actor, duplicateOptions)
+            trail = Trail.from(loadedTrail, user?.actor, duplicateOptions);
         } else {
             const defaultCategory =
                 designSelectableCategories(
@@ -62,13 +80,7 @@ export const load: Load = async ({ params, fetch, url }) => {
                 : new Trail("");
         }
     } else {
-        trail = await trails_show(
-            params.id,
-            undefined,
-            url.searchParams.get("share") ?? undefined,
-            true,
-            fetch,
-        );
+        trail = loadedTrail!;
     }
 
     return {

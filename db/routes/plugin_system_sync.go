@@ -390,7 +390,7 @@ func syncPluginCapability(ctx context.Context, app core.App, client meilisearch.
 		}
 		outputBytes, err := sessions.session.Call(ctx, capability.Export, inputBytes)
 		if err != nil && pluginsystem.IsRuntimeSessionFatalError(err) && ctx.Err() == nil {
-			// The worker ends a session after WANDERER_PLUGIN_WORKER_SESSION_TIMEOUT,
+			// The worker ends a session after HIIKO_PLUGIN_WORKER_SESSION_TIMEOUT,
 			// which a long sync can outlast. Reopen it once, as for detail calls.
 			if reopenErr := sessions.reopen(ctx); reopenErr != nil {
 				return nil, reopenErr

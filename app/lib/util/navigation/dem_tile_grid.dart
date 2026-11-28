@@ -1,10 +1,12 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:image/image.dart' as img;
 import 'package:maplibre/maplibre.dart' show Geographic;
+import 'package:meta/meta.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pmtiles/pmtiles.dart';
@@ -123,6 +125,28 @@ class _DecodedDemTile {
   }
 }
 
+/// One decoded z12 tile, sendable to another isolate.
+class DemSnapshotTile {
+  const DemSnapshotTile(
+    this.x,
+    this.y,
+    this.width,
+    this.height,
+    this.quantizedU16,
+  );
+  final int x;
+  final int y;
+  final int width;
+  final int height;
+  final Uint16List quantizedU16;
+}
+
+/// The tiles a terrain raster render needs, without Dio/archives/futures.
+class DemTileSnapshot {
+  const DemTileSnapshot(this.tiles);
+  final List<DemSnapshotTile> tiles;
+}
+
 /// Pure-Dart, isolate-safe zoom-12 Terrarium DEM tile grid backed by:
 /// 1. Local offline `.pmtiles` DEM archives ([demArchivePaths]),
 /// 2. Pre-decoded `.dem16` `Uint16List` binary slabs on disk (`< 0.4 ms` load),
@@ -152,6 +176,57 @@ class DemTileGrid {
   static const int maxPrefetchTiles = 9;
   static const int maxCachedTiles = 48;
   static const int _gridSize = 1 << zoom;
+
+  /// Tiles kept by [trimMemory] (the 3×3 block a raster render needs).
+  static const int trimKeepTiles = 9;
+
+  /// Decode archive/HTTP images in `Isolate.run`. Tests compare both paths.
+  @visibleForTesting
+  static bool decodeOffUiIsolate = true;
+
+  /// Grid backed only by [snapshot]; never loads anything.
+  factory DemTileGrid.fromSnapshot(DemTileSnapshot snapshot) {
+    final grid = DemTileGrid();
+    for (final t in snapshot.tiles) {
+      grid._tiles[(t.x, t.y)] = _DecodedDemTile(
+        width: t.width,
+        height: t.height,
+        quantizedU16: t.quantizedU16,
+      );
+    }
+    return grid;
+  }
+
+  int get cachedTileCount => _tiles.length;
+
+  /// The loaded tiles of the 3×3 block centred on z12 tile ([x], [y]).
+  DemTileSnapshot snapshotAround(int x, int y) {
+    final out = <DemSnapshotTile>[];
+    for (var dy = -1; dy <= 1; dy++) {
+      final ty = y + dy;
+      if (ty < 0 || ty >= _gridSize) continue;
+      for (var dx = -1; dx <= 1; dx++) {
+        final tx = (((x + dx) % _gridSize) + _gridSize) % _gridSize;
+        final t = _tiles[(tx, ty)];
+        if (t != null) {
+          out.add(DemSnapshotTile(tx, ty, t.width, t.height, t.quantizedU16));
+        }
+      }
+    }
+    return DemTileSnapshot(out);
+  }
+
+  /// Drops all but the [keepTiles] most recently used tiles (E5, app in
+  /// background / memory pressure). Returns how many were dropped. The
+  /// `.dem16` slabs on disk stay, so a reload costs < 1 ms per tile.
+  int trimMemory({int keepTiles = trimKeepTiles}) {
+    var dropped = 0;
+    while (_tiles.length > keepTiles) {
+      _tiles.remove(_tiles.keys.first);
+      dropped++;
+    }
+    return dropped;
+  }
 
   final Dio _dio;
   final String tileUrlTemplate;
@@ -426,7 +501,7 @@ class DemTileGrid {
       // 2. Local downloaded DEM .pmtiles archive hit (100% offline!).
       final archiveBytes = await _readFromOfflinePmTiles(x, y);
       if (archiveBytes != null && archiveBytes.isNotEmpty) {
-        final decoded = _decodeImagePureDart(archiveBytes);
+        final decoded = await _decodeOffUi(archiveBytes);
         if (decoded != null) {
           _storeTile(key, decoded);
           await _persistSlabBestEffort(slabFile, decoded);
@@ -449,7 +524,7 @@ class DemTileGrid {
         return;
       }
       final bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
-      final decoded = _decodeImagePureDart(bytes);
+      final decoded = await _decodeOffUi(bytes);
       if (decoded == null) {
         _failedTiles.add(key);
         return;
@@ -500,7 +575,7 @@ class DemTileGrid {
   Future<Directory?> _cacheDir() async {
     try {
       final root = await _cacheRootProvider();
-      final dir = Directory(p.join(root.path, 'wanderer_dem_v2'));
+      final dir = Directory(p.join(root.path, 'hiiko_dem_v2'));
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
@@ -508,6 +583,11 @@ class DemTileGrid {
     } catch (_) {
       return null;
     }
+  }
+
+  static Future<_DecodedDemTile?> _decodeOffUi(Uint8List bytes) {
+    if (!decodeOffUiIsolate) return Future.value(_decodeImagePureDart(bytes));
+    return Isolate.run(() => _decodeImagePureDart(bytes));
   }
 
   static _DecodedDemTile? _decodeImagePureDart(Uint8List bytes) {
@@ -540,6 +620,270 @@ class DemTileGrid {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Wave F A10 — separate zoom-11 cache for the peak finder's far ring.
+  // Additive: nothing above this line changes.
+  // ---------------------------------------------------------------------------
+
+  static const int coarseZoom = 11;
+
+  /// ≤ 24 × 128 KB (256 × 256 u16 after the 2× max down-sample) ≈ 3 MB.
+  static const int maxCoarseTiles = 24;
+
+  final Map<(int, int), _DecodedDemTile> _coarseTiles = {};
+  final Set<(int, int)> _coarseFailed = {};
+  final Map<(int, int), Future<void>> _coarseInFlight = {};
+
+  /// [latLonToTile] for any zoom.
+  static ({int x, int y, double u, double v}) latLonToTileAtZoom(
+    double lat,
+    double lon,
+    int z,
+  ) {
+    final grid = 1 << z;
+    final clampedLat = lat.clamp(-85.05112878, 85.05112878);
+    final latRad = clampedLat * math.pi / 180.0;
+    final normLon = ((lon + 180.0) / 360.0).clamp(0.0, 0.9999999);
+    final fx = normLon * grid;
+    final mercY =
+        (1.0 - math.log(math.tan(latRad) + 1.0 / math.cos(latRad)) / math.pi) /
+        2.0;
+    final fy = mercY.clamp(0.0, 0.9999999) * grid;
+    final tx = fx.floor().clamp(0, grid - 1);
+    final ty = fy.floor().clamp(0, grid - 1);
+    return (
+      x: tx,
+      y: ty,
+      u: (fx - tx).clamp(0.0, 1.0),
+      v: (fy - ty).clamp(0.0, 1.0),
+    );
+  }
+
+  /// Loads zoom-11 tiles within [radiusMeters], nearest first, at most
+  /// [maxTiles] (capped by [maxCoarseTiles]). Same sources as zoom 12: disk
+  /// slab, offline `.pmtiles`, then [tileUrlTemplate].
+  Future<void> prefetchCoarseRadius(
+    double lat,
+    double lon, {
+    double radiusMeters = 25000.0,
+    int maxTiles = 18,
+  }) async {
+    if (_customSampler != null || !lat.isFinite || !lon.isFinite) return;
+    const grid = 1 << coarseZoom;
+    final safeR = radiusMeters.clamp(500.0, 40000.0);
+    final dLat = safeR / 111320.0;
+    final dLon =
+        safeR / (111320.0 * math.max(0.1, math.cos(lat * math.pi / 180.0)));
+    final center = latLonToTileAtZoom(lat, lon, coarseZoom);
+    final nw = latLonToTileAtZoom(lat + dLat, lon - dLon, coarseZoom);
+    final se = latLonToTileAtZoom(lat - dLat, lon + dLon, coarseZoom);
+    final candidates = <(int, int)>[];
+    for (var y = nw.y; y <= se.y; y++) {
+      for (var x = nw.x; x <= se.x; x++) {
+        if (x >= 0 && x < grid && y >= 0 && y < grid) candidates.add((x, y));
+      }
+    }
+    candidates.sort((a, b) {
+      final da =
+          (a.$1 - center.x) * (a.$1 - center.x) +
+          (a.$2 - center.y) * (a.$2 - center.y);
+      final db =
+          (b.$1 - center.x) * (b.$1 - center.x) +
+          (b.$2 - center.y) * (b.$2 - center.y);
+      return da.compareTo(db);
+    });
+    final capped = candidates
+        .take(math.min(maxTiles, maxCoarseTiles))
+        .toList(growable: false);
+    await Future.wait(capped.map((t) => _ensureCoarseLoaded(t.$1, t.$2)));
+  }
+
+  double? sampleElevationCoarse(double lat, double lon) {
+    final custom = _customSampler;
+    if (custom != null) return custom(lat, lon);
+    if (!lat.isFinite || !lon.isFinite) return null;
+    final t = latLonToTileAtZoom(lat, lon, coarseZoom);
+    return _coarseTiles[(t.x, t.y)]?.sampleBilinear(t.u, t.v);
+  }
+
+  /// Zoom 12 when loaded, else zoom 11, else null.
+  double? sampleElevationAnyZoom(double lat, double lon) {
+    final custom = _customSampler;
+    if (custom != null) return custom(lat, lon);
+    return sampleElevation(lat, lon) ?? sampleElevationCoarse(lat, lon);
+  }
+
+  /// Immutable copy (tile references) of the loaded zoom-12 and zoom-11 tiles
+  /// within [radiusMeters], safe to send to another isolate.
+  DemTerrainSnapshot terrainSnapshotAround(
+    double lat,
+    double lon, {
+    double radiusMeters = 35000.0,
+  }) {
+    final custom = _customSampler;
+    if (custom != null) {
+      return DemTerrainSnapshot._(
+        const <(int, int), _DecodedDemTile>{},
+        const <(int, int), _DecodedDemTile>{},
+        custom,
+      );
+    }
+    final dLat = radiusMeters / 111320.0;
+    final dLon =
+        radiusMeters /
+        (111320.0 * math.max(0.1, math.cos(lat * math.pi / 180.0)));
+    Map<(int, int), _DecodedDemTile> pick(
+      Map<(int, int), _DecodedDemTile> source,
+      int z,
+    ) {
+      final nw = latLonToTileAtZoom(lat + dLat, lon - dLon, z);
+      final se = latLonToTileAtZoom(lat - dLat, lon + dLon, z);
+      return <(int, int), _DecodedDemTile>{
+        for (final e in source.entries)
+          if (e.key.$1 >= nw.x &&
+              e.key.$1 <= se.x &&
+              e.key.$2 >= nw.y &&
+              e.key.$2 <= se.y)
+            e.key: e.value,
+      };
+    }
+
+    return DemTerrainSnapshot._(
+      pick(_tiles, zoom),
+      pick(_coarseTiles, coarseZoom),
+      null,
+    );
+  }
+
+  /// Frees the zoom-11 cache (≈ 3 MB) and forgets failed loads, e.g. when
+  /// the peak finder closes. Disk slabs stay.
+  void clearCoarseTiles() {
+    _coarseTiles.clear();
+    _coarseFailed.clear();
+  }
+
+  Future<void> _ensureCoarseLoaded(int x, int y) {
+    final key = (x, y);
+    if (_coarseTiles.containsKey(key) || _coarseFailed.contains(key)) {
+      return Future.value();
+    }
+    final existing = _coarseInFlight[key];
+    if (existing != null) return existing;
+    final future = _loadCoarseTile(x, y).whenComplete(() {
+      _coarseInFlight.remove(key);
+    });
+    _coarseInFlight[key] = future;
+    return future;
+  }
+
+  Future<void> _loadCoarseTile(int x, int y) async {
+    final key = (x, y);
+    try {
+      final cacheDir = await _cacheDir();
+      final slabFile = cacheDir == null
+          ? null
+          : File(p.join(cacheDir.path, '${coarseZoom}_${x}_${y}_h.dem16'));
+      if (slabFile != null && await slabFile.exists()) {
+        try {
+          final decoded = _DecodedDemTile.fromBinarySlabBytes(
+            await slabFile.readAsBytes(),
+          );
+          if (decoded != null) {
+            _storeCoarseTile(key, decoded);
+            return;
+          }
+        } catch (_) {}
+      }
+      var bytes = await _readFromOfflinePmTilesAt(coarseZoom, x, y);
+      if (bytes == null || bytes.isEmpty) {
+        final url = tileUrlTemplate
+            .replaceAll('{z}', coarseZoom.toString())
+            .replaceAll('{x}', x.toString())
+            .replaceAll('{y}', y.toString());
+        final response = await _dio.get<List<int>>(
+          url,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        final raw = response.data;
+        if (raw == null || raw.isEmpty) {
+          _coarseFailed.add(key);
+          return;
+        }
+        bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
+      }
+      final input = bytes;
+      // Decoding a 512 px WebP/PNG takes 40–120 ms: keep it off the UI isolate.
+      final decoded = await Isolate.run(() => _decodeCoarse(input));
+      if (decoded == null) {
+        _coarseFailed.add(key);
+        return;
+      }
+      _storeCoarseTile(key, decoded);
+      await _persistSlabBestEffort(slabFile, decoded);
+    } catch (_) {
+      _coarseFailed.add(key);
+    }
+  }
+
+  void _storeCoarseTile((int, int) key, _DecodedDemTile tile) {
+    _coarseTiles.remove(key);
+    _coarseTiles[key] = tile;
+    while (_coarseTiles.length > maxCoarseTiles) {
+      _coarseTiles.remove(_coarseTiles.keys.first);
+    }
+  }
+
+  Future<Uint8List?> _readFromOfflinePmTilesAt(int z, int x, int y) async {
+    if (_demArchivePaths.isEmpty) return null;
+    final tileId = ZXY(z, x, y).toTileId();
+    for (final path in _demArchivePaths) {
+      try {
+        var archive = _openArchives[path];
+        if (archive == null) {
+          final f = File(path);
+          if (!f.existsSync()) continue;
+          archive = await PmTilesArchive.fromFile(f);
+          _openArchives[path] = archive;
+        }
+        final tile = await archive.tile(tileId);
+        final raw = tile.bytes();
+        if (raw.isNotEmpty) {
+          return raw is Uint8List ? raw : Uint8List.fromList(raw);
+        }
+      } on TileNotFoundException {
+        continue;
+      } catch (_) {
+        continue;
+      }
+    }
+    return null;
+  }
+
+  /// Full decode, then 2× down-sample keeping the highest of each 2×2 block
+  /// (ridge crests survive; u16 encoding is monotonic in elevation).
+  static _DecodedDemTile? _decodeCoarse(Uint8List bytes) {
+    final full = _decodeImagePureDart(bytes);
+    if (full == null) return null;
+    final w = math.max(1, full.width ~/ 2);
+    final h = math.max(1, full.height ~/ 2);
+    final out = Uint16List(w * h);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        var best = -1;
+        for (var dy = 0; dy < 2; dy++) {
+          final sy = math.min(2 * y + dy, full.height - 1);
+          for (var dx = 0; dx < 2; dx++) {
+            final sx = math.min(2 * x + dx, full.width - 1);
+            final v = full.quantizedU16[sy * full.width + sx];
+            if (v != _DecodedDemTile.voidSentinel && v > best) best = v;
+          }
+        }
+        out[y * w + x] = best < 0 ? _DecodedDemTile.voidSentinel : best;
+      }
+    }
+    return _DecodedDemTile(width: w, height: h, quantizedU16: out);
+  }
+
   Future<void> closeArchives() async {
     for (final a in _openArchives.values) {
       try {
@@ -547,5 +891,28 @@ class DemTileGrid {
       } catch (_) {}
     }
     _openArchives.clear();
+  }
+}
+
+/// Sendable terrain for an isolate (Wave F A10): zoom-12 tiles first, then
+/// zoom-11, or the grid's test sampler.
+class DemTerrainSnapshot {
+  const DemTerrainSnapshot._(this._fine, this._coarse, this._custom);
+
+  final Map<(int, int), _DecodedDemTile> _fine;
+  final Map<(int, int), _DecodedDemTile> _coarse;
+  final double? Function(double lat, double lon)? _custom;
+
+  int get tileCount => _fine.length + _coarse.length;
+
+  double? sample(double lat, double lon) {
+    final custom = _custom;
+    if (custom != null) return custom(lat, lon);
+    if (!lat.isFinite || !lon.isFinite) return null;
+    final f = DemTileGrid.latLonToTile(lat, lon);
+    final fine = _fine[(f.x, f.y)]?.sampleBilinear(f.u, f.v);
+    if (fine != null) return fine;
+    final c = DemTileGrid.latLonToTileAtZoom(lat, lon, DemTileGrid.coarseZoom);
+    return _coarse[(c.x, c.y)]?.sampleBilinear(c.u, c.v);
   }
 }

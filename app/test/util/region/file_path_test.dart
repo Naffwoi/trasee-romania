@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:wanderer/util/region/file_path.dart';
+import 'package:hiiko/util/region/file_path.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for the region tile repository's path-safety helpers. This is the

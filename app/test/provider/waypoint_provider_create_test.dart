@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/waypoint/waypoint_provider.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/waypoint/waypoint_provider.dart';
 
 /// A backend that always accepts `PUT /waypoint` and answers
 /// `POST /waypoint/{id}/file` according to [photoUploadSucceeds].

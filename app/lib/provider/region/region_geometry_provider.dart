@@ -1,7 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:wanderer/models/region_geometry.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/util/region/file_path.dart';
+import 'package:hiiko/models/region_geometry.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/util/region/file_path.dart';
 
 part 'region_geometry_provider.g.dart';
 

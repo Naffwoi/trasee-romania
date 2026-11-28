@@ -11,9 +11,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/services/user_ca_trust.dart';
+import 'package:hiiko/services/user_ca_trust.dart';
 
-// A throwaway self-signed CA (CN=wanderer-test-user-ca, EC P-256, DER), valid
+// A throwaway self-signed CA (CN=hiiko-test-user-ca, EC P-256, DER), valid
 // until 2126. Inlined so the tests need neither a fixture file nor openssl.
 const String _testCaDerBase64 =
     'MIIBmDCCAT2gAwIBAgIUMXa9p9iyysp4aHFbYLl7iQ8D320wCgYIKoZIzj0EAwIwIDEeMBwGA1UEAwwVd2FuZGVyZXItdGVzdC11c2VyLWNhMCAXDTI2MTAwNTEyNTU1MVoYDzIxMjYwOTExMTI1NTUxWjAgMR4wHAYDVQQDDBV3YW5kZXJlci10ZXN0LXVzZXItY2EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATbl3w4CdEkoBryZbsNSD/CxEZfCmXBcuyZgPOipDaRTi7O9tjLdbYW3AVQC6qZTd5qVoa1Nm/ltB/NnqOxO+4Po1MwUTAdBgNVHQ4EFgQUUfvdTy71eskeLgfu9BkSwuBgib8wHwYDVR0jBBgwFoAUUfvdTy71eskeLgfu9BkSwuBgib8wDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNJADBGAiEAgHgjWIL2Vvg5AExlpIv/ELkUSepmFJm/aN5YHgMjQtwCIQD2ZE4fEEAxXurdN4QUAobpfV03pQDKv+rPMWkxzIMOaQ==';

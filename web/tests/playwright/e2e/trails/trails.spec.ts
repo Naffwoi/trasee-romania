@@ -144,7 +144,7 @@ test.describe('failed mobile map handoff', () => {
         source: 'console.error',
         message: /^Failed to load resource: the server responded with a status of 503 \(Service Unavailable\)$/,
         url: /\/api\/v1\/search\/trails$/,
-        issue: 'https://github.com/open-wanderer/wanderer/pull/1404',
+        issue: 'upstream#1404',
     }] });
     test('keeps mobile handoff visibly busy and closes its menu on failure', async ({ page, context }) => {
         await page.setViewportSize({ width: 390, height: 800 });

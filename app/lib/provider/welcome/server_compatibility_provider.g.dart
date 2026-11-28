@@ -8,22 +8,14 @@ part of 'server_compatibility_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Whether the server at [serverUrl] is compatible with the app.
-///
-/// Keyed by URL so it runs as soon as a server is selected, before anyone
-/// types credentials, and again for every server switched to. Takes the URL
-/// explicitly rather than reading [apiProvider]'s base URL, so it never races
-/// the base-URL update that accompanies a selection.
+/// Whether the fixed backend server ([kDefaultServerUrl]) is compatible with
+/// the app.
 
 @ProviderFor(serverCompatibility)
-final serverCompatibilityProvider = ServerCompatibilityFamily._();
+final serverCompatibilityProvider = ServerCompatibilityProvider._();
 
-/// Whether the server at [serverUrl] is compatible with the app.
-///
-/// Keyed by URL so it runs as soon as a server is selected, before anyone
-/// types credentials, and again for every server switched to. Takes the URL
-/// explicitly rather than reading [apiProvider]'s base URL, so it never races
-/// the base-URL update that accompanies a selection.
+/// Whether the fixed backend server ([kDefaultServerUrl]) is compatible with
+/// the app.
 
 final class ServerCompatibilityProvider
     extends
@@ -35,32 +27,21 @@ final class ServerCompatibilityProvider
     with
         $FutureModifier<ServerCompatibility>,
         $FutureProvider<ServerCompatibility> {
-  /// Whether the server at [serverUrl] is compatible with the app.
-  ///
-  /// Keyed by URL so it runs as soon as a server is selected, before anyone
-  /// types credentials, and again for every server switched to. Takes the URL
-  /// explicitly rather than reading [apiProvider]'s base URL, so it never races
-  /// the base-URL update that accompanies a selection.
-  ServerCompatibilityProvider._({
-    required ServerCompatibilityFamily super.from,
-    required String super.argument,
-  }) : super(
-         retry: null,
-         name: r'serverCompatibilityProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
+  /// Whether the fixed backend server ([kDefaultServerUrl]) is compatible with
+  /// the app.
+  ServerCompatibilityProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'serverCompatibilityProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
 
   @override
   String debugGetCreateSourceHash() => _$serverCompatibilityHash();
-
-  @override
-  String toString() {
-    return r'serverCompatibilityProvider'
-        ''
-        '($argument)';
-  }
 
   @$internal
   @override
@@ -70,58 +51,15 @@ final class ServerCompatibilityProvider
 
   @override
   FutureOr<ServerCompatibility> create(Ref ref) {
-    final argument = this.argument as String;
-    return serverCompatibility(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is ServerCompatibilityProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
+    return serverCompatibility(ref);
   }
 }
 
 String _$serverCompatibilityHash() =>
-    r'2c92080450d42be1bbc21e1d0737b13e1d083d9d';
+    r'dfee5c20c5f5ce29da70fdf4f3b1aef9f7afae7a';
 
-/// Whether the server at [serverUrl] is compatible with the app.
-///
-/// Keyed by URL so it runs as soon as a server is selected, before anyone
-/// types credentials, and again for every server switched to. Takes the URL
-/// explicitly rather than reading [apiProvider]'s base URL, so it never races
-/// the base-URL update that accompanies a selection.
-
-final class ServerCompatibilityFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<ServerCompatibility>, String> {
-  ServerCompatibilityFamily._()
-    : super(
-        retry: null,
-        name: r'serverCompatibilityProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  /// Whether the server at [serverUrl] is compatible with the app.
-  ///
-  /// Keyed by URL so it runs as soon as a server is selected, before anyone
-  /// types credentials, and again for every server switched to. Takes the URL
-  /// explicitly rather than reading [apiProvider]'s base URL, so it never races
-  /// the base-URL update that accompanies a selection.
-
-  ServerCompatibilityProvider call(String serverUrl) =>
-      ServerCompatibilityProvider._(argument: serverUrl, from: this);
-
-  @override
-  String toString() => r'serverCompatibilityProvider';
-}
-
-/// Whether the currently selected server is known to be incompatible — what
-/// the welcome, login and register screens block on.
+/// Whether the server is known to be incompatible — what the login screen
+/// blocks on.
 ///
 /// False while the check is still running or could not tell: blocking on
 /// anything less than a definite answer would lock people out of a working
@@ -131,8 +69,8 @@ final class ServerCompatibilityFamily extends $Family
 final selectedServerIncompatibleProvider =
     SelectedServerIncompatibleProvider._();
 
-/// Whether the currently selected server is known to be incompatible — what
-/// the welcome, login and register screens block on.
+/// Whether the server is known to be incompatible — what the login screen
+/// blocks on.
 ///
 /// False while the check is still running or could not tell: blocking on
 /// anything less than a definite answer would lock people out of a working
@@ -141,8 +79,8 @@ final selectedServerIncompatibleProvider =
 final class SelectedServerIncompatibleProvider
     extends $FunctionalProvider<bool, bool, bool>
     with $Provider<bool> {
-  /// Whether the currently selected server is known to be incompatible — what
-  /// the welcome, login and register screens block on.
+  /// Whether the server is known to be incompatible — what the login screen
+  /// blocks on.
   ///
   /// False while the check is still running or could not tell: blocking on
   /// anything less than a definite answer would lock people out of a working
@@ -181,4 +119,4 @@ final class SelectedServerIncompatibleProvider
 }
 
 String _$selectedServerIncompatibleHash() =>
-    r'83f31f91a4d744e1954152fb65653003f0923e18';
+    r'ab69b4ef70bb4257fef3a7e02f9caed86f8a49ec';

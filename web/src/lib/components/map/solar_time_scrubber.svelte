@@ -50,7 +50,7 @@
             const mins = Number((e.currentTarget as HTMLInputElement).value);
             onChange(dayStartMs + mins * 60_000);
         }}
-        class="w-full mt-2 accent-[#242734] cursor-pointer"
+        class="w-full mt-2 accent-forest cursor-pointer"
     />
     <div class="flex items-center justify-between text-[10.5px] text-content/65 mt-0.5 tabular-nums">
         <span>

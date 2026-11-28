@@ -1,20 +1,19 @@
 # Contributing
 
-Thank you for your interest in contributing to `wanderer`. We appreciate all contributions, whether they are bug fixes, documentation updates, translations, or new features.
+Thank you for your interest in contributing to `hiiko`. We appreciate all contributions, whether they are bug fixes, documentation updates, translations, or new features.
 
 ## Before you start
 
 Before working on a significant change, please:
 
 - Open an issue,
-- start a discussion
-- or contact us via our [Discord server](https://discord.gg/USSEBY98CP) on the `#dev` channel.
+- or start a discussion.
 
 This helps us avoid duplicate work and ensures that your changes align with the project's direction.
 
 For small bug or typo fixes, documentation updates, translations, or clearly isolated improvements, opening a pull request directly is usually fine.
 
-Please follow our [local development guide](https://wanderer.to/develop/local-development/).
+See [`README.md`](README.md) and [`app/README.md`](app/README.md) for local setup instructions.
 
 ## Pull Request Target Branch
 
@@ -55,7 +54,7 @@ For UI changes, please include screenshots when helpful.
 
 ## Plugin system
 
-`wanderer` has a WASM-based plugin system (see [`plugins/README.md`](plugins/README.md)) that separates the plugin *platform* from the individual *plugins*.
+`hiiko` has a WASM-based plugin system (see [`plugins/README.md`](plugins/README.md)) that separates the plugin *platform* from the individual *plugins*.
 
 Contributions to the platform itself are welcome — the SDK (`plugins/sdk/`), the host interface and sync/import runtime, the manifest schema, the bundled first-party plugins under `plugins/`, and the plugin author docs. If the platform is missing something your plugin needs, please open an issue or start a discussion; extending the SDK or host interface is exactly the kind of contribution we're looking for.
 

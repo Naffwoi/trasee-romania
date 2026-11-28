@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/components/base/wanderer_select.dart';
-import 'package:wanderer/components/settings/settings_offline_banner.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/settings.dart';
-import 'package:wanderer/provider/settings_provider.dart';
-import 'package:wanderer/provider/toast_provider.dart';
-import 'package:wanderer/actions/guard_online.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_select.dart';
+import 'package:hiiko/components/settings/settings_offline_banner.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/settings.dart';
+import 'package:hiiko/provider/settings_provider.dart';
+import 'package:hiiko/provider/toast_provider.dart';
+import 'package:hiiko/actions/guard_online.dart';
 
 /// Native names for each supported language. These are the single
 /// approved hardcoded-string exception — a language's own name must read in
@@ -68,12 +69,9 @@ class SettingsLanguageScreen extends ConsumerWidget {
         : colorScheme.primary;
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(l10n.language_and_units(l10n.language, l10n.units)),
+      appBar: HiikoPageHeader(
+        onBack: () => context.pop(),
+        titleText: l10n.language_and_units(l10n.language, l10n.units),
       ),
       body: ListView(
         children: [
@@ -89,7 +87,7 @@ class SettingsLanguageScreen extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: WandererSelect<Language>(
+            child: HiikoSelect<Language>(
               name: 'language',
               icon: FontAwesomeIcons.language,
               // Until settings load there is nothing to copyWith, so the field

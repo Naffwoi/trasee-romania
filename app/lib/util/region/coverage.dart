@@ -11,9 +11,9 @@
 /// `regionListNotifierProvider` snapshot in.
 library;
 
-import 'package:wanderer/entities/region_entity.dart';
-import 'package:wanderer/models/region_status.dart';
-import 'package:wanderer/models/trail.dart';
+import 'package:hiiko/entities/region_entity.dart';
+import 'package:hiiko/models/region_status.dart';
+import 'package:hiiko/models/trail.dart';
 
 /// True iff the two axis-aligned rectangles (each described by four
 /// `min`/`max` doubles) share any area — edges touching counts as overlap.

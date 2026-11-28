@@ -5,17 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpx/gpx.dart';
-import 'package:wanderer/components/navigation/group_sheet.dart';
-import 'package:wanderer/components/trail/elevation_profile.dart';
-import 'package:wanderer/components/trail/trail_salvamont_card.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/emergency/salvamont_models.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/live/trail_live_models.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/salvamont_provider.dart';
-import 'package:wanderer/util/trail/curated_carpathian_photos.dart';
+import 'package:hiiko/components/navigation/group_sheet.dart';
+import 'package:hiiko/components/trail/elevation_profile.dart';
+import 'package:hiiko/components/trail/trail_salvamont_card.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/emergency/salvamont_models.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/live/trail_live_models.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/salvamont_provider.dart';
+import 'package:hiiko/components/trail/trail_photo_placeholder.dart';
 
 void main() {
   test('zero dates from Go/PocketBase normalize to null', () {
@@ -39,19 +39,11 @@ void main() {
     expect(trailZero.summaryDate, isNull);
   });
 
-  test('resolveCuratedCarpathianPhoto matches Tamina and Predeal trails', () {
-    final tamina = resolveCuratedCarpathianPhoto(
-      name: 'Timișu de Sus - Cascada Tamina - Stâna sub Piatra Mare',
-      location: 'DN1 (Timișu de Sus)',
-    );
-    expect(tamina?.assetPath, 'assets/images/carpathians/cascada_tamina.jpg');
-
-    final predeal = resolveCuratedCarpathianPhoto(
-      name: 'Predeal - Fetifoiu - La Șipote',
-      location: 'Predeal',
-    );
-    expect(predeal?.assetPath, 'assets/images/carpathians/predeal_clabucet.jpg');
+  test('isPlaceholderPhotoName detects server placeholder and empty names', () {
     expect(isPlaceholderPhotoName('wanderer_route_placeholder_123.svg'), isTrue);
+    expect(isPlaceholderPhotoName(''), isTrue);
+    expect(isPlaceholderPhotoName(null), isTrue);
+    expect(isPlaceholderPhotoName('photo.jpg'), isFalse);
   });
 
   testWidgets(
@@ -102,8 +94,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('0min'), findsNothing);
-      expect(find.textContaining('2h'), findsOneWidget);
-      expect(find.textContaining('50m'), findsOneWidget);
+      expect(find.text('2 h 50'), findsOneWidget);
     },
   );
 
@@ -155,7 +146,7 @@ void main() {
   );
 
   testWidgets(
-    'LiveGroupSheet supports QR invite when active and Planifică Tură tab',
+    'LiveGroupSheet supports QR invite toggle when active and Planifică Tură sub-page',
     (tester) async {
       final sessionNotifier = ValueNotifier<GroupSessionModel?>(
         const GroupSessionModel(
@@ -191,9 +182,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const ValueKey('group-qr-invite')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('group-qr-toggle-btn')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('group-qr-invite')), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('group-tab-plan')));
+      await tester.ensureVisible(find.byKey(const ValueKey('group-plan-link')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('group-plan-link')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('group-plan-share-btn')), findsOneWidget);

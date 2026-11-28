@@ -92,16 +92,17 @@ describe('proxyRegionArchive', () => {
   });
 
   it('forwards the resolved client address, not a client-supplied one', async () => {
-    const event = buildEvent(async () => new Response('pmtiles'), { 'X-Forwarded-For': '198.51.100.1' });
+    const event = buildEvent(async () => new Response('pmtiles'), { 'X-Forwarded-For': '198.51.100.1', 'X-Real-IP': '198.51.100.2' });
 
     await proxyRegionArchive(event, '/regions/monaco/download', 'monaco-vector.pmtiles');
 
     const fetchMock = event.fetch as unknown as ReturnType<typeof vi.fn>;
-    expect(fetchMock.mock.calls[0][1].headers['X-Forwarded-For']).toBe('192.0.2.1');
+    expect(fetchMock.mock.calls[0][1].headers['X-Real-IP']).toBe('192.0.2.1');
+    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('X-Forwarded-For');
   });
 
   it('sends no client address when none can be resolved', async () => {
-    const event = buildEvent(async () => new Response('pmtiles'), { 'X-Forwarded-For': '198.51.100.1' });
+    const event = buildEvent(async () => new Response('pmtiles'), { 'X-Forwarded-For': '198.51.100.1', 'X-Real-IP': '198.51.100.2' });
     event.getClientAddress = () => {
       throw new Error('ADDRESS_HEADER was specified, but the incoming request does not include it');
     };
@@ -109,7 +110,7 @@ describe('proxyRegionArchive', () => {
     await proxyRegionArchive(event, '/regions/monaco/download', 'monaco-vector.pmtiles');
 
     const fetchMock = event.fetch as unknown as ReturnType<typeof vi.fn>;
-    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('X-Forwarded-For');
+    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('X-Real-IP');
   });
 
   it('answers a JSON 503 without the raw error when the backend cannot be reached', async () => {

@@ -217,7 +217,7 @@
 </script>
 
 <svelte:head>
-    <title>{$_("similar-trails-maintenance-title")} | wanderer</title>
+    <title>{$_("similar-trails-maintenance-title")} | hiiko</title>
 </svelte:head>
 
 <div class="space-y-6">

@@ -1,23 +1,24 @@
-export type TemporaryReportCategory =
+type TemporaryReportCategory =
 	| "bear"
 	| "deer"
 	| "shepherd_dogs"
 	| "ice_mud"
+	| "snow"
 	| "fallen_tree_terrain";
 
-export type PermanentLandmarkCategory = "spring" | "viewpoint" | "shelter";
+type PermanentLandmarkCategory = "spring" | "viewpoint" | "shelter";
 
 export type TrailReportCategory = TemporaryReportCategory | PermanentLandmarkCategory;
 
-export type ReportKind = "hazard" | "wildlife_good" | "landmark_permanent";
+type ReportKind = "hazard" | "wildlife_good" | "landmark_permanent";
 
-export type ReportConditionStatus = "active" | "dry_or_closed" | "resolved" | "spam_hidden";
+type ReportConditionStatus = "active" | "dry_or_closed" | "resolved" | "spam_hidden";
 
 export type ReportVoteType = "confirm" | "dismiss" | "seasonal_ok" | "seasonal_dry" | "spam";
 
 export type SosReason = "lost" | "injury" | "exhaustion" | "other";
 
-export type SosStatus = "active" | "resolved" | "cancelled";
+type SosStatus = "active" | "resolved" | "cancelled";
 
 export interface TrailReportDto {
 	id: string;
@@ -58,10 +59,13 @@ export interface SosAlertDto {
 	isMine: boolean;
 	amResponding: boolean;
 	createdAt: string;
+	/** Legacy: SOS alerts never expire, so this is null for new alerts. */
 	expiresAt: string | null;
+	/** RFC3339 time of the owner's last live sign (position or claim proof). */
+	lastSeenAt: string;
 }
 
-export interface TrailLiveSummaryDto {
+interface TrailLiveSummaryDto {
 	trailId: string;
 	activeHikers30m: number;
 	reports: TrailReportDto[];
@@ -80,6 +84,7 @@ export interface GroupMemberDto {
 	speed?: number | null;
 	alongTrackM?: number | null;
 	inNavigation: boolean;
+	offTrail?: boolean;
 	stationary?: boolean;
 	isSelf: boolean;
 	updatedAt: string;
@@ -90,10 +95,11 @@ export interface GroupSessionDto {
 	trailId: string;
 	expiresAt: string;
 	selfMemberId: string;
+	watchActive?: boolean;
 	members: GroupMemberDto[];
 }
 
-export interface SavedGroupSession {
+interface SavedGroupSession {
 	code: string;
 	trailId: string;
 	displayName: string;
@@ -101,7 +107,7 @@ export interface SavedGroupSession {
 	expiresAt: string;
 }
 
-export const GROUP_CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
+export const GROUP_CODE_RE = /^[A-HJ-NP-Z2-9]{6}([A-HJ-NP-Z2-9]{2})?$/;
 
 export function isValidGroupCode(raw: unknown): raw is string {
 	return typeof raw === "string" && GROUP_CODE_RE.test(raw);
@@ -113,7 +119,7 @@ export function normalizeGroupCode(raw: string | null | undefined): string | nul
 	return GROUP_CODE_RE.test(cleaned) ? cleaned : null;
 }
 
-export interface ReportCategoryMeta {
+interface ReportCategoryMeta {
 	category: TrailReportCategory;
 	emoji: string;
 	labelRo: string;
@@ -171,6 +177,17 @@ export const REPORT_CATEGORIES: readonly ReportCategoryMeta[] = [
 		badgeBg: "rgba(2, 132, 199, 0.14)",
 	},
 	{
+		category: "snow",
+		emoji: "❄️",
+		labelRo: "Zăpadă",
+		labelEn: "Snow",
+		ttlLabelRo: "Activ 72h",
+		isPermanent: false,
+		kind: "hazard",
+		color: "#0ea5e9",
+		badgeBg: "rgba(14, 165, 233, 0.14)",
+	},
+	{
 		category: "deer",
 		emoji: "🦌",
 		labelRo: "Căprioare",
@@ -178,8 +195,8 @@ export const REPORT_CATEGORIES: readonly ReportCategoryMeta[] = [
 		ttlLabelRo: "Activ 3h · Faună",
 		isPermanent: false,
 		kind: "wildlife_good",
-		color: "#16a34a",
-		badgeBg: "rgba(22, 163, 74, 0.16)",
+		color: "#1F5A4E",
+		badgeBg: "rgba(31, 90, 78, 0.16)",
 	},
 	{
 		category: "spring",
@@ -250,9 +267,9 @@ export const SOS_REASON_META: Record<
 	other: { emoji: "⚠️", labelRo: "Alt motiv", labelEn: "Other reason" },
 };
 
-const DEVICE_TOKEN_KEY = "wanderer_device_token";
-const VOTED_REPORTS_KEY = "wanderer_voted_reports";
-const SAVED_GROUP_SESSION_KEY = "wanderer_live_group_session";
+const DEVICE_TOKEN_KEY = "hiiko_device_token";
+const VOTED_REPORTS_KEY = "hiiko_voted_reports";
+const SAVED_GROUP_SESSION_KEY = "hiiko_live_group_session";
 
 let memoryDeviceToken: string | null = null;
 const memoryVotes = new Map<string, ReportVoteType>();
@@ -276,7 +293,7 @@ export function quantizeCoord6(value: number): number {
 	return Math.round(value * 1_000_000) / 1_000_000;
 }
 
-export function quantizeMeter1(value: number): number {
+function quantizeMeter1(value: number): number {
 	return Math.round(value * 10) / 10;
 }
 
@@ -308,7 +325,7 @@ function bytesToHex(bytes: Uint8Array): string {
 	return hex;
 }
 
-export function generateRandomDeviceToken(): string {
+function generateRandomDeviceToken(): string {
 	const bytes = new Uint8Array(32);
 	if (typeof globalThis.crypto?.getRandomValues === "function") {
 		globalThis.crypto.getRandomValues(bytes);
@@ -369,7 +386,7 @@ export function hasVotedOnReport(reportId: string): boolean {
 	return Boolean(map[reportId]);
 }
 
-export function recordLocalReportVote(reportId: string, vote: ReportVoteType): void {
+function recordLocalReportVote(reportId: string, vote: ReportVoteType): void {
 	memoryVotes.set(reportId, vote);
 	if (typeof window !== "undefined") {
 		try {
@@ -432,7 +449,7 @@ export function formatConfirmedAgo(
 	return isRo ? `Confirmat acum ${diffDays} zile` : `Confirmed ${diffDays}d ago`;
 }
 
-export function normalizeReportDto(raw: Record<string, unknown>): TrailReportDto | null {
+function normalizeReportDto(raw: Record<string, unknown>): TrailReportDto | null {
 	if (!raw || typeof raw.id !== "string") return null;
 	const category = String(raw.category ?? "fallen_tree_terrain") as TrailReportCategory;
 	const meta = getReportCategoryMeta(category);
@@ -513,6 +530,7 @@ export function normalizeSosDto(raw: Record<string, unknown>): SosAlertDto | nul
 		amResponding,
 		createdAt: String(raw.createdAt ?? ""),
 		expiresAt: raw.expiresAt ? String(raw.expiresAt) : null,
+		lastSeenAt: String(raw.lastSeenAt ?? raw.createdAt ?? ""),
 	};
 }
 
@@ -561,6 +579,17 @@ async function liveJsonFetch<T = Record<string, unknown>>(
 	path: string,
 	init: RequestInit = {},
 ): Promise<T | null> {
+	return (await liveJsonFetchWithStatus<T>(path, init)).data;
+}
+
+/**
+ * Same as `liveJsonFetch`, but also reports the raw HTTP status (`0` for a
+ * network/abort failure) so callers can react to specific codes such as 403.
+ */
+async function liveJsonFetchWithStatus<T = Record<string, unknown>>(
+	path: string,
+	init: RequestInit = {},
+): Promise<{ status: number; data: T | null }> {
 	try {
 		const headers = new Headers(init.headers ?? {});
 		headers.set("X-Device-Token", getOrCreateDeviceToken());
@@ -575,12 +604,12 @@ async function liveJsonFetch<T = Record<string, unknown>>(
 			...init,
 			headers,
 		});
-		if (!res.ok) return null;
+		if (!res.ok) return { status: res.status, data: null };
 		const ct = res.headers.get("content-type") ?? "";
-		if (!ct.includes("application/json")) return null;
-		return (await res.json()) as T;
+		if (!ct.includes("application/json")) return { status: res.status, data: null };
+		return { status: res.status, data: (await res.json()) as T };
 	} catch {
-		return null;
+		return { status: 0, data: null };
 	}
 }
 
@@ -770,17 +799,33 @@ export async function voteReport(
 	return normalizeReportDto(rawReport);
 }
 
-export async function triggerSos(params: {
-	trailId?: string;
-	reason: SosReason;
-	message?: string;
-	requesterName?: string;
-	lat: number;
-	lon: number;
-	ele?: number | null;
-	clientSosId?: string;
-	sosClaimSecret?: string;
-}): Promise<SosAlertDto | null> {
+/**
+ * Hard ceiling for the SOS create POST. A hiker with a weak signal must never
+ * stare at "Se trimite..." forever: after this, the request is aborted and the
+ * UI tells them to call 112.
+ */
+export const SOS_REQUEST_TIMEOUT_MS = 12_000;
+
+export async function triggerSos(
+	params: {
+		trailId?: string;
+		reason: SosReason;
+		message?: string;
+		requesterName?: string;
+		lat: number;
+		lon: number;
+		ele?: number | null;
+		clientSosId?: string;
+		sosClaimSecret?: string;
+	},
+	options: { timeoutMs?: number } = {},
+): Promise<SosAlertDto | null> {
+	const timeoutMs =
+		typeof options.timeoutMs === "number" &&
+		Number.isFinite(options.timeoutMs) &&
+		options.timeoutMs > 0
+			? options.timeoutMs
+			: SOS_REQUEST_TIMEOUT_MS;
 	const clientSosId =
 		typeof params.clientSosId === "string" && params.clientSosId.trim()
 			? params.clientSosId.trim().toLowerCase()
@@ -789,8 +834,10 @@ export async function triggerSos(params: {
 		typeof params.sosClaimSecret === "string" && params.sosClaimSecret.trim()
 			? params.sosClaimSecret.trim().toLowerCase()
 			: undefined;
+	// liveJsonFetch catches AbortError/TimeoutError/network failures and returns null.
 	const data = await liveJsonFetch<Record<string, unknown>>("/api/v1/live/sos", {
 		method: "POST",
+		signal: AbortSignal.timeout(timeoutMs),
 		body: JSON.stringify({
 			trailId: params.trailId ?? "",
 			reason: params.reason,
@@ -896,7 +943,7 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuf
 	return outputArray;
 }
 
-export type WebPushSubscribeResult = "subscribed" | "denied" | "unsupported" | "error";
+type WebPushSubscribeResult = "subscribed" | "denied" | "unsupported" | "error";
 
 export async function subscribeWebPushIfSupported(
 	lat?: number | null,
@@ -941,34 +988,52 @@ export async function subscribeWebPushIfSupported(
 			new Promise((resolve) => setTimeout(resolve, 2500)),
 		]);
 
-		let sub = await registration.pushManager.getSubscription();
-		if (!sub) {
-			const applicationServerKey = urlBase64ToUint8Array(vapidRes.publicKey);
-			sub = await registration.pushManager.subscribe({
+		const applicationServerKey = urlBase64ToUint8Array(vapidRes.publicKey);
+		const subscribeNew = () =>
+			registration.pushManager.subscribe({
 				userVisibleOnly: true,
 				applicationServerKey,
 			});
+
+		let sub = await registration.pushManager.getSubscription();
+		if (!sub) {
+			sub = await subscribeNew();
 		}
 
-		const subJson = sub.toJSON();
-		if (!subJson.endpoint || !subJson.keys?.p256dh || !subJson.keys?.auth) {
-			return "error";
-		}
+		const hasValidCoords =
+			typeof lat === "number" &&
+			Number.isFinite(lat) &&
+			typeof lon === "number" &&
+			Number.isFinite(lon);
 
-		const saved = await liveJsonFetch("/api/v1/live/push/subscribe", {
-			method: "POST",
-			body: JSON.stringify({
-				endpoint: subJson.endpoint,
-				keys: {
-					p256dh: subJson.keys.p256dh,
-					auth: subJson.keys.auth,
-				},
-				lat: lat ?? 0,
-				lon: lon ?? 0,
-				trailId: trailId ?? "",
-			}),
-		});
-		return saved ? "subscribed" : "error";
+		const postSubscription = async (current: PushSubscription) => {
+			const subJson = current.toJSON();
+			if (!subJson.endpoint || !subJson.keys?.p256dh || !subJson.keys?.auth) {
+				return null;
+			}
+			return liveJsonFetchWithStatus("/api/v1/live/push/subscribe", {
+				method: "POST",
+				body: JSON.stringify({
+					endpoint: subJson.endpoint,
+					keys: {
+						p256dh: subJson.keys.p256dh,
+						auth: subJson.keys.auth,
+					},
+					...(hasValidCoords ? { lat, lon } : {}),
+					trailId: trailId ?? "",
+				}),
+			});
+		};
+
+		let saved = await postSubscription(sub);
+		if (saved?.status === 403) {
+			// The server rejected this endpoint (stale/foreign/rotated VAPID key):
+			// drop it, get a brand-new subscription and retry exactly once.
+			await sub.unsubscribe();
+			sub = await subscribeNew();
+			saved = await postSubscription(sub);
+		}
+		return saved?.data ? "subscribed" : "error";
 	} catch {
 		return "error";
 	}
@@ -1047,7 +1112,7 @@ export function mergeSosIntoList(list: SosAlertDto[], incoming: SosAlertDto): So
 	return copy;
 }
 
-export function normalizeGroupMemberDto(
+function normalizeGroupMemberDto(
 	raw: Record<string, unknown>,
 	explicitSelfMemberId?: string | null,
 ): GroupMemberDto | null {
@@ -1061,7 +1126,7 @@ export function normalizeGroupMemberDto(
 			: Boolean(raw.isSelf) || (activeSelfMemberId !== null && memberId === activeSelfMemberId);
 
 	const colorRaw = typeof raw.colorHex === "string" ? raw.colorHex.trim() : "";
-	const colorHex = /^#[0-9a-fA-F]{3,8}$/.test(colorRaw) ? colorRaw : "#242734";
+	const colorHex = /^#[0-9a-fA-F]{3,8}$/.test(colorRaw) ? colorRaw : "#142420";
 
 	const optNum = (v: unknown): number | null =>
 		v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null;
@@ -1078,13 +1143,14 @@ export function normalizeGroupMemberDto(
 		speed: optNum(raw.speed),
 		alongTrackM: optNum(raw.alongTrackM),
 		inNavigation: Boolean(raw.inNavigation),
+		offTrail: Boolean(raw.offTrail),
 		stationary: Boolean(raw.stationary),
 		isSelf,
 		updatedAt: String(raw.updatedAt ?? ""),
 	};
 }
 
-export function normalizeGroupSessionDto(
+function normalizeGroupSessionDto(
 	raw: Record<string, unknown>,
 	fallbackCode = "",
 ): GroupSessionDto | null {
@@ -1112,6 +1178,7 @@ export function normalizeGroupSessionDto(
 		trailId: String(raw.trailId ?? ""),
 		expiresAt: String(raw.expiresAt ?? ""),
 		selfMemberId,
+		watchActive: Boolean(raw.watchActive),
 		members,
 	};
 }
@@ -1382,6 +1449,7 @@ export async function pingLiveGroup(
 		speed?: number | null;
 		alongTrackM?: number | null;
 		inNavigation?: boolean;
+		offTrail?: boolean;
 		stationary?: boolean;
 		ackOnly?: boolean;
 	},
@@ -1410,6 +1478,9 @@ export async function pingLiveGroup(
 	}
 	if (typeof params.alongTrackM === "number" && Number.isFinite(params.alongTrackM)) {
 		body.alongTrackM = quantizeMeter1(params.alongTrackM);
+	}
+	if (typeof params.offTrail === "boolean") {
+		body.offTrail = params.offTrail;
 	}
 	if (params.stationary) {
 		body.stationary = true;
@@ -1497,7 +1568,7 @@ export function removeGroupMemberFromList(
 	return list.filter((m) => m.memberId !== memberId);
 }
 
-export interface LiveStreamCallbacks {
+interface LiveStreamCallbacks {
 	onReportUpdate?: (report: TrailReportDto) => void;
 	onSosUpdate?: (sos: SosAlertDto) => void;
 	onGroupMemberUpdate?: (member: GroupMemberDto) => void;

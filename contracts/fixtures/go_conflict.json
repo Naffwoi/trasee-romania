@@ -1,0 +1,12 @@
+{
+  "code": "conflict",
+  "details": {
+    "server": {
+      "id": "trail0000000001",
+      "name": "Server Trail",
+      "updated": "2026-11-19 10:00:00.000Z"
+    }
+  },
+  "error": "conflict",
+  "message": "Record was modified"
+}

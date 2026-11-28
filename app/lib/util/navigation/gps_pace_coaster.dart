@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/util/navigation/cooperative_gps_fusion.dart';
-import 'package:wanderer/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/navigation/cooperative_gps_fusion.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/route/track_position_matcher.dart'
+    show computeOffTrailEntryThreshold;
 
 enum GpsSignalState {
   good,
@@ -42,9 +44,9 @@ class CoastingSnapshot {
 
 /// Classifies GPS signal quality (`good | cooperative | degraded | coasting`),
 /// suppresses false off-trail alarms under forest canopy (`accuracy > 25 m`
-/// within `max(95 m, 2.2 * accuracy)`), and smoothly advances position along
-/// [trackPoints] at `1 Hz` using Tobler speed / `paceFactor` for up to `180 s`
-/// during complete GNSS signal blackouts.
+/// within [computeOffTrailEntryThreshold]), and smoothly advances position
+/// along [trackPoints] at `1 Hz` using Tobler speed / `paceFactor` for up to
+/// `180 s` during complete GNSS signal blackouts.
 class GpsPaceCoaster {
   GpsPaceCoaster(
     this.trackPoints, {
@@ -55,8 +57,6 @@ class GpsPaceCoaster {
   final bool isCycling;
 
   static const double degradedAccuracyThresholdM = 25.0;
-  static const double minCorridorFloorM = 95.0;
-  static const double corridorAccuracyMultiplier = 2.2;
   static const int coastingTriggerGapMs = 6000;
   static const int maxCoastingDurationMs = 180000;
   static const double farPreviewThresholdM = 3000.0;
@@ -67,6 +67,7 @@ class GpsPaceCoaster {
   int? _lastFixAtMs;
   int? _lastTickAtMs;
   bool _hasFix = false;
+  bool _genuinelyOffTrail = false;
   int _reconcileRemainingFixes = 0;
 
   double get totalDistanceM =>
@@ -86,7 +87,11 @@ class GpsPaceCoaster {
     FusedGpsSource fusedSource = FusedGpsSource.self,
   }) {
     final effAcc = (accuracy.isFinite && accuracy > 0.0) ? accuracy : 15.0;
-    final clampedMatched = matchedAlongM.clamp(0.0, totalDistanceM);
+    // Wave F E0: a NaN matched distance must never become the coast origin
+    // (`double.nan.clamp(...)` is NaN and would stick in _effectiveAlongM).
+    final clampedMatched = matchedAlongM.isFinite
+        ? matchedAlongM.clamp(0.0, totalDistanceM)
+        : _effectiveAlongM;
     final dtSec = (_hasFix && _lastTickAtMs != null && nowMs > _lastTickAtMs!)
         ? math.min(180.0, (nowMs - _lastTickAtMs!) / 1000.0)
         : 0.0;
@@ -101,16 +106,13 @@ class GpsPaceCoaster {
         fusedSource == FusedGpsSource.cooperative ||
         fusedSource == FusedGpsSource.groupTether;
 
+    final offTrailThreshold = computeOffTrailEntryThreshold(effAcc);
     GpsSignalState signalState;
     var suppressOffTrail = false;
 
     if (effAcc > degradedAccuracyThresholdM) {
-      final corridorLimit = math.max(
-        minCorridorFloorM,
-        corridorAccuracyMultiplier * effAcc,
-      );
       signalState = GpsSignalState.degraded;
-      if (crossTrackM <= corridorLimit) {
+      if (crossTrackM <= offTrailThreshold) {
         suppressOffTrail = true;
         if (!_hasFix) {
           _effectiveAlongM = clampedMatched;
@@ -152,6 +154,10 @@ class GpsPaceCoaster {
     _lastTickAtMs = nowMs;
     _lastCrossTrackM = crossTrackM;
     _lastAccuracyM = effAcc;
+    _genuinelyOffTrail =
+        !suppressOffTrail &&
+        crossTrackM.isFinite &&
+        crossTrackM > offTrailThreshold;
 
     final interp = interpolateAt(_effectiveAlongM);
     return CoastingSnapshot(
@@ -167,15 +173,20 @@ class GpsPaceCoaster {
 
   /// Advances position along the trail at `1 Hz` when `> 6 s` have elapsed
   /// without any valid GPS fix, capped at `180 s` autonomous coasting.
+  /// Returns `null` when paused, confirmed off-trail, genuinely off-trail, or
+  /// beyond [farPreviewThresholdM].
   CoastingSnapshot? tickCoasting(
     int nowMs,
     double paceFactor, [
     bool isPaused = false,
+    bool isOffTrail = false,
   ]) {
     if (!_hasFix ||
         _lastFixAtMs == null ||
         trackPoints.length < 2 ||
         isPaused ||
+        isOffTrail ||
+        _genuinelyOffTrail ||
         _lastCrossTrackM > farPreviewThresholdM) {
       return null;
     }
@@ -250,7 +261,9 @@ class GpsPaceCoaster {
     if (trackPoints.isEmpty) {
       return (lat: 0.0, lon: 0.0, ele: 0.0, slopeRatio: 0.0);
     }
-    if (trackPoints.length == 1 || alongM <= trackPoints.first.distanceM) {
+    if (trackPoints.length == 1 ||
+        alongM.isNaN ||
+        alongM <= trackPoints.first.distanceM) {
       final first = trackPoints.first;
       return (
         lat: first.lat,

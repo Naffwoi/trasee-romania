@@ -3,10 +3,9 @@ package main
 import (
 	"encoding/json"
 
-	"github.com/open-wanderer/wanderer/plugins/sdk"
+	"hiiko.ro/plugins/sdk"
 )
 
-type instanceRef = sdk.InstanceRef
 type refreshSessionInput = sdk.RefreshSessionInput
 type refreshSessionOutput = sdk.RefreshSessionOutput
 type listInput = sdk.ListInput

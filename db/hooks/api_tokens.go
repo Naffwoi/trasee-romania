@@ -7,7 +7,7 @@ import (
 
 func CreateAPITokenHandler() func(e *core.RecordEvent) error {
 	return func(e *core.RecordEvent) error {
-		rawToken := "wanderer_key_" + security.RandomString(32)
+		rawToken := "hiiko_key_" + security.RandomString(32)
 
 		hashedKey := security.SHA256(rawToken)
 

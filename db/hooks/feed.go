@@ -18,6 +18,48 @@ func ListFeedHandler() func(e *core.RecordsListRequestEvent) error {
 		if err != nil {
 			return err
 		}
+
+		var blockedActors map[string]struct{}
+		if isAuthenticatedUserRecord(e.Auth) {
+			blockedActors, err = BlockedActorIDsForUser(e.App, e.Auth.Id)
+			if err != nil {
+				return err
+			}
+		}
+		hiddenByType, err := HiddenTargetsByTypes(
+			e.App,
+			string(util.TrailFeed),
+			string(util.ListFeed),
+			string(util.SummitLogFeed),
+		)
+		if err != nil {
+			return err
+		}
+
+		if len(blockedActors) > 0 || len(hiddenByType) > 0 {
+			preFiltered := make([]*core.Record, 0, len(e.Records))
+			for _, r := range e.Records {
+				if r == nil {
+					continue
+				}
+				typ := strings.Trim(r.GetString("type"), "\"")
+				itemID := strings.Trim(r.GetString("item"), "\"")
+				rowAuthor := strings.TrimSpace(r.GetString("author"))
+				if _, isBlocked := blockedActors[rowAuthor]; rowAuthor != "" && isBlocked {
+					continue
+				}
+				if hiddenIDs := hiddenByType[typ]; itemID != "" && hiddenIDs != nil {
+					if _, isHidden := hiddenIDs[itemID]; isHidden {
+						continue
+					}
+				}
+				preFiltered = append(preFiltered, r)
+			}
+			applyModerationListFilter(e, preFiltered)
+			if len(e.Records) == 0 {
+				return e.Next()
+			}
+		}
 		fetchReadable := func(collection *core.Collection, ids []string) ([]*core.Record, error) {
 			records, err := e.App.FindRecordsByIds(collection, ids)
 			if err != nil {
@@ -105,6 +147,7 @@ func ListFeedHandler() func(e *core.RecordsListRequestEvent) error {
 			return err
 		}
 
+		filteredRecords := make([]*core.Record, 0, len(e.Records))
 		for _, r := range e.Records {
 			typ := strings.Trim(r.GetString("type"), "\"")
 			itemID := strings.Trim(r.GetString("item"), "\"")
@@ -118,8 +161,18 @@ func ListFeedHandler() func(e *core.RecordsListRequestEvent) error {
 				item = logsByID[itemID]
 			}
 			if item != nil {
+				if len(blockedActors) > 0 {
+					itemAuthor := strings.TrimSpace(item.GetString("author"))
+					if _, isBlocked := blockedActors[itemAuthor]; itemAuthor != "" && isBlocked {
+						continue
+					}
+				}
 				r.MergeExpand(map[string]any{"item": item})
 			}
+			filteredRecords = append(filteredRecords, r)
+		}
+		if len(filteredRecords) != len(e.Records) {
+			applyModerationListFilter(e, filteredRecords)
 		}
 
 		return e.Next()

@@ -1,5 +1,12 @@
+import { defaultTrailSearchAttributes } from "#lib/models/trail.ts";
+import { meilisearchErrorResponse } from "#lib/server/backend_proxy.ts";
 import { withTrailPreferenceMeiliFilter } from "#lib/server/category_preference_filter.ts";
-import { error, type RequestEvent } from "@sveltejs/kit";
+import { withModerationMeiliFilter } from "#lib/server/moderation_filter.ts";
+import type { RequestEvent } from "@sveltejs/kit";
+
+const MAP_TRAIL_SEARCH_ATTRIBUTES = defaultTrailSearchAttributes.filter(
+    (attr) => attr !== "description",
+);
 
 /**
  * @swagger
@@ -41,23 +48,54 @@ import { error, type RequestEvent } from "@sveltejs/kit";
  *         description: Internal Server Error
  */
 export async function POST(event: RequestEvent) {
-    const data = await event.request.json()
+    let data: any;
+    try {
+        data = await event.request.json();
+    } catch {
+        return Response.json({ message: "invalid_json" }, { status: 400 });
+    }
+
+    const isMapRequest =
+        event.params.index === "trails" &&
+        (event.url?.searchParams?.get("map") === "1" ||
+            data?.map === 1 ||
+            data?.map === true);
 
     try {
         if (event.params.index === "trails") {
-            data.options = {
+            const prefFilter = await withTrailPreferenceMeiliFilter(
+                event,
+                data.options?.filter,
+            );
+            const options = {
                 ...(data.options ?? {}),
-                filter: await withTrailPreferenceMeiliFilter(
-                    event,
-                    data.options?.filter,
-                ),
+                filter: await withModerationMeiliFilter(event, prefFilter),
             };
+            if (isMapRequest) {
+                const attrs = options.attributesToRetrieve;
+                if (Array.isArray(attrs) && !attrs.includes("*")) {
+                    options.attributesToRetrieve = attrs.filter(
+                        (attr: unknown) => attr !== "description",
+                    );
+                } else {
+                    options.attributesToRetrieve = [...MAP_TRAIL_SEARCH_ATTRIBUTES];
+                }
+            }
+            data.options = options;
         }
-        const r = await event.locals.ms.index(event.params.index as string).search(data.q, data.options);
+        const r = await event.locals.ms
+            .index(event.params.index as string)
+            .search(data.q, data.options);
+        if (isMapRequest && Array.isArray(r?.hits)) {
+            for (const hit of r.hits as Array<Record<string, unknown>>) {
+                if (hit && typeof hit === "object" && "description" in hit) {
+                    delete hit.description;
+                }
+            }
+        }
         return Response.json(r);
-    } catch (e: any) {
+    } catch (e: unknown) {
         console.error(e);
-
-        throw error(e.httpStatus || 500, e)
+        return meilisearchErrorResponse(e, "Search failed");
     }
 }

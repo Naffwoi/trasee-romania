@@ -22,7 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/util/inbound_uri_guard.dart';
+import 'package:hiiko/util/inbound_uri_guard.dart';
 
 /// URIs an OS can hand the app instead of a route.
 const _inboundUris = <String, String>{
@@ -35,7 +35,7 @@ const _inboundUris = <String, String>{
   'Android file URI': 'file:///storage/emulated/0/Download/track.gpx',
   'iOS file URL': 'file:///private/var/mobile/Containers/track.gpx',
   'iOS share extension hand-off':
-      'ShareMedia-com.openwanderer.wanderer://dataUrl=ShareKey',
+      'ShareMedia-ro.hiiko.app://dataUrl=ShareKey',
 };
 
 class _Refresh extends ChangeNotifier {
@@ -206,8 +206,8 @@ void main() {
         '/trail/abc123',
         '/trail/local/local-1-0/map',
         '/settings/region/map?path=eu%2Falps',
-        '/profile/jane@wanderer.to',
-        '/profile/jane@wanderer.to/trails',
+        '/profile/jane@hiiko.example',
+        '/profile/jane@hiiko.example/trails',
         '/list/xyz',
       ]) {
         expect(isInboundUri(Uri.parse(location)), isFalse, reason: location);

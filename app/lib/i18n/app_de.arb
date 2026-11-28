@@ -4,10 +4,6 @@
   "@about": {
     "description": "Standalone heading used in three places: the 'About' tab on the trail detail panel (about the trail), prefixed to a username as 'About <username>' on the account screen, and the settings entry and title of the screen about the app itself. Needs to read as a section heading in all of them."
   },
-  "about_changelog": "What's new",
-  "@about_changelog": {
-    "description": "About screen: link to the wanderer changelog website."
-  },
   "about_discord_subtitle": "Chat with the community",
   "@about_discord_subtitle": {
     "description": "About screen: subtitle under the 'Discord' link."
@@ -18,7 +14,7 @@
   },
   "about_license": "License",
   "@about_license": {
-    "description": "About screen: link to wanderer's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
+    "description": "About screen: link to hiiko's own license on GitHub. Singular, as opposed to 'about_licenses' (the libraries' licenses)."
   },
   "about_licenses": "Open source licenses",
   "@about_licenses": {
@@ -60,8 +56,7 @@
   "@author": {
     "description": "Noun. Heading and input placeholder for the filter that narrows trails to a specific author's username."
   },
-  "average_speed": "Durchschn. Geschwindigkeit",
-  "background_location_body": "wanderer erfasst Standortdaten im Hintergrund, damit deine Tour weiter aufgezeichnet wird, wenn der Bildschirm aus ist oder du die App schließt. Deine Aufzeichnung bleibt auf deinem Gerät, bis du die Tour speicherst.\n\nAndroid bietet das nur in den Systemeinstellungen an: Öffne „Berechtigungen“ → „Standort“ und wähle „Immer zulassen“.",
+  "background_location_body": "hiiko erfasst Standortdaten im Hintergrund, damit deine Tour weiter aufgezeichnet wird, wenn der Bildschirm aus ist oder du die App schließt. Deine Aufzeichnung bleibt auf deinem Gerät, bis du die Tour speicherst.\n\nAndroid bietet das nur in den Systemeinstellungen an: Öffne „Berechtigungen“ → „Standort“ und wähle „Immer zulassen“.",
   "background_location_confirm": "Einstellungen öffnen",
   "background_location_title": "Aufzeichnung im Hintergrund fortsetzen",
   "basic_info": "Basisinformation",
@@ -102,7 +97,6 @@
   },
   "completed": "Abgeschlossen",
   "completion_status": "Abschlussstatus",
-  "confirm_deletion": "Löschen bestätigen",
   "couldnt_start_navigation": "Navigation konnte nicht gestartet werden. Prüfe deine Verbindung und versuche es erneut.",
   "location_services_disabled": "Ortungsdienste sind deaktiviert. Bitte aktiviere GPS, um die Navigation zu nutzen.",
   "location_permission_denied": "Für die Navigation wird eine Standortberechtigung benötigt.",
@@ -123,7 +117,6 @@
   "@open": {
     "description": "Verb. Menu action that opens a downloaded trail from the library. Not the adjective 'open' and not the opposite of 'closed'."
   },
-  "delete_account": "Konto löschen",
   "delete_trail_confirm": "Möchtest Du diese Route wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
   "delete_blocked_while_uploading": "Diese Route wird gerade hochgeladen. Warten Sie, bis der Upload beendet ist, und versuchen Sie es erneut.",
   "delete_unsynced_trail_confirm": "Diese Route löschen? Sie wurde noch nicht hochgeladen und kann daher nicht rückgängig gemacht werden.",
@@ -156,10 +149,7 @@
   "error_updating_password": "Fehler beim Aktualisieren des Passworts",
   "explore": "Erkunden",
   "exit_navigation": "Beenden",
-  "stop_navigation_confirm": "Navigation beenden und zur Route zurückkehren?",
   "stop_recording": "Aufnahme stoppen",
-  "stop_recording_confirm": "Aufnahme stoppen?",
-  "search_this_area": "In diesem Bereich suchen",
   "filter_tags": "Tags filtern",
   "filter_trails": "Routen filtern",
   "finish": "Ziel",
@@ -200,7 +190,7 @@
   "location": "Standort",
   "locations": "Orte",
   "center_on_my_location": "Auf meinen Standort zentrieren",
-  "location_tracking_notification_title": "wanderer",
+  "location_tracking_notification_title": "hiiko",
   "location_tracking_notification_text": "Route wird aufgezeichnet",
   "location_tracking_notification_text_navigating": "Navigation: {trail}",
   "@location_tracking_notification_text_navigating": {
@@ -234,11 +224,6 @@
   "new_password_success": "Neues Passwort wurde gesetzt",
   "new_trail": "Neue Route",
   "trail_source_planner": "Routen-Planer öffnen",
-  "trail_source_planner_description": "Zeichne eine neue Route auf der Karte, Wegpunkt für Wegpunkt.",
-  "trail_source_record": "Route aufzeichnen",
-  "trail_source_record_description": "Verfolge deine Position live und zeichne deine Tour in Echtzeit auf.",
-  "trail_source_import": "Datei importieren",
-  "trail_source_import_description": "Lade GPX-, KML-, KMZ-, TCX- oder FIT-Dateien direkt von deinem Gerät hoch.",
   "trail_source_import_error": "Datei konnte nicht importiert werden",
   "trail_source_offline_import_error": "Offline können nur GPX-Dateien importiert werden",
   "@trail_source_offline_import_error": {
@@ -322,7 +307,6 @@
   "recalculate_heights": "Höhen neu berechnen",
   "recalculate_heights_description": "Ersetzen Sie die aufgezeichnete GPS-Höhe durch genauere Werte aus Kartendaten.",
   "save": "Speichern",
-  "save_track": "Pfad speichern",
   "search": "Suche",
   "search_for_trails_places": "Suche nach Routen, Listen, Orten",
   "select_date": "Datum auswählen",
@@ -427,13 +411,9 @@
       }
     }
   },
-  "welcome_to": "Willkommen bei",
-  "@welcome_to": {
-    "description": "Sentence fragment on the welcome screen, followed by the untranslated product name: 'Welcome to wanderer'. Keep it as a fragment; the brand name is appended in code and must not be included in the translation."
-  },
   "wrong_username_or_password": "Falscher Nutzername oder falsches Passwort",
   "server_incompatible_title": "Server nicht unterstützt",
-  "server_incompatible": "Auf diesem Server läuft eine wanderer-Version, die die App nicht unterstützt. Anmelden ist möglich, sobald er aktualisiert wurde.",
+  "server_incompatible": "Auf diesem Server läuft eine hiiko-Version, die die App nicht unterstützt. Anmelden ist möglich, sobald er aktualisiert wurde.",
   "server_incompatible_version": "Serverversion: {version}",
   "@server_incompatible_version": {
     "placeholders": {
@@ -442,7 +422,6 @@
       }
     }
   },
-  "server_incompatible_docs": "Server aktualisieren",
   "you_have_arrived": "Angekommen",
   "settings_categories_confirm_disable_title": "Diese Kategorie trotzdem ausblenden?",
   "settings_categories_confirm_disable_subcategory_title": "Diese Unterkategorie trotzdem ausblenden?",
@@ -478,8 +457,6 @@
   "travel_profile": "Fortbewegungsmittel",
   "no_track_data": "Keine Pfad-Daten",
   "available_offline": "Offline verfügbar",
-  "no_lists_found": "Keine Listen gefunden",
-  "search_lists": "Liste suchen…",
   "search_for_a_location": "Nach einem Ort suchen",
   "no_results_for_query": "Keine Ergebnisse für „{query}“",
   "@no_results_for_query": {
@@ -533,20 +510,6 @@
   "library_empty_body": "Routen, die du herunterlädst, werden hier gespeichert, damit du sie offline öffnen kannst.",
   "library_empty_search_body": "Versuche einen anderen Suchbegriff oder setze die Filter zurück.",
   "search_location": "Ort suchen",
-  "no_servers_match_query": "Keine Server stimmen überein mit \"{query}\"",
-  "@no_servers_match_query": {
-    "placeholders": {
-      "query": {
-        "type": "String",
-        "description": "The search query the user entered, echoed back when no server instances match"
-      }
-    }
-  },
-  "use_custom_url_instead": "Eigene URL verwenden",
-  "select_instance": "Instanz auswählen",
-  "enter_server_url_hint": "Server-URL eingeben (z.B. wanderer.to)",
-  "last_used": "Zuletzt verwendet",
-  "community_instances": "Community-Instanzen",
   "search_library": "Bibliothek durchsuchen…",
   "language_and_units": "{language} & {units}",
   "@language_and_units": {
@@ -573,8 +536,6 @@
   "library": "Bibliothek",
   "settings_offline_regions_title": "Offline-Karten / Regionen",
   "regions_search_hint": "Nach Region suchen",
-  "regions_dem_toggle_label": "Höhendaten herunterladen (DEM)",
-  "regions_dem_toggle_caption": "Fügt Hangschattierung hinzu; vergrößert die Downloadgröße",
   "regions_update_available": "Update verfügbar",
   "regions_update_action": "Aktualisieren",
   "regions_retry": "Erneut versuchen",
@@ -604,7 +565,7 @@
   "regions_empty_search_title": "Keine passenden Regionen",
   "regions_empty_search_body": "Versuchen Sie es mit einem anderen Suchbegriff.",
   "regions_empty_catalog_title": "Keine Offline-Regionen verfügbar",
-  "regions_empty_catalog_body": "Fragen Sie den Administrator Ihrer wanderer Instanz, die herunterladbaren Regionen zu konfigurieren.",
+  "regions_empty_catalog_body": "Fragen Sie den Administrator Ihrer hiiko Instanz, die herunterladbaren Regionen zu konfigurieren.",
   "regions_vector_tile_title": "Vektor",
   "regions_dem_tile_title": "Höhenandaten",
   "regions_download_failed": "Download fehlgeschlagen",
@@ -667,7 +628,9 @@
   "@distance_from_your_location": {
     "description": "Body of the map screen's selected-location panel. distance is pre-formatted with its unit, e.g. '2.40 km' or '350 m'.",
     "placeholders": {
-      "distance": { "type": "String" }
+      "distance": {
+        "type": "String"
+      }
     }
   },
   "plan_route_from_here": "Route von hier planen",

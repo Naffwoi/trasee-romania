@@ -1,4 +1,4 @@
-import 'package:wanderer/models/region_status.dart';
+import 'package:hiiko/models/region_status.dart';
 
 /// Pure resolvers for the status each of the Settings/Regions row's two
 /// tiles (Vector, Elevation data) should render.

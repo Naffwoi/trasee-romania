@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wanderer/components/base/wanderer_sort_chip_group.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/provider/trail/trail_filter_provider.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_sort_chip_group.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/provider/trail/trail_filter_provider.dart';
 
 class TrailSortScreen extends ConsumerWidget {
   final String filterId;
@@ -36,7 +37,7 @@ class TrailSortScreen extends ConsumerWidget {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.sort)),
+      appBar: HiikoPageHeader(titleText: l10n.sort),
       body: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 16),
         child: Column(
@@ -45,7 +46,7 @@ class TrailSortScreen extends ConsumerWidget {
             Text(l10n.sort, style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 8),
 
-            WandererSortChipGroup(
+            HiikoSortChipGroup(
               options: sortOptions,
               currentSort: currentSort,
               sortOrder: currentOrder,

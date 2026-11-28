@@ -7,8 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"pocketbase/hooks"
 	"pocketbase/util"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -46,17 +49,51 @@ func RemoteTrailCommentsList(e *core.RequestEvent) error {
 		_ = syncRemoteComments(e, trail)
 	}
 
-	// 1. Calculate Offset
+	// 1. Calculate Offset & resolve moderation exclusions
 	offset := (page - 1) * perPage
+
+	var blockedIDs []string
+	if e.Auth != nil && e.Auth.Id != "" && (e.Auth.Collection() == nil || e.Auth.Collection().Name == "users") {
+		blockedMap, blkErr := hooks.BlockedActorIDsForUser(e.App, e.Auth.Id)
+		if blkErr != nil {
+			return blkErr
+		}
+		for id := range blockedMap {
+			blockedIDs = append(blockedIDs, id)
+		}
+		slices.Sort(blockedIDs)
+	}
+	hiddenMap, hidErr := hooks.HiddenTargetIDsByType(e.App, "comment")
+	if hidErr != nil {
+		return hidErr
+	}
+	hiddenIDs := make([]string, 0, len(hiddenMap))
+	for id := range hiddenMap {
+		hiddenIDs = append(hiddenIDs, id)
+	}
+	slices.Sort(hiddenIDs)
+
+	filterParts := []string{"trail = {:trailId}"}
+	filterParams := dbx.Params{"trailId": trail.Id}
+	for i, bid := range blockedIDs {
+		k := fmt.Sprintf("blk%d", i)
+		filterParts = append(filterParts, fmt.Sprintf("author != {:%s}", k))
+		filterParams[k] = bid
+	}
+	for i, hid := range hiddenIDs {
+		k := fmt.Sprintf("hid%d", i)
+		filterParts = append(filterParts, fmt.Sprintf("id != {:%s}", k))
+		filterParams[k] = hid
+	}
 
 	// 2. Fetch the records using FindRecordsByFilter
 	records, err := e.App.FindRecordsByFilter(
 		"comments",
-		"trail = {:trailId}",
+		strings.Join(filterParts, " && "),
 		sort,
 		perPage,
 		offset,
-		dbx.Params{"trailId": trail.Id},
+		filterParams,
 	)
 	if err != nil {
 		return err
@@ -75,13 +112,27 @@ func RemoteTrailCommentsList(e *core.RequestEvent) error {
 		}
 	}
 
-	// 3. Get total count for pagination metadata
-	var totalItems int
-	err = e.App.DB().
+	// 3. Get total count for pagination metadata (applying identical moderation exclusions)
+	countQuery := e.App.DB().
 		Select("count(*)").
 		From("comments").
-		Where(dbx.HashExp{"trail": trail.Id}).
-		Row(&totalItems)
+		Where(dbx.HashExp{"trail": trail.Id})
+	if len(blockedIDs) > 0 {
+		vals := make([]any, len(blockedIDs))
+		for i, id := range blockedIDs {
+			vals[i] = id
+		}
+		countQuery = countQuery.AndWhere(dbx.NotIn("author", vals...))
+	}
+	if len(hiddenIDs) > 0 {
+		vals := make([]any, len(hiddenIDs))
+		for i, id := range hiddenIDs {
+			vals[i] = id
+		}
+		countQuery = countQuery.AndWhere(dbx.NotIn("id", vals...))
+	}
+	var totalItems int
+	err = countQuery.Row(&totalItems)
 	if err != nil {
 		return err
 	}

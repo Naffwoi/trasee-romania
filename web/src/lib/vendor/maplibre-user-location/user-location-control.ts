@@ -117,7 +117,7 @@ export class UserLocationControl implements IControl {
 
         this.button = document.createElement("button");
         this.button.type = "button";
-        this.button.className = "maplibregl-ctrl-geolocate wanderer-user-location-btn";
+        this.button.className = "maplibregl-ctrl-geolocate hiiko-user-location-btn";
         this.button.addEventListener("click", this.handleButtonClick);
 
         this.iconEl = document.createElement("i");
@@ -147,7 +147,7 @@ export class UserLocationControl implements IControl {
         this.map = null;
     }
 
-    /** Programmatic activation used by Wanderer's `allowAutoGeolocate` / `autoGeolocateOnDrawing`. */
+    /** Programmatic activation used by hiiko's `allowAutoGeolocate` / `autoGeolocateOnDrawing`. */
     trigger(): void {
         if (this._mode === "inactive") {
             void this.onButtonTap();
@@ -315,7 +315,7 @@ export class UserLocationControl implements IControl {
         if (!mapContainer) return;
         this.clearErrorNotice();
         const notice = document.createElement("div");
-        notice.className = "wanderer-user-location-notice";
+        notice.className = "hiiko-user-location-notice";
         notice.setAttribute("role", "status");
         notice.textContent = message;
         notice.style.cssText =
@@ -346,13 +346,13 @@ export class UserLocationControl implements IControl {
             this.button.setAttribute("aria-label", this.labels.followHeadingUp);
             this.button.setAttribute("aria-pressed", "true");
             this.iconEl.className = "fa fa-location-arrow";
-            this.iconEl.style.color = "#4285F4";
+            this.iconEl.style.color = "#1F5A4E";
         } else if (this._mode === "followNorthUp") {
             this.button.title = this.labels.followNorthUp;
             this.button.setAttribute("aria-label", this.labels.followNorthUp);
             this.button.setAttribute("aria-pressed", "true");
             this.iconEl.className = "fa fa-crosshairs";
-            this.iconEl.style.color = "#4285F4";
+            this.iconEl.style.color = "#1F5A4E";
         } else {
             this.button.title = this.labels.locateMe;
             this.button.setAttribute("aria-label", this.labels.locateMe);

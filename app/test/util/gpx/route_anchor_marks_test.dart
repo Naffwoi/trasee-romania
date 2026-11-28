@@ -1,16 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpx/gpx.dart' hide GpxReader;
-import 'package:wanderer/util/gpx/conversion.dart';
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/util/gpx/route_anchor_marks.dart';
-import 'package:wanderer/util/route/planner_handoff.dart';
-import 'package:wanderer/vendor/gpx/gpx_reader.dart';
+import 'package:hiiko/util/gpx/conversion.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/util/gpx/route_anchor_marks.dart';
+import 'package:hiiko/util/route/planner_handoff.dart';
+import 'package:hiiko/vendor/gpx/gpx_reader.dart';
 
 /// A 3-leg loop as the web's `trail2gpx` exports it since #1370: one
 /// segment, the two inner leg boundaries marked with `wanderer:anchor`.
 const _joinedLoop =
     '<?xml version="1.0" encoding="UTF-8"?>'
-    '<gpx version="1.1" creator="wanderer" xmlns="http://www.topografix.com/GPX/1/1" '
+    '<gpx version="1.1" creator="hiiko" xmlns="http://www.topografix.com/GPX/1/1" '
     'xmlns:wanderer="https://wanderer.to/xmlns/gpx/1"><trk><trkseg>'
     '<trkpt lat="47.0" lon="11.0"/>'
     '<trkpt lat="47.1" lon="11.1"/>'
@@ -30,7 +30,7 @@ List<List<List<double>>> _coordinates(Gpx gpx) => [
 /// The planner's in-memory layout: one Trkseg per leg, the anchor opening
 /// the next leg. Leg 1 is a 1-point interior leg.
 Gpx _plannedLoop() => Gpx()
-  ..creator = 'wanderer'
+  ..creator = 'hiiko'
   ..trks = [
     Trk(
       trksegs: [
@@ -231,19 +231,39 @@ void main() {
     });
   });
   group('serializePlannedRoute', () {
-    test('stores one marked segment under the wanderer namespace', () {
+    test('stores one marked segment under the trasee.skillfy.ro namespace', () {
       final xml = serializePlannedRoute(_plannedLoop());
 
       expect(_count(xml, '<trkseg>'), 1);
       expect(_count(xml, '<wanderer:anchor'), 2);
       expect(xml, contains('xmlns:wanderer="$routeAnchorNamespace"'));
-      expect(routeAnchorNamespace, 'https://wanderer.to/xmlns/gpx/1');
+      expect(routeAnchorNamespace, 'https://trasee.skillfy.ro/xmlns/gpx/1');
+      expect(legacyRouteAnchorNamespace, 'https://wanderer.to/xmlns/gpx/1');
+      expect(isRouteAnchorNamespace(routeAnchorNamespace), isTrue);
+      expect(isRouteAnchorNamespace(legacyRouteAnchorNamespace), isTrue);
+      expect(isRouteAnchorNamespace('https://example.com/xmlns'), isFalse);
       expect(
         GpxReader().fromString(xml).trks.single.trksegs.single.trkpts,
         hasLength(6),
       );
       expect(_markedIndices(xml), [2, 3]);
     });
+
+    test(
+      'reads both legacy wanderer.to and new trasee.skillfy.ro namespaces',
+      () {
+        final newNsLoop = _joinedLoop.replaceFirst(
+          legacyRouteAnchorNamespace,
+          routeAnchorNamespace,
+        );
+
+        final fromLegacy = parseGpxSafely(_joinedLoop);
+        final fromNew = parseGpxSafely(newNsLoop);
+
+        expect(_coordinates(fromNew), _coordinates(fromLegacy));
+        expect(fromNew.trks.single.trksegs, hasLength(3));
+      },
+    );
 
     test('round-trips through parseGpxSafely, ele and time included', () {
       final input = _plannedLoop();

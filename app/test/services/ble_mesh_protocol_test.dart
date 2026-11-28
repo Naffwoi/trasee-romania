@@ -4,9 +4,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/live/trail_live_models.dart' show SosReason;
-import 'package:wanderer/services/ble/ble_mesh_protocol.dart';
-import 'package:wanderer/services/ble/sos_crypto_and_outbox.dart';
+import 'package:hiiko/models/live/trail_live_models.dart' show SosReason;
+import 'package:hiiko/services/ble/ble_mesh_protocol.dart';
+import 'package:hiiko/services/ble/sos_crypto_and_outbox.dart';
 
 void main() {
   group('Lamport Preimage & SosOriginCredentials', () {
@@ -482,7 +482,7 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
-      tempDir = await Directory.systemTemp.createTemp('wanderer_ble_outbox_');
+      tempDir = await Directory.systemTemp.createTemp('hiiko_ble_outbox_');
     });
 
     tearDown(() async {
@@ -607,10 +607,11 @@ void main() {
       expect(relayJson['status'], 'resolved');
       expect(relayJson['sosClaimSecret'], peerCreds.sosClaimSecret);
 
-      // Advance past 6h TTL -> auto-pruned cleanly.
+      // Advance past 6h TTL -> held relays are pruned cleanly; the phone's own
+      // SOS is never aged out by the phone clock (only cancel / the server).
       nowSec += SosOutboxAndRelayStore.kSosRelayTtlSec + 10;
       expect(store2.relayQueue, isEmpty);
-      expect(store2.myPendingSos, isNull);
+      expect(store2.myPendingSos, isNotNull);
     });
 
     test('falls back gracefully to in-memory storage when directoryProvider throws', () async {

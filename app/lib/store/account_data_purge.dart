@@ -22,8 +22,8 @@ import 'dart:io';
 import 'package:objectbox/objectbox.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:wanderer/entities/active_navigation_entity.dart';
-import 'package:wanderer/entities/settings_entity.dart';
+import 'package:hiiko/entities/active_navigation_entity.dart';
+import 'package:hiiko/entities/settings_entity.dart';
 
 /// The app-docs subdirectory names holding account-scoped content.
 ///

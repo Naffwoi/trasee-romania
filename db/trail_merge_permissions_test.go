@@ -33,7 +33,7 @@ func TestTrailMergeRequiresOwnershipOfEverySource(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, deleteSource := range []bool{false, true} {
-		if trailmerge.CanMerge(f.app, other.Id, source, target, deleteSource) {
+		if trailmerge.CanMerge(f.app, other.Id, source, target) {
 			t.Fatal("source owned by another actor accepted")
 		}
 		if err := trailmerge.Merge(f.app, client, context.Background(), other, source.Id, target.Id, trailmerge.MergeSettings{SummitLog: true, Delete: deleteSource}); !errors.Is(err, trailmerge.ErrMergeNotAllowed) {

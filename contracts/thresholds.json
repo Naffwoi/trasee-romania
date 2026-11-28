@@ -1,0 +1,10 @@
+{
+  "earth_radius_m": 6371000.0,
+  "sos_max_fix_age_seconds": 60,
+  "start_photo_gate_meters": 80,
+  "start_photo_max_visible": 3,
+  "start_photo_auto_hide_reports": 2,
+  "off_trail_prompt_min_meters": 35,
+  "mapillary_start_max_distance_m": 50,
+  "mapillary_min_zoom": 14
+}

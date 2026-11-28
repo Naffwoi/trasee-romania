@@ -13,7 +13,7 @@ describe("/login/redirect load", () => {
     });
 
     it("refuses a forged state", () => {
-        expect(run("wanderer-app.e30.AAAA")).toEqual({ appLogin: null, appLoginRefused: true });
+        expect(run("hiiko-app.e30.AAAA")).toEqual({ appLogin: null, appLoginRefused: true });
     });
 
     it("refuses an expired state", () => {
@@ -21,7 +21,7 @@ describe("/login/redirect load", () => {
     });
 
     it("gives the old marker no special treatment", () => {
-        expect(run("abc.wanderer-app")).toEqual({ appLogin: null, appLoginRefused: false });
+        expect(run("abc.hiiko-app")).toEqual({ appLogin: null, appLoginRefused: false });
     });
 
     it("leaves a web login alone", () => {

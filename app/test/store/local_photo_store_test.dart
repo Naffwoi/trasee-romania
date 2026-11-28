@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:wanderer/store/local_photo_store.dart';
+import 'package:hiiko/store/local_photo_store.dart';
 
 // ---------------------------------------------------------------------------
 // Tests for the app-owned unsynced-photo store. This is the load-bearing
@@ -62,24 +62,15 @@ void main() {
       },
     );
 
-    test(
-      'unsyncedTrailPhotoDir is p.join-shaped under the account dir, in '
-      'appDocsPath/accountId/localId order',
-      () {
-        final path = unsyncedTrailPhotoDir(tempRoot.path, accountId, localId);
-        expect(
-          path,
-          p.join(tempRoot.path, 'unsynced', accountId, localId),
-        );
-        expect(
-          p.isWithin(
-            unsyncedAccountPhotoDir(tempRoot.path, accountId),
-            path,
-          ),
-          isTrue,
-        );
-      },
-    );
+    test('unsyncedTrailPhotoDir is p.join-shaped under the account dir, in '
+        'appDocsPath/accountId/localId order', () {
+      final path = unsyncedTrailPhotoDir(tempRoot.path, accountId, localId);
+      expect(path, p.join(tempRoot.path, 'unsynced', accountId, localId));
+      expect(
+        p.isWithin(unsyncedAccountPhotoDir(tempRoot.path, accountId), path),
+        isTrue,
+      );
+    });
 
     test('unsyncedWaypointPhotoDir is p.join-shaped under the trail dir', () {
       final path = unsyncedWaypointPhotoDir(
@@ -108,26 +99,20 @@ void main() {
       );
     });
 
-    test(
-      'unsyncedAccountPhotoDir throws ArgumentError for a traversal id',
-      () {
-        expect(
-          () => unsyncedAccountPhotoDir(tempRoot.path, '../escape'),
-          throwsArgumentError,
-        );
-      },
-    );
+    test('unsyncedAccountPhotoDir throws ArgumentError for a traversal id', () {
+      expect(
+        () => unsyncedAccountPhotoDir(tempRoot.path, '../escape'),
+        throwsArgumentError,
+      );
+    });
 
-    test(
-      'unsyncedAccountPhotoDir throws ArgumentError for an id containing a '
-      'path separator',
-      () {
-        expect(
-          () => unsyncedAccountPhotoDir(tempRoot.path, 'a/b'),
-          throwsArgumentError,
-        );
-      },
-    );
+    test('unsyncedAccountPhotoDir throws ArgumentError for an id containing a '
+        'path separator', () {
+      expect(
+        () => unsyncedAccountPhotoDir(tempRoot.path, 'a/b'),
+        throwsArgumentError,
+      );
+    });
 
     test('unsyncedAccountPhotoDir throws ArgumentError for an empty id', () {
       expect(
@@ -136,47 +121,47 @@ void main() {
       );
     });
 
-    test(
-      'unsyncedTrailPhotoDir throws ArgumentError for a traversal accountId '
-      'even when localId is valid',
-      () {
-        expect(
-          () => unsyncedTrailPhotoDir(tempRoot.path, '../escape', localId),
-          throwsArgumentError,
-        );
-      },
-    );
-
-    test('unsyncedTrailPhotoDir throws ArgumentError for a traversal localId', () {
+    test('unsyncedTrailPhotoDir throws ArgumentError for a traversal accountId '
+        'even when localId is valid', () {
       expect(
-        () => unsyncedTrailPhotoDir(tempRoot.path, accountId, '../escape'),
-        throwsArgumentError,
-      );
-    });
-
-    test('unsyncedTrailPhotoDir throws ArgumentError for a malformed localId', () {
-      expect(
-        () =>
-            unsyncedTrailPhotoDir(tempRoot.path, accountId, 'not-a-local-id'),
+        () => unsyncedTrailPhotoDir(tempRoot.path, '../escape', localId),
         throwsArgumentError,
       );
     });
 
     test(
-      'unsyncedWaypointPhotoDir throws ArgumentError for a traversal '
-      'accountId',
+      'unsyncedTrailPhotoDir throws ArgumentError for a traversal localId',
       () {
         expect(
-          () => unsyncedWaypointPhotoDir(
-            tempRoot.path,
-            '../escape',
-            localId,
-            waypointKey,
-          ),
+          () => unsyncedTrailPhotoDir(tempRoot.path, accountId, '../escape'),
           throwsArgumentError,
         );
       },
     );
+
+    test(
+      'unsyncedTrailPhotoDir throws ArgumentError for a malformed localId',
+      () {
+        expect(
+          () =>
+              unsyncedTrailPhotoDir(tempRoot.path, accountId, 'not-a-local-id'),
+          throwsArgumentError,
+        );
+      },
+    );
+
+    test('unsyncedWaypointPhotoDir throws ArgumentError for a traversal '
+        'accountId', () {
+      expect(
+        () => unsyncedWaypointPhotoDir(
+          tempRoot.path,
+          '../escape',
+          localId,
+          waypointKey,
+        ),
+        throwsArgumentError,
+      );
+    });
 
     test(
       'unsyncedWaypointPhotoDir throws ArgumentError for a traversal trail id',
@@ -193,73 +178,64 @@ void main() {
       },
     );
 
-    test(
-      'unsyncedWaypointPhotoDir throws ArgumentError for a traversal waypoint key',
-      () {
-        expect(
-          () => unsyncedWaypointPhotoDir(
-            tempRoot.path,
-            accountId,
-            localId,
-            '../escape',
-          ),
-          throwsArgumentError,
-        );
-      },
-    );
+    test('unsyncedWaypointPhotoDir throws ArgumentError for a traversal waypoint key', () {
+      expect(
+        () => unsyncedWaypointPhotoDir(
+          tempRoot.path,
+          accountId,
+          localId,
+          '../escape',
+        ),
+        throwsArgumentError,
+      );
+    });
 
-    test(
-      'unsyncedWaypointPhotoDir throws ArgumentError for a malformed waypoint key',
-      () {
-        expect(
-          () => unsyncedWaypointPhotoDir(
-            tempRoot.path,
-            accountId,
-            localId,
-            'not-a-local-id',
-          ),
-          throwsArgumentError,
-        );
-      },
-    );
+    test('unsyncedWaypointPhotoDir throws ArgumentError for a malformed waypoint key', () {
+      expect(
+        () => unsyncedWaypointPhotoDir(
+          tempRoot.path,
+          accountId,
+          localId,
+          'not-a-local-id',
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 
   group('reconcileLocalPhotos', () {
-    test(
-      'An undirectory-able dir is reported as failedCount, not '
-      'raised -- the batch contract covers the batch\'s own setup',
-      () async {
-        // `dir`'s parent is a FILE, so `create(recursive: true)` throws.
-        // That exception used to escape `_copyPhotosForLocalSave` into
-        // `_onSave`'s generic catch, and the hiker saw `error_saving_trail`
-        // (the whole save failed) instead of `photo_copy_failed_toast(n)`.
-        final blocker = File(p.join(tempRoot.path, 'not-a-dir'))
-          ..writeAsStringSync('bytes');
-        final dir = p.join(blocker.path, 'dest');
-        final source = File(p.join(tempRoot.path, 'photo.jpg'))
-          ..writeAsStringSync('fake-photo-bytes');
+    test('An undirectory-able dir is reported as failedCount, not '
+        'raised -- the batch contract covers the batch\'s own setup', () async {
+      // `dir`'s parent is a FILE, so `create(recursive: true)` throws.
+      // That exception used to escape `_copyPhotosForLocalSave` into
+      // `_onSave`'s generic catch, and the hiker saw `error_saving_trail`
+      // (the whole save failed) instead of `photo_copy_failed_toast(n)`.
+      final blocker = File(p.join(tempRoot.path, 'not-a-dir'))
+        ..writeAsStringSync('bytes');
+      final dir = p.join(blocker.path, 'dest');
+      final source = File(p.join(tempRoot.path, 'photo.jpg'))
+        ..writeAsStringSync('fake-photo-bytes');
 
-        // Awaited bare, not wrapped in expect(..., throwsA/returnsNormally):
-        // reconcileLocalPhotos raises nothing at all, so any throw fails
-        // this test directly with the real stack. failedCount is the only
-        // channel by which its caller learns of a failure.
-        final result = await reconcileLocalPhotos(
-          dir: dir,
-          desiredPaths: [source.path, source.path],
-        );
+      // Awaited bare, not wrapped in expect(..., throwsA/returnsNormally):
+      // reconcileLocalPhotos raises nothing at all, so any throw fails
+      // this test directly with the real stack. failedCount is the only
+      // channel by which its caller learns of a failure.
+      final result = await reconcileLocalPhotos(
+        dir: dir,
+        desiredPaths: [source.path, source.path],
+      );
 
-        expect(result.paths, isEmpty);
-        expect(
-          result.failedCount,
-          2,
-          reason:
-              'No destination directory means no photo could be copied, so '
-              'every desired path is a failure -- an honest count is what '
-              'the caller\'s toast is built on.',
-        );
-        expect(source.existsSync(), isTrue);
-      },
-    );
+      expect(result.paths, isEmpty);
+      expect(
+        result.failedCount,
+        2,
+        reason:
+            'No destination directory means no photo could be copied, so '
+            'every desired path is a failure -- an honest count is what '
+            'the caller\'s toast is built on.',
+      );
+      expect(source.existsSync(), isTrue);
+    });
 
     test(
       'copies a real temp file in and returns its new path inside dir',
@@ -303,21 +279,18 @@ void main() {
       },
     );
 
-    test(
-      'a non-existent source path increments failedCount by 1, is absent from paths, and does not throw',
-      () async {
-        final dir = p.join(tempRoot.path, 'dest');
-        final missing = p.join(tempRoot.path, 'does-not-exist.jpg');
+    test('a non-existent source path increments failedCount by 1, is absent from paths, and does not throw', () async {
+      final dir = p.join(tempRoot.path, 'dest');
+      final missing = p.join(tempRoot.path, 'does-not-exist.jpg');
 
-        final result = await reconcileLocalPhotos(
-          dir: dir,
-          desiredPaths: [missing],
-        );
+      final result = await reconcileLocalPhotos(
+        dir: dir,
+        desiredPaths: [missing],
+      );
 
-        expect(result.failedCount, 1);
-        expect(result.paths, isEmpty);
-      },
-    );
+      expect(result.failedCount, 1);
+      expect(result.paths, isEmpty);
+    });
 
     test(
       'a previously-copied file absent from desiredPaths is removed from dir',
@@ -414,20 +387,17 @@ void main() {
       expect(result, isEmpty);
     });
 
-    test(
-      'a path inside a waypoints/<key>/ subdirectory of unsyncedDir is '
-      'excluded',
-      () {
-        final result = photosNotYetOnServer(
-          unsyncedDir: '/docs/unsynced/acct-a/local-1-0',
-          pickedPaths: [
-            '/docs/unsynced/acct-a/local-1-0/waypoints/local-2-0/b.jpg',
-          ],
-        );
+    test('a path inside a waypoints/<key>/ subdirectory of unsyncedDir is '
+        'excluded', () {
+      final result = photosNotYetOnServer(
+        unsyncedDir: '/docs/unsynced/acct-a/local-1-0',
+        pickedPaths: [
+          '/docs/unsynced/acct-a/local-1-0/waypoints/local-2-0/b.jpg',
+        ],
+      );
 
-        expect(result, isEmpty);
-      },
-    );
+      expect(result, isEmpty);
+    });
 
     test('an image_picker-style cache path outside unsyncedDir is kept', () {
       final result = photosNotYetOnServer(
@@ -438,19 +408,16 @@ void main() {
       expect(result, ['/cache/picker/c.jpg']);
     });
 
-    test(
-      'a non-canonical spelling of an in-dir path is excluded -- '
-      'p.isWithin normalizes, mirroring reconcileLocalPhotos\' own '
-      'canonicalization fix',
-      () {
-        final result = photosNotYetOnServer(
-          unsyncedDir: '/docs/unsynced/acct-a/local-1-0',
-          pickedPaths: ['/docs/unsynced/acct-a/local-1-0/./a.jpg'],
-        );
+    test('a non-canonical spelling of an in-dir path is excluded -- '
+        'p.isWithin normalizes, mirroring reconcileLocalPhotos\' own '
+        'canonicalization fix', () {
+      final result = photosNotYetOnServer(
+        unsyncedDir: '/docs/unsynced/acct-a/local-1-0',
+        pickedPaths: ['/docs/unsynced/acct-a/local-1-0/./a.jpg'],
+      );
 
-        expect(result, isEmpty);
-      },
-    );
+      expect(result, isEmpty);
+    });
 
     test('input order is preserved for the kept entries in a mixed list', () {
       final result = photosNotYetOnServer(
@@ -518,6 +485,37 @@ void main() {
         expect(Directory(dirB).existsSync(), isFalse);
       },
     );
+
+    test('deleteUnsyncedPhotoDir with alsoDeleteBucket cleans both account and '
+        '_guest buckets for a reassigned guest trail without touching another account', () async {
+      const accountA = 'acctA0000000001';
+      const accountB = 'acctB0000000002';
+      const guestBucket = '_guest';
+      const localId = 'local-1700000000000000-7';
+
+      final root = unsyncedPhotoRoot(tempRoot.path);
+      final dirGuest = p.join(root, guestBucket, localId);
+      final dirA = p.join(root, accountA, localId);
+      final dirB = p.join(root, accountB, localId);
+      await Directory(dirGuest).create(recursive: true);
+      await Directory(dirA).create(recursive: true);
+      await Directory(dirB).create(recursive: true);
+      File(p.join(dirGuest, 'guest.jpg')).writeAsStringSync('guest-bytes');
+      File(p.join(dirA, 'acct-a.jpg')).writeAsStringSync('a-bytes');
+      final fileB = File(p.join(dirB, 'acct-b.jpg'))
+        ..writeAsStringSync('b-bytes');
+
+      await deleteUnsyncedPhotoDir(
+        accountA,
+        localId,
+        alsoDeleteBucket: guestBucket,
+      );
+
+      expect(Directory(dirA).existsSync(), isFalse);
+      expect(Directory(dirGuest).existsSync(), isFalse);
+      expect(Directory(dirB).existsSync(), isTrue);
+      expect(fileB.existsSync(), isTrue);
+    });
   });
 
   group('sweepOrphanedUnsyncedPhotos', () {
@@ -525,54 +523,40 @@ void main() {
       PathProviderPlatform.instance = _FakePathProviderPlatform(tempRoot.path);
     });
 
-    test(
-      'deletes exactly the orphaned second-level localId directories across '
-      'two account directories, leaving both account dirs and both kept '
-      'dirs intact',
-      () async {
-        final root = unsyncedPhotoRoot(tempRoot.path);
-        const accountA = 'acctA0000000001';
-        const accountB = 'acctB0000000002';
-        const keptA = 'local-1700000000000000-1';
-        const orphanA = 'local-1700000000000000-2';
-        const keptB = 'local-1700000000000000-3';
-        const orphanB = 'local-1700000000000000-4';
+    test('deletes exactly the orphaned second-level localId directories across '
+        'two account directories, leaving both account dirs and both kept '
+        'dirs intact', () async {
+      final root = unsyncedPhotoRoot(tempRoot.path);
+      const accountA = 'acctA0000000001';
+      const accountB = 'acctB0000000002';
+      const keptA = 'local-1700000000000000-1';
+      const orphanA = 'local-1700000000000000-2';
+      const keptB = 'local-1700000000000000-3';
+      const orphanB = 'local-1700000000000000-4';
 
-        await Directory(p.join(root, accountA, keptA)).create(recursive: true);
-        await Directory(
-          p.join(root, accountA, orphanA),
-        ).create(recursive: true);
-        await Directory(p.join(root, accountB, keptB)).create(recursive: true);
-        await Directory(
-          p.join(root, accountB, orphanB),
-        ).create(recursive: true);
-        File(
-          p.join(root, accountA, keptA, 'photo.jpg'),
-        ).writeAsStringSync('bytes');
+      await Directory(p.join(root, accountA, keptA)).create(recursive: true);
+      await Directory(p.join(root, accountA, orphanA)).create(recursive: true);
+      await Directory(p.join(root, accountB, keptB)).create(recursive: true);
+      await Directory(p.join(root, accountB, orphanB)).create(recursive: true);
+      File(p.join(root, accountA, keptA, 'photo.jpg'))
+          .writeAsStringSync('bytes');
 
-        final deleted = await sweepOrphanedUnsyncedPhotos(
-          keepLocalIds: {keptA, keptB},
-        );
+      final deleted = await sweepOrphanedUnsyncedPhotos(
+        keepLocalIds: {keptA, keptB},
+      );
 
-        expect(deleted, 2);
-        expect(Directory(p.join(root, accountA)).existsSync(), isTrue);
-        expect(Directory(p.join(root, accountB)).existsSync(), isTrue);
-        expect(Directory(p.join(root, accountA, keptA)).existsSync(), isTrue);
-        expect(
-          File(p.join(root, accountA, keptA, 'photo.jpg')).existsSync(),
-          isTrue,
-        );
-        expect(Directory(p.join(root, accountB, keptB)).existsSync(), isTrue);
-        expect(
-          Directory(p.join(root, accountA, orphanA)).existsSync(),
-          isFalse,
-        );
-        expect(
-          Directory(p.join(root, accountB, orphanB)).existsSync(),
-          isFalse,
-        );
-      },
-    );
+      expect(deleted, 2);
+      expect(Directory(p.join(root, accountA)).existsSync(), isTrue);
+      expect(Directory(p.join(root, accountB)).existsSync(), isTrue);
+      expect(Directory(p.join(root, accountA, keptA)).existsSync(), isTrue);
+      expect(
+        File(p.join(root, accountA, keptA, 'photo.jpg')).existsSync(),
+        isTrue,
+      );
+      expect(Directory(p.join(root, accountB, keptB)).existsSync(), isTrue);
+      expect(Directory(p.join(root, accountA, orphanA)).existsSync(), isFalse);
+      expect(Directory(p.join(root, accountB, orphanB)).existsSync(), isFalse);
+    });
 
     test(
       'a "waypoints" directory sitting at the second level is not deleted -- '
@@ -598,28 +582,23 @@ void main() {
       },
     );
 
-    test(
-      'a legacy first-level unsynced/<localId>/ directory (the pre-account '
-      'layout) and its contents survive the sweep untouched (no '
-      'migration, no cleanup)',
-      () async {
-        final root = unsyncedPhotoRoot(tempRoot.path);
-        const legacyLocalId = 'local-1700000000000000-9';
+    test('a legacy first-level unsynced/<localId>/ directory (the pre-account '
+        'layout) and its contents survive the sweep untouched (no '
+        'migration, no cleanup)', () async {
+      final root = unsyncedPhotoRoot(tempRoot.path);
+      const legacyLocalId = 'local-1700000000000000-9';
 
-        final legacyDir = Directory(p.join(root, legacyLocalId));
-        await legacyDir.create(recursive: true);
-        final legacyFile = File(p.join(legacyDir.path, 'photo.jpg'))
-          ..writeAsStringSync('legacy-bytes');
+      final legacyDir = Directory(p.join(root, legacyLocalId));
+      await legacyDir.create(recursive: true);
+      final legacyFile = File(p.join(legacyDir.path, 'photo.jpg'))
+        ..writeAsStringSync('legacy-bytes');
 
-        final deleted = await sweepOrphanedUnsyncedPhotos(
-          keepLocalIds: const {},
-        );
+      final deleted = await sweepOrphanedUnsyncedPhotos(keepLocalIds: const {});
 
-        expect(deleted, 0);
-        expect(legacyDir.existsSync(), isTrue);
-        expect(legacyFile.existsSync(), isTrue);
-      },
-    );
+      expect(deleted, 0);
+      expect(legacyDir.existsSync(), isTrue);
+      expect(legacyFile.existsSync(), isTrue);
+    });
 
     test(
       'An account directory left empty by the sweep is '
@@ -631,12 +610,10 @@ void main() {
         const orphan = 'local-1700000000000000-1';
         const kept = 'local-1700000000000000-2';
 
-        await Directory(
-          p.join(root, emptiedAccount, orphan),
-        ).create(recursive: true);
-        await Directory(
-          p.join(root, keepingAccount, kept),
-        ).create(recursive: true);
+        await Directory(p.join(root, emptiedAccount, orphan))
+            .create(recursive: true);
+        await Directory(p.join(root, keepingAccount, kept))
+            .create(recursive: true);
 
         final deleted = await sweepOrphanedUnsyncedPhotos(
           keepLocalIds: const {kept},

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"image/jpeg"
+	"image/png"
 
 	"github.com/gabriel-vasile/mimetype"
 )
@@ -21,10 +23,23 @@ var (
 // StripImageMetadata validates image magic bytes and losslessly strips all EXIF,
 // GPS, XMP, IPTC, ICC, and comment segments from JPEG and WebP containers.
 func StripImageMetadata(raw []byte) (clean []byte, ext string, mimeType string, err error) {
+	return StripImageMetadataWithOptions(raw, MaxReportPhotoBytes, false, false)
+}
+
+// StripImageMetadataWithOptions validates image magic bytes and size limit,
+// losslessly strips metadata segments from JPEG, WebP, and optionally PNG
+// containers, and optionally verifies the stripped output with stdlib
+// DecodeConfig.
+func StripImageMetadataWithOptions(
+	raw []byte,
+	maxBytes int,
+	allowPNG bool,
+	verifyDecodeConfig bool,
+) (clean []byte, ext string, mimeType string, err error) {
 	if len(raw) == 0 {
 		return nil, "", "", ErrPhotoEmpty
 	}
-	if len(raw) > MaxReportPhotoBytes {
+	if maxBytes > 0 && len(raw) > maxBytes {
 		return nil, "", "", ErrPhotoTooLarge
 	}
 
@@ -35,7 +50,26 @@ func StripImageMetadata(raw []byte) (clean []byte, ext string, mimeType string, 
 		if sErr != nil {
 			return nil, "", "", sErr
 		}
+		if verifyDecodeConfig {
+			if _, cfgErr := jpeg.DecodeConfig(bytes.NewReader(stripped)); cfgErr != nil {
+				return nil, "", "", ErrCorruptContainer
+			}
+		}
 		return stripped, ".jpg", "image/jpeg", nil
+	case "image/png":
+		if !allowPNG {
+			return nil, "", "", ErrUnsupportedPhoto
+		}
+		stripped, sErr := stripPNGChunks(raw)
+		if sErr != nil {
+			return nil, "", "", sErr
+		}
+		if verifyDecodeConfig {
+			if _, cfgErr := png.DecodeConfig(bytes.NewReader(stripped)); cfgErr != nil {
+				return nil, "", "", ErrCorruptContainer
+			}
+		}
+		return stripped, ".png", "image/png", nil
 	case "image/webp":
 		stripped, sErr := stripWebPChunks(raw)
 		if sErr != nil {
@@ -45,6 +79,42 @@ func StripImageMetadata(raw []byte) (clean []byte, ext string, mimeType string, 
 	default:
 		return nil, "", "", ErrUnsupportedPhoto
 	}
+}
+
+func stripPNGChunks(raw []byte) ([]byte, error) {
+	pngSig := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}
+	if len(raw) < len(pngSig) || !bytes.Equal(raw[:len(pngSig)], pngSig) {
+		return nil, ErrCorruptContainer
+	}
+	var out bytes.Buffer
+	out.Grow(len(raw))
+	out.Write(pngSig)
+
+	pos := len(pngSig)
+	seenIEND := false
+	for pos+12 <= len(raw) {
+		chunkLen := int(binary.BigEndian.Uint32(raw[pos : pos+4]))
+		if chunkLen < 0 || pos+12+chunkLen > len(raw) {
+			return nil, ErrCorruptContainer
+		}
+		chunkType := string(raw[pos+4 : pos+8])
+		chunkEnd := pos + 12 + chunkLen
+
+		// Keep only essential image & color chunks; strip eXIf, tEXt, zTXt, iTXt, iCCP, tIME, etc.
+		switch chunkType {
+		case "IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "pHYs", "acTL", "fcTL", "fdAT":
+			out.Write(raw[pos:chunkEnd])
+		}
+		pos = chunkEnd
+		if chunkType == "IEND" {
+			seenIEND = true
+			break
+		}
+	}
+	if !seenIEND {
+		return nil, ErrCorruptContainer
+	}
+	return out.Bytes(), nil
 }
 
 func stripJPEGSegments(raw []byte) ([]byte, error) {

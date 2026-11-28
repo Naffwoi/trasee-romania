@@ -1,14 +1,13 @@
-import 'package:duration/duration.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:wanderer/components/trail/stat_chip.dart';
-import 'package:wanderer/models/list_summary.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/image_cache.dart';
+import 'package:hiiko/components/trail/stat_chip.dart';
+import 'package:hiiko/models/list_summary.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/util/app_config.dart';
+import 'package:hiiko/util/format.dart';
+import 'package:hiiko/util/image_cache.dart';
 
 class ListListItem extends ConsumerWidget {
   final ListSummary list;
@@ -18,18 +17,16 @@ class ListListItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authProvider).value;
-    if (user == null) return const SizedBox.shrink();
     final unit = ref.watch(unitProvider);
 
     final String? avatarUrl = list.getFileUrl(
-      user.serverUrl,
+      kDefaultServerUrl,
       list.avatar,
       thumb: "600x0",
     );
 
     final ImageProvider? imageProvider = avatarUrl != null
-        ? wandererImageProvider(avatarUrl)
+        ? hiikoImageProvider(avatarUrl)
         : null;
 
     return Container(
@@ -148,7 +145,7 @@ class _Thumbnail extends StatelessWidget {
       child: Center(
         child: SvgPicture.asset(
           "assets/svgs/empty_state_trail_${Theme.of(context).brightness.name}.svg",
-          semanticsLabel: 'wanderer logo',
+          semanticsLabel: 'hiiko',
           height: 40,
         ),
       ),
@@ -175,9 +172,7 @@ class _StatsRow extends StatelessWidget {
         if (list.duration != null)
           StatChip(
             icon: FontAwesomeIcons.clock,
-            label: Duration(
-              seconds: list.duration!.toInt(),
-            ).pretty(abbreviated: true, tersity: DurationTersity.minute),
+            label: formatDurationSeconds(list.duration),
           ),
         if (list.elevationGain != null)
           StatChip(

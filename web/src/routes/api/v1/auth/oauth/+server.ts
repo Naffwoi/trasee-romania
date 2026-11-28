@@ -3,6 +3,7 @@ import { ORIGIN } from "$app/env/private";
 
 import { error, type RequestEvent } from "@sveltejs/kit";
 import { z } from "zod";
+import { withConsentRequiredHeader } from "#lib/server/backend_proxy.ts";
 import { handleError } from "#lib/util/api_util.ts";
 
 const redirectURL = ORIGIN + "/login/redirect"
@@ -56,13 +57,16 @@ export async function POST(event: RequestEvent) {
             codeVerifier: z.string()
         }).parse(data)
 
-        const r = await event.locals.pb.collection('users').authWithOAuth2Code(
-            safeData.name,
-            safeData.code,
-            safeData.codeVerifier,
-            redirectURL,
-        )
-        return Response.json(r)
+        return await withConsentRequiredHeader(event.locals.pb, () =>
+            event.locals.pb
+                .collection('users')
+                .authWithOAuth2Code(
+                    safeData.name,
+                    safeData.code,
+                    safeData.codeVerifier,
+                    redirectURL,
+                ),
+        );
     } catch (e: any) {
         return handleError(e);
     }

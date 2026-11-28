@@ -1,0 +1,96 @@
+{
+  "earthRadiusMeters": 6371000.0,
+  "toleranceMeters": 0.001,
+  "vectors": [
+    {
+      "id": "zero_same_point",
+      "description": "Omu Peak to itself",
+      "lat1": 45.4458,
+      "lon1": 25.4567,
+      "lat2": 45.4458,
+      "lon2": 25.4567,
+      "expectedMeters": 0.0
+    },
+    {
+      "id": "carpathian_short_ridge",
+      "description": "Babele to Sfinx (Bucegi)",
+      "lat1": 45.4068,
+      "lon1": 25.4718,
+      "lat2": 45.4084,
+      "lon2": 25.4701,
+      "expectedMeters": 221.956921
+    },
+    {
+      "id": "carpathian_bucegi_hike",
+      "description": "Busteni to Cabana Babele",
+      "lat1": 45.4148,
+      "lon1": 25.5364,
+      "lat2": 45.4068,
+      "lon2": 25.4718,
+      "expectedMeters": 5120.595945
+    },
+    {
+      "id": "carpathian_fagaras_ridge",
+      "description": "Balea Lac to Moldoveanu Peak",
+      "lat1": 45.6033,
+      "lon1": 24.6169,
+      "lat2": 45.5994,
+      "lon2": 24.7364,
+      "expectedMeters": 9306.866437
+    },
+    {
+      "id": "carpathian_retezat_cross",
+      "description": "Bucura Lake to Peleaga Peak",
+      "lat1": 45.3608,
+      "lon1": 22.8758,
+      "lat2": 45.3661,
+      "lon2": 22.8939,
+      "expectedMeters": 1531.977559
+    },
+    {
+      "id": "carpathian_long_romania",
+      "description": "Brasov to Cluj-Napoca",
+      "lat1": 45.6427,
+      "lon1": 25.5887,
+      "lat2": 46.7712,
+      "lon2": 23.6236,
+      "expectedMeters": 196492.792284
+    },
+    {
+      "id": "equator_one_degree",
+      "description": "Equator 1 degree longitude",
+      "lat1": 0.0,
+      "lon1": 0.0,
+      "lat2": 0.0,
+      "lon2": 1.0,
+      "expectedMeters": 111194.926645
+    },
+    {
+      "id": "antimeridian_crossing",
+      "description": "1 degree across antimeridian at 10N",
+      "lat1": 10.0,
+      "lon1": 179.5,
+      "lat2": 10.0,
+      "lon2": -179.5,
+      "expectedMeters": 109505.583944
+    },
+    {
+      "id": "high_latitude_arctic",
+      "description": "Longyearbyen to Ny-Alesund (Svalbard)",
+      "lat1": 78.2232,
+      "lon1": 15.6267,
+      "lat2": 78.9235,
+      "lon2": 11.9222,
+      "expectedMeters": 112760.958031
+    },
+    {
+      "id": "antipodal_pair",
+      "description": "Omu Peak to its exact antipode",
+      "lat1": 45.4458,
+      "lon1": 25.4567,
+      "lat2": -45.4458,
+      "lon2": -154.5433,
+      "expectedMeters": 20015086.796021
+    }
+  ]
+}

@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:wanderer/models/emergency/salvamont_models.dart';
-import 'package:wanderer/util/emergency/salvamont_resolver.dart';
-
-Future<void> _dialE164(String number) async {
-  final uri = Uri(scheme: 'tel', path: number);
-  try {
-    await launchUrl(uri);
-  } catch (_) {}
-}
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/emergency/salvamont_models.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
+import 'package:hiiko/util/emergency/phone_dialer.dart';
+import 'package:hiiko/util/emergency/salvamont_resolver.dart';
+import 'package:hiiko/util/format.dart';
 
 Future<void> showSalvamontPointSheet(
   BuildContext context, {
@@ -18,6 +14,7 @@ Future<void> showSalvamontPointSheet(
   double? refLon,
   double? refEle,
   bool isTrailRef = false,
+  @Deprecated('Ignored: the sheet follows the app locale.')
   bool isRo = true,
   ValueChanged<SalvamontPoint>? onRouteToPoint,
 }) {
@@ -30,6 +27,9 @@ Future<void> showSalvamontPointSheet(
     ),
     builder: (ctx) {
       final theme = Theme.of(ctx);
+      final l10n =
+          AppLocalizations.of(ctx) ?? lookupAppLocalizations(const Locale('ro'));
+      final isRo = l10n.localeName.startsWith('ro');
       final svc = dataset.services[point.serviceId];
       final directPhone =
           point.directBasePhone ??
@@ -53,10 +53,10 @@ Future<void> showSalvamontPointSheet(
       final match = allResolved.where((r) => r.point.id == point.id).firstOrNull;
 
       final kindText = point.isRefuge
-          ? (isRo ? 'Refugiu Salvamont (fără personal)' : 'Rescue Refuge (unmanned)')
+          ? l10n.salvamont_kind_refuge
           : (point.permanence == SalvamontPermanence.seasonal
-                ? (isRo ? 'Post Salvamont sezonier' : 'Seasonal Rescue Post')
-                : (isRo ? 'Bază Salvamont 24/7' : '24/7 Rescue Base'));
+                ? l10n.salvamont_kind_seasonal
+                : l10n.salvamont_kind_base);
 
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
@@ -80,7 +80,7 @@ Future<void> showSalvamontPointSheet(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF242734),
+                  color: HiikoTokens.ink,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -102,7 +102,9 @@ Future<void> showSalvamontPointSheet(
             ),
             const SizedBox(height: 2),
             Text(
-              point.ele > 0 ? '${point.massif} · ${point.ele} m' : point.massif,
+              point.ele > 0
+                  ? '${point.massif} · ${formatElevation(point.ele.toDouble())}'
+                  : point.massif,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.72),
                 fontWeight: FontWeight.w600,
@@ -112,14 +114,16 @@ Future<void> showSalvamontPointSheet(
               const SizedBox(height: 4),
               Text(
                 () {
-                  final dStr = match.distanceM >= 1000
-                      ? '${(match.distanceM / 1000.0).toStringAsFixed(1)} km'
-                      : '${match.distanceM.round()} m';
+                  final dStr = formatDistance(
+                    match.distanceM,
+                    fractionDigits: 1,
+                    locale: Localizations.maybeLocaleOf(context)?.languageCode,
+                  );
                   final suffix = isTrailRef
-                      ? (isRo ? 'de traseu' : 'from trail')
-                      : (isRo ? 'de tine' : 'from you');
+                      ? l10n.salvamont_from_trail
+                      : l10n.salvamont_from_you;
                   final eleStr = match.deltaEleM != null
-                      ? ' · ${match.deltaEleM! >= 0 ? '+${match.deltaEleM}' : '${match.deltaEleM}'} m'
+                      ? ' · ${match.deltaEleM! >= 0 ? '+${formatGroupedInt(match.deltaEleM!)}' : '-${formatGroupedInt(match.deltaEleM!.abs())}'} m'
                       : '';
                   return '📍 $dStr ${match.cardinal} $suffix$eleStr';
                 }(),
@@ -157,7 +161,7 @@ Future<void> showSalvamontPointSheet(
                       backgroundColor: const Color(0xFFDC2626),
                       foregroundColor: Colors.white,
                     ),
-                    onPressed: () => _dialE164('112'),
+                    onPressed: () => dialPhone(kEmergency112Phone),
                     icon: const Icon(Icons.phone_in_talk, size: 16),
                     label: const Text(
                       '112',
@@ -169,13 +173,13 @@ Future<void> showSalvamontPointSheet(
                 Expanded(
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF242734),
+                      backgroundColor: HiikoTokens.forest,
                       foregroundColor: Colors.white,
                     ),
-                    onPressed: () => _dialE164(dataset.nationalDispatchPhone),
+                    onPressed: () => dialPhone(dataset.nationalDispatchPhone),
                     icon: const Icon(Icons.terrain, size: 16),
-                    label: const Text(
-                      '0-SALVAMONT',
+                    label: Text(
+                      l10n.salvamont_dispatch_label,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -185,7 +189,7 @@ Future<void> showSalvamontPointSheet(
             if (directPhone != dataset.nationalDispatchPhone) ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                onPressed: () => _dialE164(directPhone),
+                onPressed: () => dialPhone(directPhone),
                 icon: const Icon(Icons.call, size: 16),
                 label: Text(
                   '${svc?.shortName ?? 'Salvamont'} (${formatRoPhoneDisplay(directPhone)})',
@@ -198,7 +202,7 @@ Future<void> showSalvamontPointSheet(
               FilledButton.icon(
                 key: const ValueKey('salvamont-sheet-route-btn'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF242734),
+                  backgroundColor: HiikoTokens.forest,
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () {
@@ -207,7 +211,7 @@ Future<void> showSalvamontPointSheet(
                 },
                 icon: const Icon(Icons.route, size: 17),
                 label: Text(
-                  isRo ? 'Rută spre Baza Salvamont' : 'Route to Salvamont Base',
+                  l10n.salvamont_route_to_base,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),

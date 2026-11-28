@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/provider/api_provider.dart';
-import 'package:wanderer/provider/trail/profile_trail_bounding_box_provider.dart';
+import 'package:hiiko/provider/api_provider.dart';
+import 'package:hiiko/provider/trail/profile_trail_bounding_box_provider.dart';
 
 /// Routes every `/trail/bounding-box` request to a canned response chosen by
 /// `handle`, or throws when [DioAdapter.throwOnFetch] is set — simulating a

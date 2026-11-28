@@ -2,6 +2,7 @@ package live
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"strconv"
@@ -23,7 +24,20 @@ const (
 	// ReplayRingCapacity is the number of recent SSE events retained for Last-Event-ID recovery.
 	ReplayRingCapacity = 512
 
+	// DefaultMaxSubscribersPerDevice caps concurrent SSE streams per identified device.
+	DefaultMaxSubscribersPerDevice = 4
+
+	// DefaultMaxSubscribersGlobal caps total concurrent SSE streams across the hub.
+	DefaultMaxSubscribersGlobal = 1024
+
 	subscriberBufferSize = 32
+)
+
+var (
+	// ErrTooManyDeviceStreams is returned when a device exceeds its concurrent SSE stream cap.
+	ErrTooManyDeviceStreams = errors.New("too many concurrent SSE streams for device")
+	// ErrTooManyGlobalStreams is returned when the hub reaches its global concurrent SSE stream cap.
+	ErrTooManyGlobalStreams = errors.New("too many concurrent SSE streams globally")
 )
 
 var (
@@ -86,6 +100,8 @@ type TrailLiveHub struct {
 	byDevice          map[string]map[uint64]*Subscriber
 	ring              [ReplayRingCapacity]replaySlot
 	keepaliveInterval time.Duration
+	maxSubsPerDevice  int
+	maxSubsGlobal     int
 }
 
 var defaultHub = NewTrailLiveHub()
@@ -104,6 +120,8 @@ func NewTrailLiveHub() *TrailLiveHub {
 		byCell:            make(map[uint32]map[uint64]*Subscriber),
 		byDevice:          make(map[string]map[uint64]*Subscriber),
 		keepaliveInterval: KeepaliveInterval,
+		maxSubsPerDevice:  DefaultMaxSubscribersPerDevice,
+		maxSubsGlobal:     DefaultMaxSubscribersGlobal,
 	}
 }
 
@@ -116,9 +134,94 @@ func (h *TrailLiveHub) SetKeepaliveInterval(d time.Duration) {
 	}
 }
 
+// SetConnectionLimits overrides the concurrent SSE connection caps (primarily for tests).
+// Values <= 0 preserve the existing/default cap.
+func (h *TrailLiveHub) SetConnectionLimits(maxPerDevice, maxGlobal int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if maxPerDevice > 0 {
+		h.maxSubsPerDevice = maxPerDevice
+	}
+	if maxGlobal > 0 {
+		h.maxSubsGlobal = maxGlobal
+	}
+}
+
+func (h *TrailLiveHub) effectiveLimitsLocked() (int, int) {
+	perDevice := h.maxSubsPerDevice
+	if perDevice <= 0 {
+		perDevice = DefaultMaxSubscribersPerDevice
+	}
+	global := h.maxSubsGlobal
+	if global <= 0 {
+		global = DefaultMaxSubscribersGlobal
+	}
+	return perDevice, global
+}
+
 // Subscribe registers a new SSE subscriber without a private group channel.
 func (h *TrailLiveHub) Subscribe(lat, lon float64, hasCoords bool, trailID, deviceHash string) (*Subscriber, func()) {
 	return h.SubscribeWithGroup(lat, lon, hasCoords, trailID, deviceHash, "")
+}
+
+// TrySubscribeWithGroup atomically enforces global and per-device concurrent SSE
+// caps before registering a new subscriber. Callers must invoke the returned
+// unsubscribe callback (typically via defer) when the stream exits.
+func (h *TrailLiveHub) TrySubscribeWithGroup(lat, lon float64, hasCoords bool, trailID, deviceHash, groupCode string) (*Subscriber, func(), error) {
+	cleanDevice := strings.TrimSpace(deviceHash)
+	var cellKey uint32
+	if hasCoords {
+		cellKey = GridCellKey(lat, lon)
+	}
+
+	h.mu.Lock()
+	maxPerDevice, maxGlobal := h.effectiveLimitsLocked()
+	if len(h.subs) >= maxGlobal {
+		h.mu.Unlock()
+		return nil, nil, ErrTooManyGlobalStreams
+	}
+	if cleanDevice != "" && len(h.byDevice[cleanDevice]) >= maxPerDevice {
+		h.mu.Unlock()
+		return nil, nil, ErrTooManyDeviceStreams
+	}
+
+	id := h.nextID.Add(1)
+	sub := &Subscriber{
+		ID:         id,
+		Lat:        lat,
+		Lon:        lon,
+		HasCoords:  hasCoords,
+		CellKey:    cellKey,
+		TrailID:    strings.TrimSpace(trailID),
+		DeviceHash: cleanDevice,
+		GroupCode:  strings.ToUpper(strings.TrimSpace(groupCode)),
+		Ch:         make(chan []byte, subscriberBufferSize),
+	}
+	h.subs[id] = sub
+	h.indexSubscriberLocked(sub)
+	h.mu.Unlock()
+
+	var once sync.Once
+	unsubscribe := func() {
+		once.Do(func() {
+			h.mu.Lock()
+			h.unindexSubscriberLocked(sub)
+			delete(h.subs, id)
+			h.mu.Unlock()
+		})
+	}
+	return sub, unsubscribe, nil
+}
+
+// DeviceSubscriberCount returns the current number of active SSE subscribers for deviceHash.
+func (h *TrailLiveHub) DeviceSubscriberCount(deviceHash string) int {
+	dh := strings.TrimSpace(deviceHash)
+	if dh == "" {
+		return 0
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return len(h.byDevice[dh])
 }
 
 // SubscribeWithGroup registers a new SSE subscriber indexed by group, trail, spatial cell, and deviceHash.

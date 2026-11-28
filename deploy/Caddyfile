@@ -3,6 +3,13 @@
 {
 	servers {
 		protocols h1 h2 h3
+
+		# Trust ONLY Cloudflare edge ranges so {client_ip} is the real visitor taken from
+		# CF-Connecting-IP (and cannot be spoofed by direct connections).
+		# Source: https://www.cloudflare.com/ips-v4 and /ips-v6, fetched 2026-11-19.
+		# Refresh periodically (Cloudflare rarely changes these lists).
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		client_ip_headers CF-Connecting-IP
 	}
 }
 
@@ -15,10 +22,14 @@
 		X-Content-Type-Options "nosniff"
 	}
 
+	header /api/* X-Min-App-Version "{$MIN_APP_VERSION:0.2.0}"
+	header /api/* +Access-Control-Expose-Headers "X-Min-App-Version"
+
 	# 1. Direct Live SSE connections to Go binary (0 Node.js RAM, 0 buffering)
 	@live_sse path /api/v1/live/stream
 	handle @live_sse {
 		reverse_proxy 127.0.0.1:8090 {
+			header_up X-Real-IP {client_ip}
 			flush_interval -1
 			transport http {
 				read_timeout 2h
@@ -30,13 +41,16 @@
 	# 2. All other /api/v1/live/* routes direct to Go (HMAC X-Device-Token + Rate Limit + Native VAPID Push)
 	@live_api path /api/v1/live/*
 	handle @live_api {
-		reverse_proxy 127.0.0.1:8090
+		reverse_proxy 127.0.0.1:8090 {
+			header_up X-Real-IP {client_ip}
+		}
 	}
 
 	# 3. Immutable files (photos, thumbs, avatars, GPX) and offline .pmtiles archives direct from Go (zero-copy sendfile)
 	@go_direct_assets path /api/v1/files/* /api/v1/regions /api/v1/regions/*
 	handle @go_direct_assets {
 		reverse_proxy 127.0.0.1:8090 {
+			header_up X-Real-IP {client_ip}
 			flush_interval -1
 			transport http {
 				read_timeout 24h
@@ -56,14 +70,18 @@
 	@static_cached path /fonts/* /styles/* /models/* /imgs/* /svgs/* /favicon* /apple-touch-icon.png
 	handle @static_cached {
 		header Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
-		reverse_proxy 127.0.0.1:3090
+		reverse_proxy 127.0.0.1:3090 {
+			header_up X-Real-IP {client_ip}
+		}
 	}
 
-	# 6. SvelteKit SSR pages & remaining REST API -> wanderer-web single-process
+	# 6. SvelteKit SSR pages & remaining REST API -> hiiko-web single-process
 	handle {
 		request_body {
 			max_size 512MB
 		}
-		reverse_proxy 127.0.0.1:3090
+		reverse_proxy 127.0.0.1:3090 {
+			header_up X-Real-IP {client_ip}
+		}
 	}
 }

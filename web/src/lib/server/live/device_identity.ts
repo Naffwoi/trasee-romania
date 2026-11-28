@@ -1,13 +1,14 @@
 import * as privateEnv from "$app/env/private";
 import * as publicEnv from "$app/env/public";
-import { proxyJsonResponse } from "#lib/server/http.ts";
+import { clientIpStore } from "#lib/server/client_ip_context.ts";
+import { isClientAddressHeader, proxyJsonResponse } from "#lib/server/http.ts";
 import type { RequestEvent } from "@sveltejs/kit";
 import { createHmac } from "node:crypto";
 
-export const FALLBACK_HMAC_SECRET = "wanderer-live-fallback";
+export const FALLBACK_HMAC_SECRET = "hiiko-live-fallback";
 export const DEVICE_TOKEN_MIN_LENGTH = 24;
 export const DEVICE_TOKEN_MAX_LENGTH = 128;
-export const GROUP_CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
+export const GROUP_CODE_RE = /^[A-HJ-NP-Z2-9]{6}([A-HJ-NP-Z2-9]{2})?$/;
 export const CLIENT_SOS_ID_RE = /^[0-9a-f]{16}$/i;
 export const SOS_CLAIM_HASH_RE = /^[0-9a-f]{16}$/i;
 export const SOS_CLAIM_SECRET_RE = /^[0-9a-f]{32}$/i;
@@ -235,8 +236,8 @@ export const liveRateLimiters = {
 	heartbeat: createSlidingWindowRateLimiter(6, 60_000),
 	reports: createSlidingWindowRateLimiter(6, 10 * 60_000),
 	votes: createSlidingWindowRateLimiter(20, 5 * 60_000),
-	sos: createSlidingWindowRateLimiter(3, 15 * 60_000),
 	sosRelay: createSlidingWindowRateLimiter(20, 5 * 60_000),
+	sosStatus: createSlidingWindowRateLimiter(60, 60_000),
 	sosUpdate: createSlidingWindowRateLimiter(30, 60_000),
 	sosRespond: createSlidingWindowRateLimiter(30, 60_000),
 	pushSubscribe: createSlidingWindowRateLimiter(12, 5 * 60_000),
@@ -260,6 +261,11 @@ export function forwardLiveToDb(
 	const targetUrl = `${pbBaseUrl}/live${normalizedPath}`;
 
 	const headers = new Headers(init.headers);
+	for (const name of [...headers.keys()]) {
+		if (isClientAddressHeader(name)) headers.delete(name);
+	}
+	const clientIp = clientIpStore.getStore();
+	if (clientIp) headers.set("X-Real-IP", clientIp);
 	if (
 		init.body !== undefined &&
 		!(typeof FormData !== "undefined" && init.body instanceof FormData) &&
@@ -281,6 +287,30 @@ export function forwardLiveToDb(
 		headers,
 		signal,
 	});
+}
+
+export async function reportStalePushEndpoint(
+	endpoint: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+	const clean = endpoint.trim();
+	if (!clean) return;
+	try {
+		const res = await forwardLiveToDb(
+			"/push/stale",
+			{
+				method: "POST",
+				body: JSON.stringify({ endpoint: clean }),
+			},
+			"",
+			"",
+			fetchImpl,
+		);
+		await res.body?.cancel().catch(() => {});
+		if (!res.ok) console.warn(`[push] stale endpoint report failed: HTTP ${res.status}`);
+	} catch (err) {
+		console.warn("[push] stale endpoint report failed:", err instanceof Error ? err.message : err);
+	}
 }
 
 export async function forwardAndProxyLiveJson(

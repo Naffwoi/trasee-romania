@@ -25,7 +25,7 @@ describe("instance actor document endpoint", () => {
     it("LooksUpByTypeAndLocality", async () => {
         const getFirstListItem = vi.fn(async () => ({
             preferred_username: "-instance",
-            username: "Wanderer at trails.example.com",
+            username: "hiiko · trails.example.com",
             inbox: `${ORIGIN}/api/v1/activitypub/instance/inbox`,
             outbox: `${ORIGIN}/api/v1/activitypub/instance/outbox`,
             public_key: "PEM-1",
@@ -45,7 +45,7 @@ describe("instance actor document endpoint", () => {
     it("ServesStoredIdentity", async () => {
         const getFirstListItem = vi.fn(async () => ({
             preferred_username: "-instance",
-            username: "Wanderer at trails.example.com",
+            username: "hiiko · trails.example.com",
             inbox: `${ORIGIN}/api/v1/activitypub/instance/inbox`,
             outbox: `${ORIGIN}/api/v1/activitypub/instance/outbox`,
             public_key: "PEM-1",
@@ -63,7 +63,7 @@ describe("instance actor document endpoint", () => {
         expect(doc.id).toBe(id);
         expect(doc.type).toBe("Application");
         expect(doc.preferredUsername).toBe("-instance");
-        expect(doc.name).toBe("Wanderer at trails.example.com");
+        expect(doc.name).toBe("hiiko · trails.example.com");
         expect(doc.inbox).toBe(`${id}/inbox`);
         expect(doc.outbox).toBe(`${id}/outbox`);
         expect(doc.publicKey.id).toBe(id + "#main-key");
@@ -77,7 +77,7 @@ describe("instance actor document endpoint", () => {
         const getFirstListItem = vi.fn(async () => ({
             iri: "https://former.example.com/api/v1/activitypub/instance",
             preferred_username: "-instance",
-            username: "Wanderer at trails.example.com",
+            username: "hiiko · trails.example.com",
             inbox: "https://former.example.com/api/v1/activitypub/instance/inbox",
             outbox: "https://former.example.com/api/v1/activitypub/instance/outbox",
             public_key: "PEM-1",

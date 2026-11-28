@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wanderer/models/global_search_models.dart';
-import 'package:wanderer/models/search_history_item.dart';
-import 'package:wanderer/store/search_history_store.dart';
+import 'package:hiiko/models/global_search_models.dart';
+import 'package:hiiko/models/search_history_item.dart';
+import 'package:hiiko/store/search_history_store.dart';
 
 // ---------------------------------------------------------------------------
 // Encode/decode and identity tests for the search history. There is no

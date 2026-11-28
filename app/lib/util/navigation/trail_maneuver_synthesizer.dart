@@ -2,13 +2,14 @@ import 'dart:math' as math;
 
 import 'package:gpx/gpx.dart';
 import 'package:maplibre/maplibre.dart';
-import 'package:wanderer/models/navigate_response.dart';
-import 'package:wanderer/models/waypoint.dart';
-import 'package:wanderer/util/gpx/conversion.dart'
+import 'package:hiiko/models/navigate_response.dart';
+import 'package:hiiko/models/waypoint.dart';
+import 'package:hiiko/util/gpx/conversion.dart'
     show hasUsablePosition, parseGpxElevation;
-import 'package:wanderer/util/gpx/gpx.dart';
-import 'package:wanderer/util/map/heading_math.dart';
-import 'package:wanderer/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/gpx/gpx.dart';
+import 'package:hiiko/util/map/heading_math.dart';
+import 'package:hiiko/util/navigation/eta_calculator.dart';
+import 'package:hiiko/util/trail/trail_marking.dart';
 
 class _RawEvent {
   const _RawEvent({
@@ -41,6 +42,78 @@ class TrailManeuverSynthesizer {
   static const int typeSharpLeft = 14;
   static const int typeLeft = 15;
   static const int typeSlightLeft = 16;
+
+  /// Formats a raw trail marking tag (e.g. `banda_rosie`, `triunghi_galben`)
+  /// into a spoken label (`"Bandă Roșie"` / `"Red Stripe"`). Returns `null` when
+  /// [rawTag] does not match a known marking.
+  static String? formatMarkingForVoice(
+    String? rawTag, {
+    String localeCode = 'ro',
+  }) {
+    if (rawTag == null || rawTag.trim().isEmpty) return null;
+    final normalized = rawTag.replaceAll('_', ' ').replaceAll('-', ' ');
+    final marking = trailMarkingFromTags(<String>[normalized]);
+    if (marking == null) return null;
+    return formatTrailMarkingObjectForVoice(marking, localeCode: localeCode);
+  }
+
+  /// Resolves the first valid marking in [tags] into a spoken label.
+  static String? formatMarkingFromTags(
+    List<String> tags, {
+    String localeCode = 'ro',
+  }) {
+    final normalized = <String>[
+      for (final t in tags) t.replaceAll('_', ' ').replaceAll('-', ' '),
+    ];
+    final marking = trailMarkingFromTags(normalized);
+    if (marking == null) return null;
+    return formatTrailMarkingObjectForVoice(marking, localeCode: localeCode);
+  }
+
+  static String formatTrailMarkingObjectForVoice(
+    TrailMarking marking, {
+    String localeCode = 'ro',
+  }) {
+    final isRo = localeCode.toLowerCase().startsWith('ro');
+    if (!isRo) {
+      final colorEn = switch (marking.color) {
+        TrailMarkingColor.red => 'Red',
+        TrailMarkingColor.yellow => 'Yellow',
+        TrailMarkingColor.blue => 'Blue',
+        TrailMarkingColor.green => 'Green',
+        TrailMarkingColor.black => 'Black',
+        TrailMarkingColor.orange => 'Orange',
+        TrailMarkingColor.white => 'White',
+      };
+      final shapeEn = switch (marking.shape) {
+        TrailMarkingShape.band => 'Stripe',
+        TrailMarkingShape.cross => 'Cross',
+        TrailMarkingShape.triangle => 'Triangle',
+        TrailMarkingShape.dot => 'Dot',
+      };
+      return '$colorEn $shapeEn';
+    }
+
+    final isFem =
+        marking.shape == TrailMarkingShape.band ||
+        marking.shape == TrailMarkingShape.cross;
+    final shapeRo = switch (marking.shape) {
+      TrailMarkingShape.band => 'Bandă',
+      TrailMarkingShape.cross => 'Cruce',
+      TrailMarkingShape.triangle => 'Triunghi',
+      TrailMarkingShape.dot => 'Punct',
+    };
+    final colorRo = switch (marking.color) {
+      TrailMarkingColor.red => isFem ? 'Roșie' : 'Roșu',
+      TrailMarkingColor.yellow => isFem ? 'Galbenă' : 'Galben',
+      TrailMarkingColor.blue => isFem ? 'Albastră' : 'Albastru',
+      TrailMarkingColor.green => 'Verde',
+      TrailMarkingColor.black => isFem ? 'Neagră' : 'Negru',
+      TrailMarkingColor.orange => isFem ? 'Portocalie' : 'Portocaliu',
+      TrailMarkingColor.white => isFem ? 'Albă' : 'Alb',
+    };
+    return '$shapeRo $colorRo';
+  }
 
   /// Generates a [NavigateResponse] from [gpx] and optional [waypoints].
   static NavigateResponse fromGpx(
@@ -144,15 +217,18 @@ class TrailManeuverSynthesizer {
       ),
     );
 
-    // 2. Geometry turns using ~25m incoming vs ~25m outgoing chord bearings.
-    var lastTurnDistM = -999.0;
+    // 2. Geometry turns using ~25m incoming vs ~25m outgoing chord bearings
+    //    with +-25m local turning-apex selection (matching TS synthesizer).
+    final turnDeltas = List<double>.filled(n, 0.0);
+    final outBearings = List<double>.filled(n, 0.0);
     for (var i = 1; i < n - 1; i++) {
-      final currDist = points[i].distanceM;
-      if (currDist < 30.0 || totalDistM - currDist < 30.0) continue;
-
       final backIdx = _indexBehindBy(points, i, 25.0);
       final fwdIdx = _indexAheadBy(points, i, 25.0);
       if (backIdx == i || fwdIdx == i) continue;
+
+      final inDist = points[i].distanceM - points[backIdx].distanceM;
+      final outDist = points[fwdIdx].distanceM - points[i].distanceM;
+      if (inDist < 8.0 || outDist < 8.0) continue;
 
       final inBearing = bearingDegrees(
         points[backIdx].lat,
@@ -166,9 +242,36 @@ class TrailManeuverSynthesizer {
         points[fwdIdx].lat,
         points[fwdIdx].lon,
       );
-      final delta = shortestAngleDelta(inBearing, outBearing);
+      turnDeltas[i] = shortestAngleDelta(inBearing, outBearing);
+      outBearings[i] = outBearing;
+    }
+
+    var lastTurnDistM = -999.0;
+    var lastTurnAbsDelta = 0.0;
+    for (var i = 1; i < n - 1; i++) {
+      final delta = turnDeltas[i];
       final absDelta = delta.abs();
       if (absDelta < 32.0) continue;
+
+      final currDist = points[i].distanceM;
+      if (currDist < 20.0 || totalDistM - currDist < 20.0) continue;
+
+      // Ensure this point is the local turning apex within +-25 m.
+      var isApex = true;
+      for (var j = i - 1; j >= 1 && currDist - points[j].distanceM <= 25.0; j--) {
+        if (turnDeltas[j].abs() > absDelta) {
+          isApex = false;
+          break;
+        }
+      }
+      if (!isApex) continue;
+      for (var j = i + 1; j < n - 1 && points[j].distanceM - currDist <= 25.0; j++) {
+        if (turnDeltas[j].abs() >= absDelta) {
+          isApex = false;
+          break;
+        }
+      }
+      if (!isApex) continue;
 
       final int turnType;
       final String instruction;
@@ -193,15 +296,16 @@ class TrailManeuverSynthesizer {
         // Keep the sharper turn within the 60m spacing window.
         if (events.isNotEmpty &&
             events.last.priority == 3 &&
-            _isSharperTurn(turnType, events.last.type)) {
+            absDelta > lastTurnAbsDelta) {
           events[events.length - 1] = _RawEvent(
             rawIndex: i,
             priority: 3,
             type: turnType,
-            bearing: outBearing,
+            bearing: outBearings[i],
             instruction: instruction,
           );
           lastTurnDistM = currDist;
+          lastTurnAbsDelta = absDelta;
         }
         continue;
       }
@@ -211,11 +315,12 @@ class TrailManeuverSynthesizer {
           rawIndex: i,
           priority: 3,
           type: turnType,
-          bearing: outBearing,
+          bearing: outBearings[i],
           instruction: instruction,
         ),
       );
       lastTurnDistM = currDist;
+      lastTurnAbsDelta = absDelta;
     }
 
     // 3. Sustained steep climbs (>= +14%) and steep descents (<= -14%) over >= 150m.
@@ -339,16 +444,17 @@ class TrailManeuverSynthesizer {
       final prev = filtered.last;
       if (ev.type == typeDestination) {
         // Keep destination always at the end; drop colliding non-start event
-        // right next to the finish line.
+        // right next to the finish line (< 20 m, matching turn endpoint margin).
         if (prev.type != typeStart &&
-            totalDistM - points[prev.rawIndex].distanceM < 35.0) {
+            totalDistM - points[prev.rawIndex].distanceM < 20.0) {
           filtered.removeLast();
         }
         filtered.add(ev);
         continue;
       }
       final gap = points[ev.rawIndex].distanceM - points[prev.rawIndex].distanceM;
-      if (gap < 45.0) {
+      final minGap = prev.type == typeStart ? 20.0 : 45.0;
+      if (gap < minGap) {
         if (prev.priority < ev.priority && prev.type != typeStart) {
           filtered[filtered.length - 1] = ev;
         }
@@ -468,16 +574,6 @@ class TrailManeuverSynthesizer {
       }
     }
     flushRun(n - 1);
-  }
-
-  static bool _isSharperTurn(int candidateType, int existingType) {
-    int rank(int t) => switch (t) {
-      typeSharpRight || typeSharpLeft => 3,
-      typeRight || typeLeft => 2,
-      typeSlightRight || typeSlightLeft => 1,
-      _ => 0,
-    };
-    return rank(candidateType) > rank(existingType);
   }
 
   static int _indexBehindBy(

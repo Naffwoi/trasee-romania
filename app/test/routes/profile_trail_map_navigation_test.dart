@@ -18,18 +18,18 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/entities/user_entity.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_sync_state.dart';
-import 'package:wanderer/provider/auth_provider.dart';
-import 'package:wanderer/provider/local_settings_provider.dart';
-import 'package:wanderer/provider/profile/profile_constants.dart';
-import 'package:wanderer/provider/profile/profile_trails_provider.dart';
-import 'package:wanderer/provider/trail/trail_filter_provider.dart';
-import 'package:wanderer/provider/trail/trail_sync_provider.dart';
-import 'package:wanderer/routes/profile_trail_screen.dart';
-import 'package:wanderer/util/trail/offline_filter_bounds.dart';
+import 'package:hiiko/entities/user_entity.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_sync_state.dart';
+import 'package:hiiko/provider/auth_provider.dart';
+import 'package:hiiko/provider/local_settings_provider.dart';
+import 'package:hiiko/provider/profile/profile_constants.dart';
+import 'package:hiiko/provider/profile/profile_trails_provider.dart';
+import 'package:hiiko/provider/trail/trail_filter_provider.dart';
+import 'package:hiiko/provider/trail/trail_sync_provider.dart';
+import 'package:hiiko/routes/profile_trail_screen.dart';
+import 'package:hiiko/util/trail/offline_filter_bounds.dart';
 
 /// Stub Auth notifier returning a fixture [UserEntity] synchronously, so the
 /// screen renders without touching ObjectBox or the network. Copied from

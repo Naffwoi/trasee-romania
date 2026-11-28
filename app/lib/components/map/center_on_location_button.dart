@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:wanderer/components/map/location_marker_layer.dart'
-    show kGoogleMapsBlue;
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/provider/compass_heading_stream_provider.dart';
-import 'package:wanderer/provider/foreground_position_stream_provider.dart';
-import 'package:wanderer/provider/location_tracking_mode_provider.dart';
-import 'package:wanderer/provider/nav_session_hibernation_provider.dart';
+import 'package:hiiko/components/map/location_marker_layer.dart'
+    show kUserLocationColor;
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/provider/compass_heading_stream_provider.dart';
+import 'package:hiiko/provider/foreground_position_stream_provider.dart';
+import 'package:hiiko/provider/location_tracking_mode_provider.dart';
+import 'package:hiiko/provider/nav_session_hibernation_provider.dart';
+import 'package:hiiko/theme/hiiko_tokens.dart';
 
 /// Round floating "center on my location" button supporting Google Maps
 /// 3-state cycling (`freeTracking -> followNorthUp -> followHeadingUp -> followNorthUp`).
@@ -49,20 +50,31 @@ class CenterOnLocationButton extends ConsumerWidget {
               final isActive =
                   mode == LocationTrackingMode.followNorthUp ||
                   mode == LocationTrackingMode.followHeadingUp;
-              final iconData = mode == LocationTrackingMode.followHeadingUp
-                  ? FontAwesomeIcons.locationArrow
-                  : FontAwesomeIcons.locationCrosshairs;
+              const iconData = FontAwesomeIcons.locationArrow;
+              final theme = Theme.of(context);
+              final isDark = theme.brightness == Brightness.dark;
 
               return Material(
-                color: Theme.of(context).colorScheme.surface,
+                color: isDark ? HiikoTokens.darkSurfaceElevated : Colors.white,
                 elevation: 4,
-                shadowColor: Colors.black26,
-                shape: const CircleBorder(),
+                shadowColor: isDark ? Colors.black54 : Colors.black26,
+                shape: isDark
+                    ? CircleBorder(
+                        side: BorderSide(
+                          color: HiikoTokens.darkTextSecondary.withValues(
+                            alpha: 0.35,
+                          ),
+                          width: 1,
+                        ),
+                      )
+                    : const CircleBorder(),
                 child: IconButton(
                   icon: FaIcon(
                     iconData,
                     size: 18,
-                    color: isActive ? kGoogleMapsBlue : null,
+                    color: isActive
+                        ? kUserLocationColor
+                        : (isDark ? HiikoTokens.darkInk : HiikoTokens.ink),
                   ),
                   tooltip: AppLocalizations.of(context)!.center_on_my_location,
                   onPressed: position == null

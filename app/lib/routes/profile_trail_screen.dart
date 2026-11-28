@@ -2,19 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wanderer/components/async_loader.dart';
-import 'package:wanderer/components/base/wanderer_empty_state.dart';
-import 'package:wanderer/components/base/wanderer_no_results.dart';
-import 'package:wanderer/components/base/wanderer_searchbar.dart';
-import 'package:wanderer/components/trail/trail_list_item.dart';
-import 'package:wanderer/components/trail/trail_quick_filter_bar.dart';
-import 'package:wanderer/i18n/app_localizations.dart';
-import 'package:wanderer/models/trail.dart';
-import 'package:wanderer/models/trail_summary.dart';
-import 'package:wanderer/provider/paged_load_more.dart';
-import 'package:wanderer/provider/profile/profile_trails_provider.dart';
-import 'package:wanderer/util/format.dart';
-import 'package:wanderer/util/trail/route_location.dart';
+import 'package:hiiko/components/async_loader.dart';
+import 'package:hiiko/components/base/hiiko_page_header.dart';
+import 'package:hiiko/components/base/hiiko_empty_state.dart';
+import 'package:hiiko/components/base/hiiko_no_results.dart';
+import 'package:hiiko/components/base/hiiko_searchbar.dart';
+import 'package:hiiko/components/trail/trail_list_item.dart';
+import 'package:hiiko/components/trail/trail_quick_filter_bar.dart';
+import 'package:hiiko/i18n/app_localizations.dart';
+import 'package:hiiko/models/trail.dart';
+import 'package:hiiko/models/trail_summary.dart';
+import 'package:hiiko/provider/paged_load_more.dart';
+import 'package:hiiko/provider/profile/profile_trails_provider.dart';
+import 'package:hiiko/util/format.dart';
+import 'package:hiiko/util/trail/route_location.dart';
 
 class ProfileTrailScreen extends ConsumerStatefulWidget {
   final String handle;
@@ -83,13 +84,12 @@ class _ProfileTrailScreenState extends ConsumerState<ProfileTrailScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        scrolledUnderElevation: 0,
-        leading: BackButton(onPressed: () => context.pop()),
-        title: Text(l10n.trail(2)),
+      appBar: HiikoPageHeader(
+        onBack: () => context.pop(),
+        titleText: l10n.trail(2),
         actions: [
-          IconButton(
-            icon: const FaIcon(FontAwesomeIcons.mapLocationDot, size: 18),
+          HiikoHeaderIconButton(
+            icon: Icons.map_outlined,
             tooltip: l10n.map,
             onPressed: () =>
                 context.push('/profile/${widget.handle}/trails/map'),
@@ -100,7 +100,7 @@ class _ProfileTrailScreenState extends ConsumerState<ProfileTrailScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: WandererSearchBar(
+            child: HiikoSearchBar(
               hintText: l10n.search,
               onChanged: (q) {
                 setState(() => _query = q.trim());
@@ -170,9 +170,9 @@ class _ProfileTrailScreenState extends ConsumerState<ProfileTrailScreen> {
                         ),
                         child: state.trails.isEmpty
                             ? (_query.isNotEmpty
-                                  ? WandererNoResults(query: _query)
+                                  ? HiikoNoResults(query: _query)
                                   : state.isOwnHandle
-                                  ? WandererEmptyState(
+                                  ? HiikoEmptyState(
                                       icon: FontAwesomeIcons.route,
                                       title: l10n.own_trails_empty_title,
                                       body: l10n.own_trails_empty_body,
@@ -181,7 +181,7 @@ class _ProfileTrailScreenState extends ConsumerState<ProfileTrailScreen> {
                                         '/trail/create',
                                       ),
                                     )
-                                  : WandererEmptyState(
+                                  : HiikoEmptyState(
                                       icon: FontAwesomeIcons.route,
                                       title:
                                           l10n.profile_trails_empty_other_title,

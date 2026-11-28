@@ -18,6 +18,13 @@
         displaySubcategoryLabel,
     } from "#lib/util/category_util.ts";
     import { _, locale } from "svelte-i18n";
+    import {
+        blockedActorIds,
+        hiddenTargets,
+        moderationTargetKey,
+    } from "#lib/stores/moderation_store.ts";
+    import { currentUser } from "#lib/stores/user_store.ts";
+    import ModerationMenu from "../moderation/moderation_menu.svelte";
     import TrailDropdown from "../trail/trail_dropdown.svelte";
     interface Props {
         feedItem: FeedItem;
@@ -52,6 +59,28 @@
     const trails = $derived((feedItem.expand.item as List).trails);
 
     const author = $derived(feedItem.expand.item.expand?.author);
+    const authorId = $derived(
+        author?.id ??
+            (feedItem.expand.item as { author?: string }).author ??
+            "",
+    );
+    const authorLabel = $derived(
+        author?.preferred_username
+            ? `@${author.preferred_username}`
+            : author?.username ?? "",
+    );
+    const isModeratedHidden = $derived(
+        (Boolean(authorId) && $blockedActorIds.has(authorId)) ||
+            $hiddenTargets.has(moderationTargetKey(feedItem.type, feedItem.item)),
+    );
+    const canModerate = $derived(
+        Boolean(
+            $currentUser &&
+                feedItem.item &&
+                authorId &&
+                authorId !== $currentUser.actor,
+        ),
+    );
 
     function feedCategoryIcon() {
         if (subcategory) {
@@ -62,16 +91,27 @@
     }
 </script>
 
+{#if !isModeratedHidden}
 <div class="feed-card px-6 py-4 rounded-xl border border-input-border">
-    <p class="mb-2 text-gray-500 text-sm">
-        {#if feedItem.type === "trail"}
-            <i class="fa fa-route mr-2"></i>{$_("trail", { values: { n: 1 } })}
-        {:else if feedItem.type === "list"}
-            <i class="fa fa-layer-group mr-2"></i>{$_("list", {
-                values: { n: 1 },
-            })}
+    <div class="mb-2 flex items-center justify-between gap-2">
+        <p class="text-gray-500 text-sm">
+            {#if feedItem.type === "trail"}
+                <i class="fa fa-route mr-2"></i>{$_("trail", { values: { n: 1 } })}
+            {:else if feedItem.type === "list"}
+                <i class="fa fa-layer-group mr-2"></i>{$_("list", {
+                    values: { n: 1 },
+                })}
+            {/if}
+        </p>
+        {#if canModerate}
+            <ModerationMenu
+                targetType={feedItem.type}
+                targetId={feedItem.item}
+                {authorId}
+                {authorLabel}
+            />
         {/if}
-    </p>
+    </div>
 
     <a href="/profile/{author?.preferred_username}@{author?.domain}">
         <div class="feed-card-header flex gap-x-4 items-start">
@@ -241,3 +281,4 @@
         </div>
     {/if}
 </div>
+{/if}

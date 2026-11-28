@@ -1,6 +1,14 @@
 import * as M from "maplibre-gl";
 import { DebugLayer } from "./debug-layer";
-import { baseMapStyles, defaultMapState, type BaseLayer, type MapState, type OverlayName } from "./layers";
+import {
+    absolutizeMapAssetUrl,
+    absolutizeStyleTransform,
+    baseMapStyles,
+    defaultMapState,
+    type BaseLayer,
+    type MapState,
+    type OverlayName,
+} from "./layers";
 import { OverlayLayer } from "./overlay-layer";
 import { OverpassLayer, type OverpassPopupActionFactory } from "./overpass-layer";
 import type { SalvamontLayerOptions } from "./salvamont-layer";
@@ -10,7 +18,7 @@ import {
     resolveRainViewerOverlaySpec,
 } from "#lib/map/dynamic_raster_overlays.ts";
 
-const DEFAULT_GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+const DEFAULT_GLYPHS = "/fonts/map/{fontstack}/{range}.pbf";
 
 
 export function normalizeMapState(raw: unknown): MapState {
@@ -75,7 +83,7 @@ export class LayerManager {
         this.salvamontOptions = options?.salvamontOptions;
 
         try {
-            const storedMapState = localStorage.getItem("wanderer-ro-map-state-v3");
+            const storedMapState = localStorage.getItem("hiiko-ro-map-state-v3");
             this.state = storedMapState
                 ? normalizeMapState(JSON.parse(storedMapState))
                 : normalizeMapState(null);
@@ -84,14 +92,14 @@ export class LayerManager {
         }
     }
 
-    init() {
+    init(skipInitialBaseStyle = false) {
         this.map.on('moveend', () => { });
 
         this.map.on('styledata', () => {
             this.restoreLayers();
         })
         try {
-            this.update(this.state, true);
+            this.update(this.state, true, skipInitialBaseStyle);
 
             const overpassLayer = new OverpassLayer(this.map, this.overpassActionFactory)
             const debugLayer = new DebugLayer()
@@ -106,10 +114,10 @@ export class LayerManager {
         }
     }
 
-    update(newState: MapState, initialize: boolean = false) {
+    update(newState: MapState, initialize: boolean = false, skipBaseStyle: boolean = false) {
         const oldState = this.state;
 
-        if (oldState.base != newState.base || initialize) {
+        if (!skipBaseStyle && (oldState.base != newState.base || initialize)) {
             this.updateBaseLayer(baseMapStyles[newState.base])
         }
 
@@ -117,7 +125,7 @@ export class LayerManager {
         this.updateOverpassLayer(newState);
 
         this.state = newState
-        localStorage.setItem("wanderer-ro-map-state-v3", JSON.stringify(this.state));
+        localStorage.setItem("hiiko-ro-map-state-v3", JSON.stringify(this.state));
     }
 
     syncActiveOverlays(options?: { skipSalvamont?: boolean }) {
@@ -202,7 +210,8 @@ export class LayerManager {
     }
 
     private updateBaseLayer(layer: string | M.StyleSpecification) {
-        this.map.setStyle(layer);
+        const resolved = typeof layer === "string" ? layer : absolutizeStyleTransform(undefined, layer);
+        this.map.setStyle(resolved, { transformStyle: absolutizeStyleTransform });
     }
 
 
@@ -234,7 +243,7 @@ export class LayerManager {
             !style.glyphs &&
             layer.spec.layers.some((l) => l.type === "symbol" && l.layout && "text-field" in l.layout)
         ) {
-            this.map.setGlyphs(layer.spec.glyphs ?? DEFAULT_GLYPHS);
+            this.map.setGlyphs(absolutizeMapAssetUrl(layer.spec.glyphs ?? DEFAULT_GLYPHS));
         }
 
         const firstSymbolOrTrailId =

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpx/gpx.dart';
-import 'package:wanderer/store/breadcrumb_slab_store.dart';
+import 'package:hiiko/store/breadcrumb_slab_store.dart';
 
 void main() {
   late Directory tempDir;

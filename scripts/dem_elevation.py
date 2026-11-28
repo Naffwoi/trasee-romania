@@ -11,24 +11,9 @@ import struct
 import urllib.error
 import urllib.request
 
-def _make_ssl_context() -> ssl.SSLContext:
-    try:
-        import certifi
-
-        return ssl.create_default_context(cafile=certifi.where())
-    except ImportError:
-        for ca_path in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"):
-            if Path(ca_path).exists():
-                return ssl.create_default_context(cafile=ca_path)
-        return ssl.create_default_context()
-
+from _geo_io import make_ssl_context as _make_ssl_context
 
 _SSL_CONTEXT = _make_ssl_context()
-
-SKADI_URL_TEMPLATE = (
-    "https://s3.amazonaws.com/elevation-tiles-prod/skadi/"
-    "{ns}{lat:02d}/{ns}{lat:02d}{ew}{lon:03d}.hgt.gz"
-)
 
 
 def tile_name(lat_sw: int, lon_sw: int) -> str:
@@ -69,7 +54,7 @@ class DemTileCache:
         tmp_path = hgt_path.with_suffix(".hgt.tmp")
         for attempt in range(3):
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "Wanderer-RO-DEM/1.0"})
+                req = urllib.request.Request(url, headers={"User-Agent": "Hiiko-RO-DEM/1.0"})
                 with urllib.request.urlopen(req, timeout=45, context=_SSL_CONTEXT) as resp:
                     compressed = resp.read()
                 raw = gzip.decompress(compressed)
@@ -227,7 +212,7 @@ def enrich_segments_with_elevation(
             "end_ele": 0.0,
         }
 
-    # Hysteresis accumulation per segment matching Wanderer's 5m noise filter.
+    # Hysteresis accumulation per segment matching hiiko's 5m noise filter.
     gain = 0.0
     loss = 0.0
     for seg in enriched_segments:

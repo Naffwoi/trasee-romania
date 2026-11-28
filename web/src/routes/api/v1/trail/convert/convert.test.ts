@@ -13,7 +13,7 @@ function makeEvent(request: Request, authenticated = true): RequestEvent {
 }
 
 const gpxDoc = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="wanderer">
+<gpx version="1.1" creator="hiiko">
   <trk>
     <trkseg>
       <trkpt lat="47.0" lon="11.0"><ele>500</ele></trkpt>
@@ -287,7 +287,10 @@ describe("POST /api/v1/trail/convert - unreadable uploads", () => {
             const response = await POST(makeEvent(upload(await content())));
 
             expect(response.status).toBe(400);
-            expect(JSON.stringify(await response.json())).toMatch(/^\{"message":"Invalid (file|GPX content)"\}$/);
+            const body = await response.json();
+            expect(Object.keys(body).sort()).toEqual(["code", "message"]);
+            expect(body.code).toBe("bad_request");
+            expect(body.message).toMatch(/^Invalid (file|GPX content)$/);
         } finally {
             log.mockRestore();
         }
@@ -300,7 +303,10 @@ describe("POST /api/v1/trail/convert - unreadable uploads", () => {
             const response = await POST(makeEvent(request));
 
             expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({ message: "Invalid multipart body" });
+            expect(await response.json()).toEqual({
+                code: "bad_request",
+                message: "Invalid multipart body",
+            });
         } finally {
             log.mockRestore();
         }
